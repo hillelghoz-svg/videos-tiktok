@@ -433,3 +433,8 @@ progress{border:0;height:10px;border-radius:99px;background:#ffffff1f}progress::
 @media(orientation:landscape) and (max-height:520px){#start h1{font-size:26px}.acts button{min-height:72px}}
 @media(max-width:350px){#clock{display:none}.acts{grid-template-columns:1fr 1fr}.acts button{min-height:56px;grid-auto-flow:column}}
 #start h1{text-wrap:balance}@media(max-width:350px){#start .trio button{font-size:11px}}
+@media(orientation:portrait){#scene{-webkit-mask-image:linear-gradient(#000 62%,#0000 96%);mask-image:linear-gradient(#000 62%,#0000 96%)}}
+#start h1{font-size:clamp(28px,8.8vw,46px)}
+#carNow{display:block;width:74px;height:46px;flex:none}#carNow .veh{width:100%;height:100%}
+#start h1{font-size:clamp(24px,7.9vw,46px)}
+#sum{min-height:34px;margin-bottom:0}
