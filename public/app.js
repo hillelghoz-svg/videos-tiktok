@@ -3,7 +3,7 @@ import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap } from './map.js';
 import { Talk } from './talk.js';
-import { Trip, recover, trips, forget, time, title, poster, laggard } from './trip.js';
+import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard } from './trip.js';
 import { icon, car } from './icons.js';
 
 const $ = id => document.getElementById(id);
@@ -19,9 +19,11 @@ const VOICES = { tout: 'Toutes', important: 'Importantes', muet: 'Aucune' };
 const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, down = false, joined = false, pinged = 0, later, red = 0;
 let status = new Map(), known = new Set(), sound, alertTimer, trip = null, path = null, talk = null, talker = null;
-let told = new Set(), helped = new Set(), arrived = false, choosing = null;
+let told = new Set(), helped = new Set(), arrived = false, choosing = null, helping = null, warned = -1e9;
 
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+// N'écrit que si le texte change, sinon les lecteurs d'écran relisent tout sans arrêt.
+const write = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'button'; b.append(...[kids].flat()); b.addEventListener('click', act); return b; };
@@ -40,8 +42,8 @@ let mine = { car: load('vehicule', 'auto'), color: Number(load('couleur', Math.f
 if (!VEHICLES[mine.car]) mine.car = 'auto';
 if (!COLORS[mine.color]) mine.color = 0;
 function radios(box, list, key, saved) {
-  const all = list.map(([v, label, kid]) => { const b = button(kid ?? [], () => { mine[key] = v; store(saved, v); show(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-label', label); return [v, b]; });
-  const show = () => { for (const [v, b] of all) b.setAttribute('aria-checked', v === mine[key]); $('cars').style.setProperty('--c', COLORS[mine.color]); };
+  const all = list.map(([v, label, kid]) => { const b = button(kid ?? [], () => { mine[key] = v; store(saved, v); show(); }); b.setAttribute('role', 'radio'); b.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = all.findIndex(a => a[1] === b), n = all[(i + d + all.length) % all.length][1]; n.click(); n.focus(); }); b.setAttribute('aria-label', label); return [v, b]; });
+  const show = () => { for (const [v, b] of all) { b.setAttribute('aria-checked', v === mine[key]); b.tabIndex = v === mine[key] ? 0 : -1; } $('cars').style.setProperty('--c', COLORS[mine.color]); };
   box.append(...all.map(a => a[1])); show();
 }
 radios($('cars'), Object.entries(VEHICLES).map(([k, l]) => [k, l, car(k)]), 'car', 'vehicule');
@@ -49,7 +51,10 @@ radios($('colors'), COLORS.map((c, i) => { const s = el('span'); s.style.backgro
 const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE);
 $('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
 const hash = clean(location.hash.slice(1));
-if (hash.length === CODE) $('code').value = hash;
+if (hash.length === CODE) { // invité par un lien : rejoindre devient le bouton principal
+  $('code').value = hash; $('start').classList.add('invited');
+  $('join').classList.add('main'); $('create').classList.remove('main');
+}
 
 // 404 : page d'essai sans serveur, donc démo. Autre échec : le serveur existe mais ne répond pas.
 const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : { down: r.status !== 404 }).catch(() => ({ down: true })).then(h => {
@@ -162,7 +167,7 @@ function onState(s) {
   if (me && live(me)) {
     for (const h of s.hazards ?? []) {
       if (told.has(h.id) || !HAZARDS[h.k]) continue;
-      if (h.by === s.me) { told.add(h.id); continue; }
+      if (h.by === s.me || (h.r && performance.now() - warned < 4000)) { told.add(h.id); continue; }
       const d = ahead(me, h);
       if (d != null) { told.add(h.id); say(HAZARDS[h.k][1], 'danger', h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
     }
@@ -200,8 +205,9 @@ function paint() {
   $('clock').textContent = `${time(trip.d.ms)} · ${km(trip.d.m)}`;
   $('speed').firstChild.textContent = Math.round((me?.speed ?? 0) * 3.6);
   const out = s.members.filter(p => status.get(p.id) === 'far');
-  document.querySelector('footer').classList.toggle('far', out.length > 0);
-  $('sum').firstChild.textContent = !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : others.some(p => !live(p)) ? 'Il manque du monde' : 'Groupe au complet';
+  const calls = s.members.filter(p => p.sos);
+  document.querySelector('footer').classList.toggle('far', out.length > 0 || calls.length > 0);
+  $('sum').firstChild.textContent = calls.length ? (calls.includes(me) ? 'Tu as demandé de l’aide' : `${calls[0].name} a besoin d'aide`) : !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : others.some(p => !live(p)) ? 'Il manque du monde' : 'Groupe au complet';
   // Arrivée : part de route restante x durée totale prévue.
   const eta = p => { if (!path || !s.dest || p?.lat == null) return null; const r = remaining(path, p); return { ...r, at: Date.now() + r.left / path.len * path.seconds * 1000 }; };
   const hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), my = eta(me);
@@ -213,17 +219,19 @@ function paint() {
   const helps = s.members.filter(p => p.sos), h = helps.find(p => p === me) ?? helps[0], where = h?.sos.lat != null ? h.sos : null;
   $('sos').hidden = !h;
   if (h) {
-    $('sos').firstChild.textContent = h === me ? 'Le groupe est prévenu' : `${h.name} a besoin d'aide`;
-    $('sos').children[1].textContent = h === me ? 'Danger immédiat ? Appelle le 112.' : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : '');
+    write($('sos').firstChild, h === me ? 'Le groupe est prévenu' : `${h.name} a besoin d'aide`);
+    write($('sos').children[1], h === me ? 'Danger immédiat ? Appelle le 112.' : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : ''));
     $('sosSee').hidden = !where || h === me; $('call').hidden = false; $('sosEnd').hidden = h !== me && !leading;
     $('sosSee').onclick = () => { map.look(where); paintView(); };
-    $('sosEnd').onclick = () => link?.send({ t: 'sos', on: false, id: h.id });
+    helping = h.id;
   }
   const v = s.vote;
-  $('vote').hidden = !v;
+  $('vote').hidden = !v || !!h;
+  $('drive').classList.toggle('busy', !!(h || v)); $('drive').classList.toggle('calling', !!h);
   if (v) {
-    $('vote').firstChild.textContent = `Arrêt ${STOPS[v.k]} ?`;
-    $('vote').children[1].textContent = `Proposé par ${v.by === s.me ? 'toi' : nameOf(v.by)}. ${v.yes.length} oui, ${v.no.length} non, ${Math.max(0, Math.ceil(v.left / 1000))} s`;
+    write($('vote').firstChild, `Arrêt ${STOPS[v.k]} ?`);
+    write($('vote').children[1], `Proposé par ${v.by === s.me ? 'toi' : nameOf(v.by)}. ${v.yes.length} oui, ${v.no.length} non`);
+    write($('vote').children[2], `, encore ${Math.max(0, Math.ceil(v.left / 1000))} s`);
     $('yes').setAttribute('aria-pressed', v.yes.includes(s.me)); $('no').setAttribute('aria-pressed', v.no.includes(s.me));
   }
 
@@ -302,21 +310,21 @@ function setTalker(id) {
   if (id) $('talking').textContent = id === state?.me ? (demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : 'Le groupe t’écoute') : `${nameOf(id)} parle…`;
   $('talk').classList.toggle('on', !!id && id === state?.me);
 }
-let pressing = false;
+let pressing = false, pressed = 0;
 async function startTalk() {
   if (pressing || !link || !state) return;
-  pressing = true; speech(null); $('talk').classList.add('hold');
+  pressing = true; pressed = performance.now(); speech(null); $('talk').classList.add('hold');
   if (demo) return void link.send({ t: 'talk', on: true });
   if (!sound || !navigator.mediaDevices) { endTalk(); return say('Micro indisponible', 'info'); }
   try {
     audioMode('play-and-record');
-    await talk.start();
-    if (pressing && !link?.send({ t: 'talk', on: true })) { endTalk(); say('Pas de réseau', 'info'); }
-  } catch (e) { console.warn('micro', e.name); endTalk(); say('Micro refusé', 'info', 'Autorise-le dans les réglages du navigateur'); }
+    if (await talk.start() && pressing && !link?.send({ t: 'talk', on: true })) { endTalk(); say('Pas de réseau', 'info'); }
+  } catch (e) { console.warn('micro', e.name); if (!pressing) return; endTalk(); say('Micro refusé', 'info', 'Autorise-le dans les réglages du navigateur'); }
 }
 function endTalk() {
   if (!pressing) return;
   pressing = false; $('talk').classList.remove('hold');
+  if (performance.now() - pressed < 400) say('Reste appuyé pour parler', 'info', '', '');
   talk?.stop(); audioMode('playback'); link?.send?.({ t: 'talk', on: false });
 }
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
@@ -330,12 +338,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) endTa
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };
 $('quick').append(...Object.entries(QUICK).map(([k, l]) => button([icon(k), l], () => post({ t: 'say', k }, 'messages') && say('Envoyé au groupe', 'back', l, ''))));
 $('stops').append(...Object.entries(STOPS).map(([k, l]) => button([icon(k), l], () => post({ t: 'vote', k }, 'messages'))));
-$('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => state?.members.find(p => p.id === state.me)?.lat == null ? ($('hazards').close(), say('Il faut ta position pour signaler', 'info')) : post({ t: 'hazard', k }, 'hazards') && say('Signalé au groupe', 'back', l[0], ''))));
+$('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => state?.members.find(p => p.id === state.me)?.lat == null ? ($('hazards').close(), say('Il faut ta position pour signaler', 'info')) : post({ t: 'hazard', k }, 'hazards') && (warned = performance.now(), true) && say('Signalé au groupe', 'back', l[0], ''))));
 twice($('help'), "Appuie encore pour prévenir le groupe", () => post({ t: 'sos', on: true }, 'messages'));
+twice($('sosEnd'), 'Sûr ?', () => link?.send({ t: 'sos', on: false, id: helping }));
 $('yes').addEventListener('click', () => link?.send({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => link?.send({ t: 'ballot', yes: false }));
 function askClear(h) {
   const b = button("Ce n'est plus là", () => { link?.send({ t: 'clear', id: h.id }); $('alert').hidden = true; });
-  say(HAZARDS[h.k][0], 'info', `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, ''); $('alert').append(b);
+  say(HAZARDS[h.k][0], 'info', h.r ? 'zone approximative' : `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, ''); $('alert').append(b);
 }
 
 /* Destination et regroupement */
@@ -418,7 +427,7 @@ async function openTrip(t, fresh) {
   shown = t; picture = null;
   $('rt').textContent = fresh ? 'Trajet terminé' : title(t);
   const lag = laggard(t);
-  $('poster').alt = `${title(t)} : ${km(t.m)} en ${time(t.ms)}, dont ${time(t.ms - t.stopped)} en roulant.${lag ? ` Le retardataire : ${lag[0]}.` : ''}`;
+  $('poster').alt = `${publicTitle(t)} : ${km(t.m)} en ${time(t.ms)}, dont ${time(t.ms - t.stopped)} en roulant.${lag ? ` Le retardataire : ${lag[0]}.` : ''}`;
   $('poster').removeAttribute('src'); $('share').disabled = true;
   if (!$('recap').open) $('recap').showModal();
   picture = await poster(t);

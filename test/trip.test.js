@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ahead, remaining, track } from '../public/logic.js';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
-const { Trip, trips, forget, recover, time, laggard } = await import('../public/trip.js');
+const { Trip, trips, forget, recover, time, laggard, trimmed, publicTitle } = await import('../public/trip.js');
 const at = m => ({ lat: 43 + m / 111195, lon: 7 });
 
 test('trajet : distance, temps total, pause et historique', () => {
@@ -27,4 +27,11 @@ test('reste à parcourir et danger devant', () => {
   assert.ok(Math.abs(a.left - 5641) < 60 && Math.abs(a.off - 81) < 3);
   const me = { ...at(0), speed: 15, heading: 0 };
   assert.ok(ahead(me, at(800)) > 700); assert.equal(ahead(me, at(-800)), null); assert.equal(ahead(me, at(5000)), null); assert.equal(ahead(me, { ...at(-800), r: 1500 }), 0);
+});
+
+test('affiche : ni adresse, ni départ, ni arrivée exacts', () => {
+  const pts = Array.from({ length: 101 }, (_, i) => [7, 43 + i * 100 / 111195]), t = trimmed(pts, 500);
+  assert.ok([5, 6].includes(pts.indexOf(t[0])) && [94, 95].includes(pts.indexOf(t.at(-1)))); assert.deepEqual(trimmed([], 500), []);
+  const n = dest => publicTitle({ dest, start: 0 });
+  assert.match(n('12 Rue des Lilas'), /^Virée/); assert.match(n('Rue des Lilas'), /^Virée/); assert.match(n(null), /^Virée/); assert.equal(n('Monaco'), 'Direction Monaco');
 });

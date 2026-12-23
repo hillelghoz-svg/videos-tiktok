@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--night:#0c0a12;--plum:#262033;--line:#4d4562;--ink:#fff;--soft:#c9c2d6;--rose:#ff4f9e;--cyan:#17c3b2;--sun:#ffd23f;--red:#ff4b4b;--num:Anton,Impact,'Arial Narrow',sans-serif}
+:root{color-scheme:dark;--night:#0c0a12;--plum:#262033;--line:#6f668a;--ink:#fff;--soft:#c9c2d6;--rose:#ff4f9e;--cyan:#17c3b2;--sun:#ffd23f;--red:#ff4b4b;--num:Anton,Impact,'Arial Narrow',sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -163,3 +163,20 @@ footer{grid-template-columns:auto 1fr}
 #scene{flex-basis:200px;min-height:170px}
 @media(orientation:landscape) and (max-height:520px){footer{top:0;width:min(380px,50%);border-top:0;border-right:4px solid var(--rose);align-content:end;overflow-y:auto}header{left:calc(min(380px,50%) + 12px);max-width:none}#alert{font-size:24px}#vote,#sos{padding:8px 14px}}
 @media(orientation:landscape) and (max-height:520px){#tools #zin,#tools #zout{display:none}#pick{grid-template-columns:1fr auto auto;align-items:center;text-align:left;padding-block:12px}#pick .main{width:auto;padding:0 22px}}
+
+/* Deuxième revue design */
+header{z-index:2}#tools{z-index:1}
+@media(max-height:700px) and (orientation:portrait),(max-height:520px){
+#drive.busy #clock,#drive.busy #strip{display:none}
+#drive.busy #tools{top:max(12px,env(safe-area-inset-top));bottom:auto;z-index:3}
+#drive.busy #viewText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+dialog[open]{display:flex;flex-direction:column}dialog>*{flex:none}
+.top{position:sticky;top:-18px;z-index:2;background:#15121f;margin:-18px -18px 0;padding:18px 18px 8px}
+@media(orientation:landscape) and (max-height:520px){#home #scene{flex:0 0 34%}#start{max-width:none;grid-template-columns:1fr 1fr;padding:12px 20px;gap:8px 10px}#start>*{grid-column:1/-1}#start h1{font-size:26px;margin:0}#name{grid-column:1}#cars{grid-column:2}#create{grid-column:1}.join{grid-column:2}}
+
+.join .main{width:auto;min-height:48px;padding:0 22px}
+.invited .join{order:-1}.invited h1{order:-3}.invited label[for=name]{order:-2}.invited #name{order:-2}.invited #err{order:-1}
+@media(max-width:340px){#colors{grid-template-columns:repeat(4,1fr)}}
+@media(max-height:700px){#messages .top{order:-2}#messages #help{order:-1}
+#drive.busy #alert.info,#drive.busy #alert.back,#drive.calling #talking{display:none}}
+@media(orientation:landscape) and (max-height:520px){#create{grid-column:1}#start #history{grid-column:2}.invited #cars{order:-2}}

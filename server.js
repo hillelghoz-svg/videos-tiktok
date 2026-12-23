@@ -21,7 +21,7 @@ const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
 const HAZARDS = { controle: 30, accident: 60, objet: 45, bouchon: 30, travaux: 180 };
-const ZONE_M = 1500;
+const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une grille fixe
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
@@ -60,9 +60,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('error', () => {});
     if (sockets.get(who) > socketsPerIp) return ws.close(4008, 'trop de connexions');
     const hello = setTimeout(() => { if (!me) ws.close(4008, 'rien reçu'); }, helloMs);
-    let group = null, me = null, alive = true, budget = 20, sound = 90;
+    let group = null, me = null, alive = true, budget = 20, sound = 35;
     const refill = setInterval(() => {
-      budget = 20; sound = 90;
+      budget = 20; sound = 35;
     }, 5000);
     const ping = setInterval(() => {
       if (!alive) return ws.terminate();
@@ -81,7 +81,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
       clearTimeout(hello); clearInterval(refill); clearInterval(ping);
-      if (me?.ws === ws) { me.ws = null; me.left = Date.now(); broadcast(group); }
+      if (me?.ws === ws) { me.ws = null; me.left = Date.now(); hush(group, me.id); group.dirty = true; }
     });
     ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
     // Talkie : un seul parle à la fois, le son est relayé en direct et jamais gardé.
@@ -117,9 +117,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         return enter(g, person(g, m));
       }
       if (!me || me.ws !== ws) return;
-      if (m.t === 'pos' && inRange(m.lat, 90) && inRange(m.lon, 180)) {
+      if (m.t === 'pos' && inRange(m.lat, 85) && inRange(m.lon, 180)) {
         me.pos = { lat: m.lat, lon: m.lon, speed: inRange(m.speed, 150) ? Math.max(0, m.speed) : 0, heading: inRange(m.heading, 360) ? m.heading : null };
         me.seen = Date.now();
+        if (me.sos && me.sos.lat == null) me.sos = { lat: m.lat, lon: m.lon }; // appel lancé avant le premier point GPS
         group.dirty = true;
       } else if (m.t === 'limit' && me.id === group.lead && LIMITS.includes(m.limit)) {
         group.limit = m.limit;
@@ -130,12 +131,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.
         if (m.on === true) me.sos = me.pos ? { lat: me.pos.lat, lon: me.pos.lon } : {};
         else if (group.members.has(m.id) && (m.id === me.id || me.id === group.lead)) group.members.get(m.id).sos = null;
-        broadcast(group);
+        group.dirty = true;
       } else if (m.t === 'meet' && me.id === group.lead) {
         group.meet = place(m);
         broadcast(group);
       } else if (m.t === 'dest' && me.id === group.lead) {
-        group.dest = place(m); group.route = null;
+        group.dest = place(m); group.route = null; group.fails = 0;
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
@@ -143,15 +144,18 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         me.warned = Date.now();
         const h = { id: randomUUID().slice(0, 8), k: m.k, by: me.id, lat: me.pos.lat, lon: me.pos.lon, until: Date.now() + HAZARDS[m.k] * 60_000 };
         if (h.k === 'controle') {
-          // Décalage au hasard : la zone contient l'endroit, sans dire où il est.
-          const d = Math.sqrt(Math.random()) * ZONE_M * .8, a = Math.random() * 2 * Math.PI;
-          h.r = ZONE_M; h.lat += d * Math.cos(a) / 111195; h.lon += d * Math.sin(a) / (111195 * Math.max(.05, Math.cos(h.lat * Math.PI / 180)));
+          // La zone contient l'endroit sans dire où il est, ni qui l'a signalé ; répéter n'apprend rien de plus.
+          const snap = (v, step) => Math.round(v / step) * step;
+          h.r = ZONE_M; delete h.by;
+          h.lat = snap(h.lat, GRID_M / 111195); h.lon = snap(h.lon, GRID_M / (111195 * Math.cos(h.lat * Math.PI / 180)));
+          const same = group.hazards.find(x => x.r && x.lat === h.lat && x.lon === h.lon);
+          if (same) { same.until = h.until; return; }
         }
         group.hazards = [...group.hazards.slice(-29), h];
         broadcast(group);
       } else if (m.t === 'clear') {
         const h = group.hazards.find(h => h.id === m.id);
-        if (h) { group.hazards = group.hazards.filter(x => x !== h); broadcast(group); }
+        if (h) { group.hazards = group.hazards.filter(x => x !== h); group.dirty = true; }
       } else if (m.t === 'vote' && STOPS.includes(m.k) && !group.vote) {
         group.vote = { k: m.k, by: me.id, yes: [me.id], no: [], until: Date.now() + voteMs };
         count(group);
@@ -164,6 +168,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const now = Date.now(), t = group.talker, busy = t && t.id !== me.id && now < t.until && now - t.heard < 2000;
         if (m.on !== true) { if (t?.id === me.id) { group.talker = null; tell(group, { t: 'talk', id: null }); } }
         else if (busy) send({ t: 'busy' });
+        else if (t?.id === me.id && now < t.until) t.heard = now; // déjà la parole : on ne rallonge pas
         else { group.talker = { id: me.id, heard: now, until: now + talkMs }; tell(group, { t: 'talk', id: me.id }); }
       } else if (m.t === 'leave') {
         const g = group, id = me.id;
@@ -172,11 +177,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         ws.close(1000);
       } else if (m.t === 'kick' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) {
         // La personne retirée connaît le code : on en donne un nouveau au groupe.
-        const out = group.members.get(m.id);
+        const out = group.members.get(m.id), line = out.ws;
+        out.ws = null; // plus rien de cette connexion n'est accepté, même si elle tarde à se fermer
         groups.delete(group.code); former.set(group.code, group);
+        const old = [...former].filter(([, x]) => x === group); if (old.length > 20) former.delete(old[0][0]);
         group.code = newCode(groups, former); groups.set(group.code, group);
         remove(group, m.id);
-        out.ws?.close(4001, 'retiré');
+        line?.close(4001, 'retiré');
       }
     }
   });
@@ -185,6 +192,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const s = JSON.stringify(m);
     for (const p of g.members.values()) if (p !== except && p.ws?.readyState === 1) p.ws.send(s);
   }
+  // Libère la parole quand celui qui la tenait s'en va.
+  function hush(g, id) { if (g.talker?.id === id) { g.talker = null; tell(g, { t: 'talk', id: null }); } }
   function count(g) {
     const v = g.vote, here = [...g.members.values()].filter(p => p.ws).map(p => p.id);
     if (Date.now() >= v.until || here.every(id => v.yes.includes(id) || v.no.includes(id))) {
@@ -196,12 +205,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
   async function plan(g) {
     const from = g.members.get(g.lead)?.pos, to = g.dest;
-    if (!to || g.route || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
+    if (!to || g.route || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
     g.planning = true; g.planned = Date.now();
     try {
       const r = await geo.route(from, to);
       if (g.dest === to && groups.get(g.code) === g) { g.route = r; tell(g, { t: 'route', route: r }); }
-    } catch (e) { console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; } finally { g.planning = false; }
+    } catch (e) { console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; g.fails = (g.fails ?? 0) + 1; } finally { g.planning = false; }
   }
   function tooMany(ip, max) {
     const now = Date.now();
@@ -210,7 +219,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     return ++t.n > max;
   }
   function remove(g, id) {
-    g.members.delete(id);
+    g.members.delete(id); hush(g, id);
     if (!g.members.size) return end(g);
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.lead === id) g.lead = ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id;
@@ -236,11 +245,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now(), all = ++n % 5 === 0;
     for (const g of groups.values()) {
       if (now - g.born > groupMs) { end(g); continue; }
-      for (const p of [...g.members.values()]) if (!p.ws && now - p.left > absentMs) remove(g, p.id);
+      for (const p of [...g.members.values()]) if (!p.ws && !p.sos && now - p.left > absentMs) remove(g, p.id);
       const lead = g.members.get(g.lead), next = [...g.members.values()].find(p => p.ws);
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { g.lead = next.id; g.dirty = true; } // chef injoignable
       const alive = g.hazards.filter(h => h.until > now);
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
+      if (g.talker && now >= g.talker.until) hush(g, g.talker.id);
       if (g.vote && now >= g.vote.until) count(g);
       if (g.dest && !g.route) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
@@ -261,7 +271,7 @@ function sameOrigin(req) {
   try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 }
 const clean = (v, max) => [...text(v).replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
-const place = m => inRange(m.lat, 90) && inRange(m.lon, 180) ? { lat: m.lat, lon: m.lon } : null;
+const place = m => inRange(m.lat, 85) && inRange(m.lon, 180) ? { lat: m.lat, lon: m.lon } : null;
 // Derrière un hébergeur, la dernière adresse de X-Forwarded-For est celle ajoutée par son proxy.
 // Certains hébergeurs (Render) ont plusieurs relais : TRUST_PROXY peut nommer l'en-tête fiable.
 const PROXY = process.env.TRUST_PROXY;

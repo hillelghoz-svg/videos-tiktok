@@ -115,6 +115,7 @@ run('un contrôle est une zone qui contient l’endroit, sans le donner', {}, as
   const [a] = await make(s); a.send(P); a.send({ t: 'hazard', k: 'controle' });
   const h = (await a.until(m => m.hazards?.length)).hazards[0], d = metres(h, P);
   assert.ok(h.r === 1500 && d < h.r && h.lat !== P.lat);
+  assert.equal(h.by, undefined);
   a.send({ t: 'hazard', k: 'constructor' }); a.send({ t: 'clear', id: h.id });
   await a.until(m => m.hazards && !m.hazards.length);
 });
@@ -151,6 +152,20 @@ test('alerte une seule fois, retour à 80 % de la limite', () => {
 
 test('recherche : le secours français prend le relais, réponses bizarres ignorées', async () => {
   const real = globalThis.fetch, seen = [];
-  globalThis.fetch = async u => { seen.push(new URL(u).host); if (/photon/.test(u)) throw new Error('muet'); return { ok: true, json: async () => ({ features: [{ geometry: { coordinates: [7.4, 43.7] }, properties: { name: ['Gare'], postcode: ['06300'], city: ['Nice'] } }, { properties: {} }, null] }) }; };
+  globalThis.fetch = async u => { seen.push(new URL(u).host); if (/photon/.test(u)) throw new Error('muet'); return new Response(JSON.stringify({ features: [{ geometry: { coordinates: [7.4, 43.7] }, properties: { name: ['Gare'], postcode: ['06300'], city: ['Nice'] } }, { properties: {} }, null] })); };
   try { const { search } = await import('../geo.js'); assert.deepEqual(await search('gare', 43.7, 7.2), [{ name: 'Gare', where: '06300, Nice', lat: 43.7, lon: 7.4 }]); assert.equal(seen.length, 2); } finally { globalThis.fetch = real; }
+});
+
+run('urgence : gardée hors ligne, placée dès le premier GPS', { absentMs: 60 }, async s => {
+  const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob');
+  b.send({ t: 'sos', on: true }); b.send(P); await a.until(m => m.members?.some(p => p.sos?.lat === 43.7));
+  b.ws.terminate(); await new Promise(r => setTimeout(r, 300));
+  assert.equal(s.groups.get(g.code).members.size, 2);
+});
+run('retiré : la connexion ne peut plus agir ; la parole est rendue', {}, async s => {
+  const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob');
+  b.send(P); b.send({ t: 'talk', on: true }); await a.until(m => m.t === 'talk' && m.id === me.id);
+  a.send({ t: 'kick', id: me.id }); await a.until(m => m.t === 'talk' && m.id === null);
+  b.send({ t: 'hazard', k: 'objet' }); await b.closed;
+  assert.equal([...s.groups.values()][0].hazards.length, 0);
 });

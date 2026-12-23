@@ -25,7 +25,7 @@ export class Live {
         if (!this.leaving) this.keep();
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true);
-        if (this.last) this.send(this.last);
+        if (this.last && Date.now() - this.fix < 60_000) this.send(this.last);
         if (this.urgent) { this.send(this.urgent); this.urgent = null; }
       } else if (m.t === 'state') {
         if (this.leaving) return;

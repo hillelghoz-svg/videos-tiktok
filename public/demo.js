@@ -62,7 +62,7 @@ export class Demo {
   soon(s, f) { this.plan.push([this.t + s, f]); this.plan.sort((a, b) => a[0] - b[0]); }
   warn(by, k, far) {
     const p = this.point(this.cars[0].s + far);
-    this.hazards.push({ id: 'd' + Math.random(), k, by, lat: p.lat + (k === 'controle' ? .004 : 0), lon: p.lon, ...(k === 'controle' && { r: 1500 }) });
+    this.hazards.push({ id: 'd' + Math.random(), k, ...(k !== 'controle' && { by }), lat: p.lat + (k === 'controle' ? .004 : 0), lon: p.lon, ...(k === 'controle' && { r: 1500 }) });
   }
   poll(by, k) {
     if (this.vote) return;

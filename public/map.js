@@ -132,7 +132,7 @@ export class CarMap {
     }
     if (performance.now() < this.hold) return;
     const w = this.map.getContainer().clientWidth, h = this.map.getContainer().clientHeight, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
-    const foot = document.querySelector('footer').offsetHeight;
+    const foot = document.querySelector('footer').offsetHeight, head = document.querySelector('header').offsetHeight;
     if (this.mode === 'me' && me) {
       this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? 14.8, bearing: this.still ? 0 : me.h, pitch: this.still ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'all' && this.cars.size && performance.now() > (this.next ?? 0)) {
@@ -140,7 +140,7 @@ export class CarMap {
       const b = new maplibregl.LngLatBounds();
       for (const c of this.cars.values()) b.extend([c.to.lon, c.to.lat]);
       this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      this.map.fitBounds(b, { padding: side ? { top: 40, bottom: 40, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(190, h * .3), bottom: foot + 40, left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
+      this.map.fitBounds(b, { padding: side ? { top: Math.min(head + 40, h * .45), bottom: 40, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(head + 40, h * .45), bottom: foot + 40, left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
     }
   }
   show(mode) {
