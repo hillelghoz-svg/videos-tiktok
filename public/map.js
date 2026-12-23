@@ -1,58 +1,55 @@
 /* global maplibregl */
-import { icon } from './icons.js';
+import { icon, car } from './icons.js';
 // Carte : fond, voitures, caméra.
-const ROAD = { 3: ['#ffb347', 3], 2: ['#d9cfe6', 2.4], 1: ['#8d84a3', 1.6], 0: ['#4d4763', 1] };
+const ROAD = { 3: ['#e8a552', 3], 2: ['#6f7ba8', 2.4], 1: ['#515c86', 1.7], 0: ['#3b4468', 1.1] };
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
 const PLACES = [['Nice', 7.2684, 43.7009], ['Villefranche-sur-Mer', 7.3085, 43.7062], ['Saint-Jean-Cap-Ferrat', 7.3327, 43.69], ['Beaulieu-sur-Mer', 7.3315, 43.7098], ['Èze', 7.3621, 43.7289], ['La Turbie', 7.4011, 43.7453], ["Cap-d'Ail", 7.3969, 43.7255], ['Monaco', 7.4246, 43.7385], ['La Trinité', 7.3134, 43.7431]];
 
 const empty = { type: 'FeatureCollection', features: [] };
 const overlays = { r: { type: 'geojson', data: empty }, zones: { type: 'geojson', data: empty } };
 const overlayLayers = [
-  { id: 'glow', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0c0a12', 'line-width': width(4.6) } },
-  { id: 'route', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff4f9e', 'line-width': width(2.6) } },
-  { id: 'zone', type: 'fill', source: 'zones', paint: { 'fill-color': '#ffd23f', 'fill-opacity': .16 } },
-  { id: 'zoneEdge', type: 'line', source: 'zones', paint: { 'line-color': '#ffd23f', 'line-width': 2.5, 'line-dasharray': [2, 1.500] } },
+  { id: 'halo', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(9), 'line-blur': width(6), 'line-opacity': .45 } },
+  { id: 'glow', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': width(3.7) } },
+  { id: 'route', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(2.7) } },
+  { id: 'zone', type: 'fill', source: 'zones', paint: { 'fill-color': '#4c8dff', 'fill-opacity': .16 } },
+  { id: 'zoneEdge', type: 'line', source: 'zones', paint: { 'line-color': '#4c8dff', 'line-width': 2.5, 'line-dasharray': [2, 1.500] } },
 ];
-const TOP = { // véhicules vus de dessus
-  auto: '<path d="M27 8c7 0 9 6 9 12v18c0 5-3 7-9 7s-9-2-9-7V20c0-6 2-12 9-12z"/><path class="g" d="M20 23c4-3 10-3 14 0l-1.500 6h-11zM21.500 38h11l1-4.500h-13z"/>',
-  van: '<path d="M20 7h14q3 0 3 3v34q0 3-3 3H20q-3 0-3-3V10q0-3 3-3z"/><path class="g" d="M20 12h14v6H20z"/>',
-  moto: '<path d="M27 5q3 0 3 5v5h7v3h-6l1 10-2 8v8q0 4-3 4t-3-4v-8l-2-8 1-10h-6v-3h7v-5q0-5 3-5z"/><circle class="g" cx="27" cy="27" r="4.500"/>',
-  scoot: '<path d="M27 8q3 0 3 5l7 1v3l-6 1v6l3 3v13q0 5-7 5t-7-5V27l3-3v-6l-6-1v-3l7-1q0-5 3-5z"/><circle class="g" cx="27" cy="30" r="4.500"/>',
-};
-
 // Démo : routes locales. Vrai groupe : tuiles OpenFreeMap, le monde entier, sans clé.
 const demoStyle = () => ({
   version: 8,
   sources: { z: { type: 'geojson', data: new URL('data/zone.json', location.href).href }, ...overlays },
   layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#2a2538' } },
-    { id: 'green', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'green'], paint: { 'fill-color': '#24493f' } },
-    { id: 'sea', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'fill-color': '#11708a' } },
-    { id: 'coast', type: 'line', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'line-color': '#8ff0d0', 'line-width': 1.5 } },
+    { id: 'bg', type: 'background', paint: { 'background-color': '#1b2140' } },
+    { id: 'green', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'green'], paint: { 'fill-color': '#1d3f46' } },
+    { id: 'sea', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'fill-color': '#0f3d6b' } },
+    { id: 'coast', type: 'line', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'line-color': '#3f86c4', 'line-width': 1.5 } },
+    ...[0, 1, 2, 3].map(r => ({ id: 'c' + r, type: 'line', source: 'z', minzoom: r ? 0 : 12.5, filter: ['all', ['==', ['get', 'k'], 'road'], ['==', ['get', 'r'], r]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#10142a', 'line-width': width(ROAD[r][1] * 1.45) } })),
     ...[0, 1, 2, 3].map(r => ({ id: 'r' + r, type: 'line', source: 'z', minzoom: r ? 0 : 12.5, filter: ['all', ['==', ['get', 'k'], 'road'], ['==', ['get', 'r'], r]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROAD[r][0], 'line-width': width(ROAD[r][1]) } })),
     ...overlayLayers,
   ],
 });
 const worldStyle = () => {
-  const road = (id, cls, r) => ({ id, type: 'line', source: 'o', 'source-layer': 'transportation', minzoom: r ? 5 : 12.5, filter: ['match', ['get', 'class'], cls, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROAD[r][0], 'line-width': width(ROAD[r][1]) } });
-  const text = { 'text-color': '#ffffff', 'text-halo-color': '#0c0a12', 'text-halo-width': 1.5 };
+  const road = (id, cls, r, k = 1) => ({ id, type: 'line', source: 'o', 'source-layer': 'transportation', minzoom: r ? 5 : 12.5, filter: ['match', ['get', 'class'], cls, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': k > 1 ? '#10142a' : ROAD[r][0], 'line-width': width(ROAD[r][1] * k) } });
+  const text = { 'text-color': '#ffffff', 'text-halo-color': '#10142a', 'text-halo-width': 1.5 };
   return {
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: { o: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, ...overlays },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#2a2538' } },
-      { id: 'green', type: 'fill', source: 'o', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass'], true, false], paint: { 'fill-color': '#24493f' } },
-      { id: 'water', type: 'fill', source: 'o', 'source-layer': 'water', paint: { 'fill-color': '#11708a' } },
+      { id: 'bg', type: 'background', paint: { 'background-color': '#1b2140' } },
+      { id: 'green', type: 'fill', source: 'o', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass'], true, false], paint: { 'fill-color': '#1d3f46' } },
+      { id: 'water', type: 'fill', source: 'o', 'source-layer': 'water', paint: { 'fill-color': '#0f3d6b' } },
+      road('c0', ['minor', 'service'], 0, 1.45), road('c1', ['tertiary'], 1, 1.45), road('c2', ['primary', 'secondary'], 2, 1.4), road('c3', ['motorway', 'trunk'], 3, 1.35),
       road('r0', ['minor', 'service'], 0), road('r1', ['tertiary'], 1), road('r2', ['primary', 'secondary'], 2), road('r3', ['motorway', 'trunk'], 3),
       { id: 'names', type: 'symbol', source: 'o', 'source-layer': 'transportation_name', minzoom: 14, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13 }, paint: text },
       ...overlayLayers,
+      { id: 'blocks', type: 'fill-extrusion', source: 'o', 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-extrusion-color': '#2f3860', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 8]], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .72 } },
       { id: 'places', type: 'symbol', source: 'o', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-max-width': 8 }, paint: text },
     ],
   };
 };
 // Couleurs de jour et de nuit, calque par calque : changer tout le style effacerait le trajet.
-const DAY = { bg: '#f3ecdf', green: '#bfe0b0', sea: '#7fd3e6', water: '#7fd3e6', coast: '#2a8fa8', r0: '#ffffff', r1: '#ffffff', r2: '#ffd98a', r3: '#ff9a3d' };
-const NIGHT = { bg: '#2a2538', green: '#24493f', sea: '#11708a', water: '#11708a', coast: '#8ff0d0', r0: ROAD[0][0], r1: ROAD[1][0], r2: ROAD[2][0], r3: ROAD[3][0] };
+const DAY = { bg: '#eef0f4', green: '#c9e8bd', sea: '#8fd3f7', water: '#8fd3f7', coast: '#ffffff', r0: '#ffffff', r1: '#ffffff', r2: '#ffffff', r3: '#ffc96b', c0: '#d5dae6', c1: '#c3cadb', c2: '#b4bdd3', c3: '#e08f2c', blocks: '#dfe3ee' };
+const NIGHT = { bg: '#1b2140', green: '#1d3f46', sea: '#0f3d6b', water: '#0f3d6b', coast: '#3f86c4', c0: '#12172f', c1: '#12172f', c2: '#12172f', c3: '#12172f', blocks: '#2f3860', r0: ROAD[0][0], r1: ROAD[1][0], r2: ROAD[2][0], r3: ROAD[3][0] };
 // Le soleil est-il levé ici ? (formule simple, à quelques minutes près)
 export function sunny(lat, lon, now = Date.now()) {
   const rad = Math.PI / 180, day = (now - Date.UTC(new Date(now).getUTCFullYear(), 0, 1)) / 864e5, g = 2 * Math.PI * day / 365;
@@ -84,7 +81,8 @@ export class CarMap {
   paint() {
     this.map.getContainer().classList.toggle('day', this.day);
     for (const [id, c] of Object.entries(this.day ? DAY : NIGHT)) { const l = this.map.getLayer(id); if (l) this.map.setPaintProperty(id, `${l.type}-color`, c); }
-    for (const id of ['names', 'places']) if (this.map.getLayer(id)) { this.map.setPaintProperty(id, 'text-color', this.day ? '#1c1730' : '#ffffff'); this.map.setPaintProperty(id, 'text-halo-color', this.day ? '#ffffff' : '#0c0a12'); }
+    this.map.setSky?.(this.day ? { 'sky-color': '#7cc4f5', 'horizon-color': '#e8f3fb', 'fog-color': '#eef0f4', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 } : { 'sky-color': '#0b1030', 'horizon-color': '#5b3a78', 'fog-color': '#1b2140', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
+    for (const id of ['names', 'places']) if (this.map.getLayer(id)) { this.map.setPaintProperty(id, 'text-color', this.day ? '#1b2140' : '#ffffff'); this.map.setPaintProperty(id, 'text-halo-color', this.day ? '#ffffff' : '#10142a'); }
   }
   // De près en ville et avant un virage, de loin sur autoroute.
   auto(speed, dt) {
@@ -128,7 +126,7 @@ export class CarMap {
       if (c && !p.mine && c.look !== look) { c.look = look; c.el.firstChild.replaceChildren(p.face()); }
       if (!c) {
         const el = document.createElement('div');
-        if (p.mine) { el.innerHTML = `<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" class="halo"/><g stroke="#0c0a12" stroke-width="3" stroke-linejoin="round">${TOP[p.car] ?? TOP.auto}</g></svg>`; el.style.setProperty('--c', p.color); }
+        if (p.mine) { el.append(document.createElement('i'), car(p.car, true)); el.style.setProperty('--c', p.color); }
         else {
           el.innerHTML = '<span class="dot"></span><em></em>';
           el.style.setProperty('--c', p.color);

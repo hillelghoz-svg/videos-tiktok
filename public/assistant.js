@@ -1,7 +1,7 @@
 // Assistant vocal : le navigateur transforme la voix en texte, et `understand` en tire une demande.
-// Pas d'intelligence artificielle ici : une liste de demandes reconnues, qui marche sans service payant.
+// Une liste de demandes reconnues, immédiate et gratuite. Ce qu'elle ne connaît pas part vers l'IA du serveur (ia.js).
 const flat = s => [...s.toLowerCase()].map(c => c.normalize('NFD')[0]).join('').replace(/[’'\-]/g, ' ');
-const WAKE = /\b(?:(?:ok|okay|hey|eh|dis|dit|salut|allo)\s+)?(?:mon\s+)?co\s?pilotes?\b[\s,.!?]*/;
+const WAKE = /\b(?:(?:ok|okay|hey|eh|dis|dit|salut|allo)\s+)?(?:mon\s+)?(?:co\s?pilot(?:e|es)?|compilotes?|copie lot(?:e|te)s?)\b[\s,.!?]*/;
 // Renvoie ce qui suit « copilote », ou null si le mot n'a pas été dit.
 export function wake(text) { const m = WAKE.exec(flat(text)); return m ? text.slice(m.index + m[0].length).trim() : null; }
 

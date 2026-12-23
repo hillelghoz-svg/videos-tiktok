@@ -12,11 +12,10 @@ const P = {
   etoile: 'M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z', maison: 'M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6', travail: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   drapeau: 'M5 21V4h13l-3 4 3 4H5', but: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 11a2 2 0 100-4 2 2 0 000 4', sos: 'M12 3a9 9 0 100 18 9 9 0 000-18M12 7v6M12 16.500v.5',
 };
-const F = { // silhouettes pleines des véhicules
-  auto: 'M3 16v-3.500l3-1 2.500-4h7l3 4 2.500 1V16h-2a2 2 0 01-4 0H9a2 2 0 01-4 0zM9.300 9l-1.300 2.500h3.500V9zm3.700 0v2.500h3.800L15 9z', van: 'M2 16V7h13l4 4.500 3 1V16h-2.500a2 2 0 01-4 0H9a2 2 0 01-4 0zM15 8.800v2.900h2.600z',
-  moto: 'M5.500 12a3.500 3.500 0 103.400 4.300h2.600l2.700-3.900.9 1.600a3.500 3.500 0 101.700-.9L14.500 8H11v1.500h2.500l.7 1.300-1.700 1.200-4-1.500H4V12zm0 2a1.500 1.500 0 110 3 1.500 1.500 0 010-3zm13 0a1.500 1.500 0 110 3 1.500 1.500 0 010-3z',
-  scoot: 'M14 5h3.500l2 8.200a3 3 0 11-2 .3L16.900 11 14 16.500H9.200a3 3 0 11-5.700-1.600C3.500 12 5 11 7 11h4.500v3h1.300l3-5.700-.2-1.300H14zM6.300 15a1.200 1.200 0 100 2.400A1.200 1.200 0 006.300 15zm12.500 0a1.200 1.200 0 100 2.400 1.200 1.200 0 000-2.400z',
-};
+// Objets en 3D (tools/images.py) : tout ce qui n'est pas dans la liste reste un pictogramme au trait.
+const SOLID = new Set(['controle', 'accident', 'objet', 'bouchon', 'travaux', 'essence', 'cafe', 'manger', 'toilettes', 'maison', 'travail', 'pause', 'attendez', 'devant', 'merci', 'ok', 'sos', 'drapeau']);
 const svg = (d, attr) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', attr); p.setAttribute('d', d); s.append(p); return s; };
-export const icon = k => svg(P[k], 'i');
-export const car = k => svg(F[k] ?? F.auto, 'v');
+export function solid(k) { const i = document.createElement('img'); i.className = 'i3'; i.alt = ''; i.draggable = false; i.decoding = 'async'; i.src = `img/i-${k}.webp?v=1`; return i; }
+export const icon = k => (SOLID.has(k) ? solid(k) : svg(P[k], 'i'));
+// Véhicule en 3D, peint en blanc : la couleur choisie (--c) est appliquée par la feuille de style.
+export const car = (k, top) => { const s = document.createElement('span'); s.className = `veh ${top ? 't' : 'v'}-${['auto', 'van', 'moto', 'scoot'].includes(k) ? k : 'auto'}`; return s; };

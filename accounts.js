@@ -1,12 +1,12 @@
 // Comptes par internet : profil, amis, messages, classement. L'identité est une clé secrète gardée par le téléphone.
+export const body = (req, max) => new Promise((ok, no) => {
+  let s = '', n = 0;
+  req.on('data', d => { n += d.length; if (n > max) { no(Object.assign(new Error('trop gros'), { code: 413 })); s = ''; } else s += d.toString('latin1'); });
+  req.on('end', () => { try { const v = JSON.parse(Buffer.from(s, 'latin1').toString('utf8') || '{}'); ok(v && typeof v === 'object' ? v : {}); } catch { no(Object.assign(new Error('illisible'), { code: 400 })); } });
+  req.on('error', no);
+});
 export function accounts(store, tooMany, gone = () => {}) {
   const DAY = 86_400_000;
-  const body = (req, max) => new Promise((ok, no) => {
-    let s = '', n = 0;
-    req.on('data', d => { n += d.length; if (n > max) { no(Object.assign(new Error('trop gros'), { code: 413 })); s = ''; } else s += d.toString('latin1'); });
-    req.on('end', () => { try { const v = JSON.parse(Buffer.from(s, 'latin1').toString('utf8') || '{}'); ok(v && typeof v === 'object' ? v : {}); } catch { no(Object.assign(new Error('illisible'), { code: 400 })); } });
-    req.on('error', no);
-  });
   return async (req, res, url, who) => {
     const path = url.pathname, m = req.method;
     const json = (n, b) => { res.writeHead(n, { ...(n === 413 && { connection: 'close' }), 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)); };
@@ -18,7 +18,10 @@ export function accounts(store, tooMany, gone = () => {}) {
       }
       if (tooMany('@' + who, 240)) return json(429, { why: 'slow' });
       if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10) || tooMany('=j' + who, 100, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
-      const me = await s.who(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]);
+      // Une invitation se lit avec son seul lien, sans créer de compte.
+      const key = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+      if (path === '/api/outing' && m === 'GET') { const o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), key && (await s.who(key))?.id); return o ? json(200, o) : json(404, { why: 'sortie' }); }
+      const me = await s.who(key);
       if (!me) { if (tooMany('!' + who, 60)) return json(429, { why: 'slow' }); return json(401, { why: 'key' }); }
       const { id, ...open } = me;
       if (path === '/api/me') {
@@ -34,6 +37,14 @@ export function accounts(store, tooMany, gone = () => {}) {
           if (b.what) return json(200, { ok: await s.answer(id, String(b.code), b.what === 'yes' ? 'yes' : 'no') });
           if (tooMany('&' + id, 15)) return json(429, { why: 'slow' });
           return json(200, { why: await s.ask(id, b.code) });
+        }
+      }
+      if (path === '/api/outings') {
+        if (m === 'GET') return json(200, await s.outings(id));
+        if (m === 'POST') {
+          if (tooMany('o' + id, 30)) return json(429, { why: 'slow' });
+          const b = await body(req, 2000), o = String(b.id ?? '').slice(0, 40), r = b.what === 'plan' ? await s.plan(id, b) : b.what === 'come' ? await s.come(id, o, b.answer) : await s.host(id, o, b);
+          return json(!r ? 404 : r.why ? 400 : 200, r ?? {});
         }
       }
       if (path === '/api/talk') {

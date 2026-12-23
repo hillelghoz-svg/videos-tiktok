@@ -8,16 +8,23 @@ const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'butt
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 export const avatar = (p, cls = 'dot') => { const d = el('span', cls); d.append(face(p)); if (p.tint) d.style.setProperty('--c', p.tint); return d; };
-const FAIL = { off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
+export const FAIL = { off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
 
 function demoApi() {
   const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1;
+  const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); next.setHours(10, 0, 0, 0);
+  const trips = [{ id: 'demo-corniche-1', title: 'Balade sur la corniche', at: +next, place: 'Port de Nice', text: 'On prend le café avant de partir.', host: 'Léa', skin: 6, n: 3, me: 'yes', people: [{ name: 'Léa', skin: 6, answer: 'yes' }, { name: 'Max', skin: 5, answer: 'yes' }, { name: 'Inès', skin: 9, answer: 'yes' }, { name: 'Sam', skin: 7, answer: 'maybe' }] }];
   const people = [['Sofiane', 3, 1840e3], ['Maëlle', 4, 1212e3], ['Léa', 6, 986e3], ['Karim', 2, 754e3], ['Max', 5, 611e3], ['Inès', 9, 402e3], ['Tom', 11, 95e3]];
   return async (path, body) => {
     const [p, q] = path.split('?'), code = new URLSearchParams(q).get('with') ?? body?.with ?? body?.code;
     if (p === 'ranking') { const top = [...people.map(([name, skin, metres]) => ({ name, skin, metres })), { name: S.me.name || 'Toi', skin: S.me.skin, metres: 126e3, me: true }].sort((a, b) => b.metres - a.metres); return { total: top.length, rank: top.findIndex(r => r.me) + 1, metres: 126e3, top }; }
     if (p === 'friends') return body ? { why: 'code', ok: true } : [{ code: 'LEADEMO', name: 'Léa', skin: 6, state: 'ok', fresh, metres: 986e3 }, { code: 'MAXDEMO', name: 'Max', skin: 5, state: 'ok', fresh: 0, metres: 611e3 }];
     if (p === 'talk') { const l = talk[code] ??= []; if (body) { const n = { id: Math.random() + '', mine: true, text: body.text, at: Date.now() }; l.push(n); setTimeout(() => l.push({ id: Math.random() + '', mine: false, text: 'Reçu ! (réponse simulée)', at: Date.now() }), 2500); return n; } if (code === 'LEADEMO') fresh = 0; return l.filter(n => n.at > +(new URLSearchParams(q).get('after') ?? 0)); }
+    if (p === 'outings' || p === 'outing') {
+      if (body?.what === 'plan') { const o = { id: 'demo' + Math.random(), own: true, me: 'yes', n: 1, host: 'Toi', people: [{ name: S.me.name || 'Toi', skin: S.me.skin, answer: 'yes' }], ...body }; trips.unshift(o); return o; }
+      const o = trips.find(x => x.id === (body?.id ?? new URLSearchParams(q).get('id'))); if (body?.what === 'come') { o.me = body.answer; } if (body?.what === 'cancel') o.cancelled = true;
+      return o ?? trips;
+    }
     if (p === 'me') return { me: { code: 'DEMO', shown: true }, fresh: { notes: fresh, asks: 0 } };
     return {};
   };
@@ -48,7 +55,8 @@ export function ensure() {
     if (S.me.shown === false) S.account = (await call('me', { shown: false })).me;
   })().finally(() => { making = null; });
 }
-const ask = async (path, body, method) => { if (simulated) return api(path, body); await ensure(); try { return await call(path, body, method); } catch (e) { if (e.status !== 401) throw e; S.account = null; await ensure(); return call(path, body, method); } };
+// `open` : lecture permise sans compte, on n'en crée pas un pour si peu.
+export const ask = async (path, body, method, open) => { if (simulated) return api(path, body); if (!open || S.key) await ensure(); try { return await call(path, body, method); } catch (e) { if (e.status !== 401) throw e; S.account = null; await ensure(); return call(path, body, method); } };
 let pushing = Promise.resolve();
 function push(change) { // modifications du profil : gardées ici d'abord, puis envoyées si le compte existe
   Object.assign(S.me, change); const { name, skin, picture, shown } = S.me; keep('profil', { name, skin, picture, shown }); hooks.changed?.(); paintProfile();
@@ -164,13 +172,13 @@ export async function refresh() {
   try { const r = await ask('me'); if (!simulated) S.account = r.me; S.fresh = r.fresh; badge(); paintProfile(); } catch {}
 }
 export function start(h, isDemo) {
-  hooks = h; simulated = isDemo; if (simulated) api = demoApi();
+  hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
   paintProfile(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 25_000);
 }
 
 /* Boutons */
 for (const b of $('scope').children) b.addEventListener('click', () => { all = b.value === 'tous'; openRanking(); });
-$('skins').append(...FACES.map(([label], i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
+$('skins').append(...FACES.map((label, i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
 $('photo').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
 $('photoOff').addEventListener('click', () => push({ picture: null }));

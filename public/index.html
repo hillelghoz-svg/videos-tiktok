@@ -3,9 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>GPS entre amis</title>
-<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à huit caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Messages, talkie, votes, regroupement, signalements, historique et affiche du trajet. Style affiche de jeu vidéo : palmiers, coucher de soleil, contours noirs. Autres noms : convoi, carte de groupe, suivi en direct.">
+<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à huit caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Messages, talkie, votes, regroupement, signalements, historique et affiche du trajet. Personnages, véhicules et icônes en 3D, coucher de soleil sur la côte. Autres noms : convoi, carte de groupe, suivi en direct.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0a12">
+<meta name="theme-color" content="#0d1022">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/app-192.png">
+<link rel="apple-touch-icon" href="img/app-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GPS amis">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
@@ -13,49 +19,15 @@
 <body>
 
 <main id="home">
-  <svg id="scene" viewBox="0 0 400 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="g1" x2="0" y2="1"><stop stop-color="#3c1d6e"/><stop offset=".5" stop-color="#ff4f8b"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
-      <linearGradient id="g2" x2="0" y2="1"><stop stop-color="#ffd23f"/><stop offset="1" stop-color="#ff7a3d"/></linearGradient>
-      <linearGradient id="g3" x2="0" y2="1"><stop stop-color="#0fb5ae"/><stop offset="1" stop-color="#8ff0d0"/></linearGradient>
-      <linearGradient id="g4" x2="1" y2="1"><stop stop-color="#ff5a9e"/><stop offset="1" stop-color="#d42a78"/></linearGradient>
-      <linearGradient id="g5" x2="1" y2="1"><stop stop-color="#5ee0ff"/><stop offset=".5" stop-color="#8b4fd0"/><stop offset="1" stop-color="#ff8a4d"/></linearGradient>
-      <clipPath id="a"><path d="M0 0h252l-34 206L0 178z"/></clipPath><clipPath id="b"><path d="M262 0h138v226l-172-19z"/></clipPath><clipPath id="c"><path d="M0 188l400 48v184H0z"/></clipPath>
-    </defs>
-    <rect width="400" height="420" fill="#0c0a12"/>
-    <g clip-path="url(#a)">
-      <rect width="260" height="210" fill="url(#g3)"/><circle cx="176" cy="66" r="34" fill="#fff3c4"/>
-      <path d="M0 58h70v-8h38v8h30v8H0zM150 104h110v8H130v-4h20z" fill="#fff" opacity=".6"/>
-      <g stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><path d="M-4 210V92h42V70h40v140z" fill="#ff9a5c"/><path d="M38 70h40v140H58V84z" fill="#d9603c"/><path d="M78 210v-96h54v96z" fill="#ffe0a3"/><path d="M108 114h24v96h-24z" fill="#e0a860"/><path d="M132 210v-56h50v56z" fill="#ff6fa8"/><path d="M160 154h22v56h-22z" fill="#c93a7c"/></g>
-      <path d="M6 104h22v9H6zm0 20h22v9H6zm0 20h22v9H6zM86 126h16v12H86zm0 24h16v12H86zM139 164h14v10h-14z" fill="#0c0a12" opacity=".75"/>
-      <g transform="translate(212 204) scale(1.15)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(168 200) scale(0.62)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g>
-    </g>
-    <g clip-path="url(#b)">
-      <rect x="220" width="190" height="240" fill="url(#g4)"/><path d="M220 60L410 0v40L220 110zM220 150l190-70v30l-190 80z" fill="#ff8fbf" opacity=".55"/>
-      <g stroke="#0c0a12" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-        <path d="M252 240c2-34 22-46 48-52h54c28 6 46 22 50 60z" fill="#2a2440"/><path d="M354 188c28 6 46 22 50 60h-46c6-20 6-40-4-60z" fill="#15111f"/>
-        <path d="M276 128c-4-50 24-82 62-82 40 0 62 30 60 70-1 34-14 60-32 74h-58c-20-10-30-34-32-62z" fill="#ffd23f"/><path d="M362 50c26 10 38 34 36 66-1 34-14 60-32 74h-22c24-30 34-92 18-140z" fill="#f08a2c"/>
-        <path d="M280 104c22-16 66-16 88-2 4 18 0 38-10 48-22 8-48 8-70 2-8-12-12-32-8-48z" fill="url(#g5)"/><path d="M296 172c12 6 32 6 46 2" fill="none"/>
-      </g>
-      <path d="M292 110c10-6 22-8 34-8l-22 42c-8-4-12-20-12-34z" fill="#fff" opacity=".5"/><path d="M300 62c8-6 16-8 26-9" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8" fill="none"/>
-    </g>
-    <g clip-path="url(#c)">
-      <rect y="180" width="400" height="130" fill="url(#g1)"/><circle cx="206" cy="284" r="50" fill="url(#g2)"/>
-      <path d="M0 300l40-26 46 10 40 18v20H0zM400 262l-52 10-40 26-30 6v20h122z" fill="#5a1c66"/>
-      <path d="M126 302h156v12H126z" fill="#17a7b8"/>
-      <path d="M0 312h400v110H0z" fill="#c98a4b"/><path d="M190 308h28l190 114H-10z" fill="#3a3148"/><path d="M190 308L-10 422h16L193 308zM218 308l190 114h-16L215 308z" fill="#fff"/>
-      <path d="M202 312h4l2 12h-8zM199 332h10l3 18h-16z" fill="#ffd23f"/>
-      <g transform="translate(46 340) scale(1.05)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(108 320) scale(0.5)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(352 340) scale(1.05)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(296 320) scale(0.5)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g>
-      <g transform="translate(300 366)" stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><path d="M-38 24h14v12h-14zM24 24h14v12H24z" fill="#0c0a12"/><path d="M-26-8l9-18h34l9 18z" fill="#2b2140"/><path d="M-42 2q2-10 14-10h56q12 0 14 10v20q0 6-6 6h-72q-6 0-6-6z" fill="#17c3b2"/><path d="M-36 4h20v7h-20zM16 4h20v7H16z" fill="#ff3b4e"/></g>
-      <g transform="translate(150 372) scale(1.5)" stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><ellipse cy="31" rx="50" ry="6" fill="#0c0a12" stroke="none" opacity=".5"/><path d="M-42 20h16v14h-16zM26 20h16v14H26z" fill="#0c0a12"/><path d="M-28-10l10-19h36l10 19z" fill="#2b2140"/><path d="M-12-24h10l-8 12h-10z" fill="#8f7fd0" stroke="none"/><path d="M-46 0q2-11 16-11h60q14 0 16 11v20q0 6-6 6h-80q-6 0-6-6z" fill="#ff4f9e"/><path d="M-46 13h92v7q0 6-6 6h-80q-6 0-6-6z" fill="#b82a6c"/><path d="M-40 1h26v7h-26zM14 1h26v7H14z" fill="#ff3b4e"/><path d="M-10 9h20v9h-20z" fill="#fff" stroke-width="2"/><path d="M-30-7h60" stroke="#ffc1dc" stroke-width="2.500"/><path d="M-34-13h68" stroke="#0c0a12" stroke-width="4"/></g>
-    </g>
-  </svg>
+  <img id="scene" src="img/decor.webp?v=1" alt="" fetchpriority="high">
   <form id="start" autocomplete="off">
     <h1>Roulez groupés, sans perdre personne</h1>
     <label for="name">Ton prénom</label>
     <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
+    <details id="mycar"><summary><span id="carNow"></span><b>Mon véhicule</b></summary>
     <div id="cars" role="radiogroup" aria-label="Ton véhicule"></div>
     <div id="colors" role="radiogroup" aria-label="Ta couleur"></div>
+    </details>
     <button id="create" class="main" type="button">Créer un groupe</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
@@ -63,8 +35,9 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
-    <button id="rejoin" type="button" hidden>Revenir dans ton convoi</button>
-    <div class="trio"><button id="history" type="button">Mes trajets</button><button type="button" data-open="ranking">Classement</button><button type="button" data-open="friends">Amis<i class="badge count" hidden></i></button></div>
+    <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
+    <div class="trio"><button id="outingsOpen" type="button"><img class="i3" src="img/i-drapeau.webp?v=1" alt="">Sorties</button><button id="history" type="button"><img class="i3" src="img/i-carte.webp?v=1" alt="">Trajets</button><button type="button" data-open="ranking"><img class="i3" src="img/i-trophee.webp?v=1" alt="">Classement</button><button type="button" data-open="friends"><img class="i3" src="img/i-amis.webp?v=1" alt="">Amis<i class="badge count" hidden></i></button></div>
+    <button id="install" type="button" hidden>Installer sur mon téléphone</button>
     <p id="mode"></p>
     <button id="try" type="button" class="link" hidden>Essayer avec des amis simulés</button>
   </form>
@@ -79,6 +52,8 @@
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
+    <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">Je suis prêt</button></div>
+    <button id="backHome" type="button" hidden><img class="i3" src="img/i-convoi.webp?v=1" alt=""><span></span></button>
     <div id="warn" role="status" hidden></div>
   </header>
   <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
@@ -86,7 +61,7 @@
     <button id="mute" type="button"></button>
     <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg><span id="viewText"></span></button>
+    <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg></button>
   </div>
   <p id="credit"></p>
   <footer>
@@ -97,21 +72,22 @@
         <button id="goto" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 18a7.500 7.500 0 100-15 7.500 7.500 0 000 15M16 16l5 5"/></svg><span>Où va-t-on ?</span></button>
       </div>
       <progress id="way" max="1" value="0" aria-label="Trajet parcouru" hidden></progress>
-      <div id="sum"><b></b><span></span></div>
+      <button id="sum" type="button"><b></b><span></span></button>
       <ul id="strip"></ul>
+      <button id="inviteNow" type="button" class="main" hidden>Inviter mes amis</button>
       <div class="acts">
-        <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M5 11a7 7 0 0014 0M12 18v3"/></svg><span>Parler</span></button>
-        <button id="ask" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v5M16.500 18.500h5"/></svg><span>Copilote</span></button>
-        <button id="report" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Signaler</span></button>
-        <button id="chat" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Message</span><i class="badge count" data-of="group" hidden></i></button>
+        <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><img class="i3" src="img/i-parler.webp?v=1" alt="" draggable="false"><span>Parler</span></button>
+        <button id="ask" type="button"><img class="i3" src="img/i-copilote.webp?v=1" alt="" draggable="false"><span>Copilote</span></button>
+        <button id="report" type="button"><img class="i3" src="img/i-signaler.webp?v=1" alt="" draggable="false"><span>Signaler</span></button>
+        <button id="chat" type="button"><img class="i3" src="img/i-message.webp?v=1" alt="" draggable="false"><span>Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
     </div>
     <nav id="tabs" aria-label="Fenêtres">
-      <button type="button" data-tab="lieux"><svg class="art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ffd23f" d="M24 5l5.800 12.300 13.400 1.700-9.900 9.200 2.600 13.300L24 34.900 12.100 41.500l2.600-13.300L4.800 19l13.400-1.700z"/><path class="hi" d="M22 13l-3.500 7.500-8 1.200"/></svg><span>Lieux</span></button>
-      <button type="button" data-tab="convoi"><svg class="art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#19c3b2" d="M17 21l3-9q.6-2 2.800-2h12.400q2.200 0 2.800 2l2.600 7 2.400 1.600V29H17z"/><path fill="#ff5ca8" d="M4 40v-9.500l3-2.200L9.600 20q.7-2 2.900-2h14q2.200 0 2.900 2l2.600 8.300 3 2.200V40h-5v-3H9v3z"/><path fill="#d6f5ff" d="M11 27.500l1.800-5.500h13.400l1.800 5.500z"/><circle cx="9.500" cy="32.500" r="1.800" fill="#ffd23f" stroke="none"/><circle cx="29.500" cy="32.500" r="1.800" fill="#ffd23f" stroke="none"/></svg><span>Convoi</span></button>
-      <button type="button" data-tab="carte"><svg class="art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#7fe0a0" d="M5 13l12-4.500v31L5 44z"/><path fill="#fff1d0" d="M17 8.500L31 13v31l-14-4.500z"/><path fill="#6cc9ee" d="M31 13l12-4.500v31L31 44z"/><path fill="#ff4f9e" d="M25 35c-6-8-9-11.500-9-16.500a9 9 0 0118 0C34 23.500 31 27 25 35z"/><circle cx="25" cy="18.500" r="3.200" fill="#fff"/></svg><span>Carte</span></button>
-      <button type="button" data-tab="amis"><svg class="art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#6cc9ee" d="M23 41c0-8 3.500-12 10-12s10.500 4 10.500 12z"/><circle cx="33" cy="20.500" r="6.800" fill="#ffd2a1"/><path fill="#ff9a3d" d="M4 43c0-10 4.500-15 12.500-15S29 33 29 43z"/><circle cx="16.500" cy="17.500" r="8.500" fill="#e8a878"/><path fill="#3a2350" d="M8 17.500C7 9 12 6 17 6s9.500 3.500 8.200 10c-4 .3-7-1-9-3.500-1.500 3-4.500 5-8.200 5z"/></svg><span>Amis</span><i class="badge count" hidden></i></button>
-      <button type="button" data-tab="menu"><svg class="art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#b18cff" d="M20.500 5h7l1.200 5.200 3.600 1.500 4.600-2.800 4.900 4.900-2.800 4.600 1.500 3.600L45.500 23v3l-5 2.600-1.500 3.600 2.800 4.600-4.900 4.900-4.600-2.800-3.600 1.500L27.500 45h-7l-1.200-4.600-3.600-1.500-4.600 2.800-4.900-4.900L9 32.200l-1.500-3.600L2.500 27v-5l5-1 1.500-3.600-2.800-4.600 4.900-4.900 4.600 2.800 3.600-1.500z"/><circle cx="24" cy="25" r="7" fill="#fff1d0"/></svg><span>Menu</span></button>
+      <button type="button" data-tab="lieux"><img class="art" src="img/i-lieux.webp?v=1" alt="" draggable="false"><span>Lieux</span></button>
+      <button type="button" data-tab="convoi"><img class="art" src="img/i-convoi.webp?v=1" alt="" draggable="false"><span>Groupe</span></button>
+      <button type="button" data-tab="carte"><img class="art" src="img/i-carte.webp?v=1" alt="" draggable="false"><span>Carte</span></button>
+      <button type="button" data-tab="amis"><img class="art" src="img/i-amis.webp?v=1" alt="" draggable="false"><span>Amis</span><i class="badge count" hidden></i></button>
+      <button type="button" data-tab="menu"><img class="art" src="img/i-menu.webp?v=1" alt="" draggable="false"><span>Menu</span></button>
     </nav>
   </footer>
 
@@ -131,13 +107,14 @@
   </section>
 
   <section class="page" id="p-convoi" aria-labelledby="t-convoi" hidden>
-    <h2 id="t-convoi" tabindex="-1">Ton convoi</h2>
+    <h2 id="t-convoi" tabindex="-1">Ton groupe</h2>
     <div id="bigcode"></div>
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
     <div id="qr" hidden></div>
     <div class="goal"><span><b>Destination</b><span id="destToo"></span></span><button id="destSet" type="button">Choisir</button></div>
     <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
+    <div class="duo-row" id="gather"><button id="readyAsk" type="button"><img class="i3" src="img/i-ok.webp?v=1" alt="">Tout le monde est prêt ?</button><button id="podiumOpen" type="button"><img class="i3" src="img/i-trophee.webp?v=1" alt="">Remercier, podium</button></div>
     <button type="button" data-open="group">Discussion du groupe<i class="badge count" data-of="group" hidden></i></button>
     <details class="fold"><summary>Alerte de distance<small id="sumLimit"></small></summary>
     <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
@@ -147,8 +124,11 @@
 
   <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
     <h2 id="t-amis" tabindex="-1">Amis</h2>
-    <h3>Dans le convoi</h3>
+    <h3>Dans le groupe</h3>
     <ul id="list"></ul>
+    <h3>Prochaines sorties</h3>
+    <div class="outings"></div>
+    <button type="button" data-plan>Prévoir une sortie</button>
     <h3>Tous mes amis</h3>
     <div class="duo-row"><button type="button" data-open="friends">Messages et amis<i class="badge count" hidden></i></button><button type="button" data-open="ranking">Classement</button></div>
   </section>
@@ -175,8 +155,9 @@
     </details>
     <details><summary>Copilote<small id="sumCopilote"></small></summary>
       <div class="goal"><span><b>Copilote mains libres</b><span id="handsText">Dis « Copilote », puis ta demande.</span></span><button id="hands" type="button" role="switch" aria-checked="false" aria-label="Copilote mains libres"></button></div>
-      <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple).</p>
+      <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple). Les questions libres, en texte, vont à l'IA Mistral, avec ta destination et l'heure d'arrivée : ne lui confie rien de privé.</p>
     </details>
+    <button id="install2" type="button" hidden>Installer sur mon téléphone</button>
     <button id="tripsOpen" type="button">Mes trajets</button>
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
     <button id="leave" type="button">Terminer le trajet</button>
@@ -186,6 +167,45 @@
   <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
 </section>
 
+<dialog id="outingsBox" aria-labelledby="obT">
+  <div class="top"><h2 id="obT">Sorties prévues</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div class="outings"></div>
+  <button type="button" class="main" data-plan>Prévoir une sortie</button>
+  <p class="note">Choisis un jour et un lieu, envoie le lien à tes amis : ils répondent sans s'inscrire.</p>
+</dialog>
+<dialog id="outing" aria-labelledby="outTitle">
+  <div class="top"><h2 id="outTitle"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <p id="outNote" class="note" role="status"></p>
+  <div id="outBody"></div>
+</dialog>
+<dialog id="plan" aria-labelledby="planTitle">
+  <div class="top"><h2 id="planTitle"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <form id="planForm" autocomplete="off">
+    <label for="pWhat">Nom de la sortie</label><input id="pWhat" maxlength="40" placeholder="Balade du dimanche">
+    <label for="pWhen">Jour et heure</label><input id="pWhen" type="datetime-local">
+    <div class="three" id="whens"><button type="button" value="soir">Ce soir</button><button type="button" value="6">Samedi</button><button type="button" value="0">Dimanche</button></div>
+    <label for="pWhere">Rendez-vous</label><input id="pWhere" maxlength="100" placeholder="Adresse ou lieu public">
+    <ul id="pFound" class="places"></ul>
+    <label for="pText">Un mot pour tes amis</label><input id="pText" maxlength="200" placeholder="Facultatif">
+    <p id="planNote" class="note" role="status"></p>
+    <button id="planGo" class="main" type="submit">Enregistrer et inviter</button>
+  </form>
+  <p class="note">Toute personne qui a le lien voit le lieu et l'heure. La sortie est effacée deux jours après.</p>
+</dialog>
+<dialog id="podium" aria-labelledby="podT">
+  <div class="top"><h2 id="podT">Bien roulé !</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="steps"></div>
+  <h3 id="thankTitle">Dis merci à un ami</h3>
+  <div id="thankWho"></div>
+  <div class="grid" id="thankWhat"></div>
+  <p id="thankNote" class="note" role="status"></p>
+</dialog>
+<dialog id="how" aria-labelledby="howT">
+  <div class="top"><h2 id="howT">Installer l'application</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <ol id="howIos"><li>Ouvre cette page dans <b>Safari</b>.</li><li>Touche le bouton <b>Partager</b> (le carré avec une flèche).</li><li>Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li></ol>
+  <ol id="howOther"><li>Ouvre cette page dans <b>Chrome</b>.</li><li>Touche les <b>trois points</b>, en haut à droite.</li><li>Choisis <b>Ajouter à l'écran d'accueil</b>, puis <b>Installer</b>.</li></ol>
+  <p class="note">Une icône apparaît avec tes autres applications. Elle s'ouvre en plein écran.</p>
+</dialog>
 <dialog id="messages" aria-labelledby="mt">
   <div class="top"><h2 id="mt">Dire au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="grid" id="quick"></div>
@@ -227,7 +247,7 @@
   <p id="profileNote" class="note" role="status"></p>
   <div class="goal"><span><b>Code ami</b><span id="mycode"></span></span><button id="copyCode" type="button">Copier</button></div>
   <div class="goal"><span><b>Apparaître au classement</b><span>Prénom, personnage et kilomètres</span></span><button id="shown" type="button" role="switch" aria-label="Apparaître au classement"></button></div>
-  <p class="note">Ta photo n'est montrée qu'à tes amis et aux gens de ton convoi.</p>
+  <p class="note">Ta photo n'est montrée qu'à tes amis et aux gens de ton groupe.</p>
   <div id="account">
     <h3>Changer de téléphone</h3>
     <button id="copyKey" type="button">Copier ma clé secrète</button>
@@ -243,7 +263,7 @@
   <button id="personSee" class="main" type="button">Voir sur la carte</button>
   <button id="personWrite" type="button">Écrire</button>
   <button id="personAdd" type="button">Ajouter à mes amis</button>
-  <button id="personOut" type="button">Exclure du convoi</button>
+  <button id="personOut" type="button">Exclure du groupe</button>
 </dialog>
 <dialog id="ranking" aria-labelledby="kt">
   <div class="top"><h2 id="kt">Classement</h2><button class="x" type="button" aria-label="Fermer"></button></div>

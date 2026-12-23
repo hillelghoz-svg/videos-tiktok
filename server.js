@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as maps from './geo.js';
 import { openStore, SKINS } from './store.js';
-import { accounts } from './accounts.js';
+import { accounts, body as readBody } from './accounts.js';
+import { copilot } from './ia.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans I, O, 0, 1 : trop faciles à confondre
 const LIMITS = [500, 1000, 2000, 5000];
 const MAX_MEMBERS = 20;
@@ -23,12 +24,13 @@ const MAX_TALKERS = 4;
 const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
+const THANKS = ['copilote', 'guide', 'ambiance', 'pause']; // remerciements de fin de virée
 const HAZARDS = { controle: 30, accident: 60, objet: 45, bouchon: 30, travaux: 180 };
 const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une grille fixe
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = process.env.DATABASE_URL, db } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = process.env.DATABASE_URL, db, ia = copilot() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -48,13 +50,19 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     for (const [k, v] of Object.entries(headers(req))) res.setHeader(k, v);
     try {
       const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
-      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{"app":"convoi"}');
+      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}}`);
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
         if (q.length < 3) return json(200, []);
         const typing = url.searchParams.has('s');
         if (tooMany((typing ? '~' : '?') + network(address(req)), typing ? 200 : 40)) return json(429, []);
         try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')), typing)); } catch (e) { console.error('recherche', e.message); return json(502, []); }
+      }
+      if (path === '/api/ask') {
+        const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), who = network(address(req));
+        if (req.method !== 'POST' || !sameOrigin(req)) return res.writeHead(403).end();
+        if (tooMany('$' + who, 15) || tooMany('$j' + who, 300, 864e5)) return json(429, { why: 'slow' });
+        try { return json(200, await ia.answer(await readBody(req, 6000))); } catch (e) { console.error('ia', e.message); return json(502, { why: 'panne' }); }
       }
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : path));
@@ -92,6 +100,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       send({ t: 'route', route: g.route }); // même vide : l'ancien tracé a pu être retiré pendant une coupure
       if (g.talkers.size) send(speaking(g));
       if (g.chat.length) send({ t: 'chats', list: g.chat });
+      if (g.thanks.size) send(podium(g));
       broadcast(g);
     };
 
@@ -110,7 +119,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
       clearTimeout(hello); clearInterval(refill); clearInterval(ping);
-      if (me?.ws === ws) { save(me); me.ws = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; }
+      if (me?.ws === ws) { save(me); me.ws = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; if (group.ready) gather(group); }
     });
     ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
     // Talkie : plusieurs personnes peuvent parler en même temps, comme au téléphone. Le son est relayé
@@ -132,7 +141,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me && m.t === 'create') {
         if (tooMany('+' + who, createsPerMinute)) return send({ t: 'no', why: 'slow' });
         if (groups.size >= MAX_GROUPS) return send({ t: 'no', why: 'full' });
-        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [] };
+        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() };
         const p = person(g, m);
         g.lead = p.id;
         groups.set(g.code, g);
@@ -213,6 +222,17 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         for (const k of ['yes', 'no']) v[k] = v[k].filter(id => id !== me.id);
         v[m.yes === true ? 'yes' : 'no'].push(me.id);
         count(group);
+      } else if (m.t === 'ready') { // « Tout le monde est prêt ? » : lancé par le chef, chacun répond
+        if (m.ask === true) { if (me.id !== group.lead || group.ready) return; group.ready = { ok: [me.id], until: Date.now() + readyMs }; }
+        else if (!group.ready) return;
+        else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
+        gather(group);
+      } else if (m.t === 'rejoin') { rejoin(me, group, send);
+      } else if (m.t === 'thank' && THANKS.includes(m.k) && m.id !== me.id && group.members.has(m.id)) {
+        // Un remerciement de chaque sorte par personne ; le nom est gardé pour ceux qui partent avant la fin.
+        const to = group.members.get(m.id);
+        group.thanks.set(me.id + m.k, { k: m.k, id: to.id, name: to.name, skin: to.skin });
+        if (group.thanks.size <= 200) tell(group, podium(group));
       } else if (m.t === 'talk') {
         const now = Date.now(), all = group.talkers, t = all.get(me.id);
         if (m.on !== true) hush(group, me.id);
@@ -252,6 +272,22 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
     broadcast(g);
   }
+  function gather(g) {
+    const r = g.ready, late = [...g.members.values()].filter(p => p.ws && !r.ok.includes(p.id));
+    if (!late.length || Date.now() >= r.until) { g.ready = null; tell(g, { t: 'gathered', late: late.map(p => p.id) }); }
+    broadcast(g);
+  }
+  function podium(g) {
+    const n = new Map(); for (const x of g.thanks.values()) { const e = n.get(x.id + x.k) ?? { ...x, n: 0 }; e.n++; n.set(x.id + x.k, e); }
+    return { t: 'podium', list: [...n.values()].sort((a, b) => b.n - a.n) };
+  }
+  // Ramène une personne perdue : un itinéraire pour elle seule, vers le chef de file, sinon vers la destination.
+  async function rejoin(p, g, send) {
+    const lead = g.members.get(g.lead), to = lead !== p && lead?.pos ? lead.pos : g.dest;
+    if (!p.pos || !to || p.id === g.lead || p.seeking || Date.now() - (p.sought ?? 0) < 20_000) return;
+    p.seeking = true; p.sought = Date.now();
+    try { const r = await geo.route(p.pos, to); if (g.members.has(p.id)) send({ t: 'mine', route: r }); } catch (e) { console.error('retour', e.message); send({ t: 'mine', route: null }); } finally { p.seeking = false; }
+  }
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
   async function plan(g) {
     const again = g.again, from = g.members.get(g.lead)?.pos, to = g.dest;
@@ -279,6 +315,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!g.members.size) return end(g);
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.lead === id) g.lead = ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id;
+    if (g.ready) gather(g);
     if (g.vote) { for (const k of ['yes', 'no']) g.vote[k] = g.vote[k].filter(x => x !== id); return count(g); }
     broadcast(g);
   }
@@ -293,7 +330,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
-    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
+    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }
 
@@ -309,6 +346,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
       for (const [id, x] of g.talkers) if (now >= x.until || now - x.heard > 4000) hush(g, id); // temps écoulé, ou plus aucun son
       if (g.vote && now >= g.vote.until) count(g);
+      if (g.ready && now >= g.ready.until) gather(g);
       if (g.dest && (!g.route || g.again)) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (groups.has(g.code) && (g.dirty || all)) broadcast(g);
@@ -349,7 +387,7 @@ function network(ip) {
 function headers(req) {
   const host = /^[\w.:-]+$/.test(req.headers.host ?? '') ? req.headers.host : '';
   return {
-    'content-security-policy': `default-src 'none'; script-src 'self'; worker-src blob:; child-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${host && `ws://${host} wss://${host}`} https://tiles.openfreemap.org; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; script-src 'self'; worker-src 'self' blob:; manifest-src 'self'; child-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${host && `ws://${host} wss://${host}`} https://tiles.openfreemap.org; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
     'permissions-policy': 'geolocation=(self), microphone=(self), screen-wake-lock=(self)',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',

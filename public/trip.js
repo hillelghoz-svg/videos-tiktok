@@ -70,49 +70,49 @@ export function trimmed(pts, m) {
   return pts.filter((_, i) => at[i] >= cut && at[i] <= at.at(-1) - cut);
 }
 
-const PALM = 'M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0zM11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z';
+const TITLES = { copilote: 'Super copilote', guide: 'Meilleur guide', ambiance: 'Roi de l’ambiance', pause: 'As de la pause' };
 export async function poster(t) {
-  await Promise.all(['400 90px Anton', '700 40px Barlow'].map(f => document.fonts.load(f, 'Aé').catch(() => {})));
+  await Promise.all(['800 90px Lexend', '600 40px Lexend'].map(f => document.fonts.load(f, 'Aé').catch(() => {})));
   const c = document.createElement('canvas'), W = c.width = 1080, H = c.height = 1920, x = c.getContext('2d');
   const grad = (y0, y1, ...s) => { const g = x.createLinearGradient(0, y0, 0, y1); s.forEach((v, i) => g.addColorStop(i / (s.length - 1), v)); return g; };
   const poly = (p, fill) => { x.beginPath(); p.forEach(([a, b]) => x.lineTo(a, b)); x.closePath(); x.fillStyle = fill; x.fill(); };
-  const line = (s, y, size, color, font = 'Anton', max = W - 160) => {
+  const line = (s, y, size, color, font = 'gras', max = W - 160) => {
     x.fillStyle = color;
-    do x.font = `${font === 'Anton' ? 400 : 700} ${size}px ${font}, Impact, sans-serif`; while (x.measureText(s).width > max && (size -= 4) > 24);
+    do x.font = `${font === 'gras' ? 800 : 600} ${size}px Lexend, sans-serif`; while (x.measureText(s).width > max && (size -= 4) > 24);
     x.fillText(s, 80, y);
   };
-  x.fillStyle = '#0c0a12'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#0d1022'; x.fillRect(0, 0, W, H);
   // Case du haut : le tracé sur fond de coucher de soleil
   x.save(); x.beginPath(); [[0, 0], [W, 0], [W, 1010], [0, 1130]].forEach(([a, b]) => x.lineTo(a, b)); x.clip();
-  x.fillStyle = grad(0, 1000, '#3c1d6e', '#ff4f8b', '#ffb347'); x.fillRect(0, 0, W, 1130);
-  x.beginPath(); x.arc(540, 800, 250, 0, 7); x.fillStyle = grad(550, 1050, '#ffd23f', '#ff7a3d'); x.fill();
-  poly([[0, 860], [180, 790], [420, 900], [700, 850], [880, 780], [W, 840], [W, 1130], [0, 1130]], '#5a1c66');
-  for (const [a, b, s] of [[90, 1130, 6], [990, 1100, 6.5], [250, 1110, 3.2], [845, 1080, 3]]) { x.save(); x.translate(a, b); x.scale(s, s); x.fillStyle = '#0c0a12'; for (const d of PALM.split(/(?<=z)(?=M)/)) x.fill(new Path2D(d)); x.restore(); }
+  const back = new Image(); back.src = 'img/decor.webp'; await back.decode().catch(() => {});
+  if (back.naturalWidth) { const s = Math.max(W / back.naturalWidth, 1130 / back.naturalHeight), h = back.naturalHeight * s; x.drawImage(back, (W - back.naturalWidth * s) / 2, (1130 - h) * .5, back.naturalWidth * s, h); }
+  x.fillStyle = grad(0, 1130, '#0d1022aa', '#0d102255', '#0d1022dd'); x.fillRect(0, 0, W, 1130);
   const pts = trimmed(t.pts, 500), k = Math.cos((pts[0]?.[1] ?? 45) * Math.PI / 180), P = pts.map(([a, b]) => [a * k, -b]);
   if (P.length > 1) {
     const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.min(760 / (w || 1e-9), 600 / (h || 1e-9));
     const Q = P.map(([a, b]) => [540 + (a - x0 - w / 2) * s, 500 + (b - y0 - h / 2) * s]);
     x.lineJoin = x.lineCap = 'round';
-    for (const [lw, col] of [[34, '#0c0a12'], [18, '#fff']]) { x.beginPath(); Q.forEach(([a, b]) => x.lineTo(a, b)); x.lineWidth = lw; x.strokeStyle = col; x.stroke(); }
-    for (const [[a, b], col] of [[Q[0], '#17c3b2'], [Q.at(-1), '#ffd23f']]) { x.beginPath(); x.arc(a, b, 28, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 9; x.strokeStyle = '#0c0a12'; x.stroke(); }
+    for (const [lw, col] of [[34, '#ffffff'], [20, '#ff3d6e']]) { x.beginPath(); Q.forEach(([a, b]) => x.lineTo(a, b)); x.lineWidth = lw; x.strokeStyle = col; x.stroke(); }
+    for (const [[a, b], col] of [[Q[0], '#56ccff'], [Q.at(-1), '#ffc94d']]) { x.beginPath(); x.arc(a, b, 28, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 9; x.strokeStyle = '#0d1022'; x.stroke(); }
   }
   x.restore();
   const lag = laggard(t);
   x.save(); if (!t.friends.length && !lag) x.translate(0, 110); // texte moins haut quand on roule seul
   // Titre long : deux lignes plutôt que minuscule.
-  const T = publicTitle(t).toUpperCase(); x.font = '400 112px Anton, Impact, sans-serif';
+  const T = publicTitle(t); x.font = '800 104px Lexend, sans-serif';
   if (x.measureText(T).width > (W - 160) * 1.35) { const w = T.split(' '); let i = 1; while (i < w.length && w.slice(0, i + 1).join(' ').length <= T.length * .55) i++; line(w.slice(0, i).join(' '), 1200, 84, '#fff'); if (i < w.length) line(w.slice(i).join(' '), 1284, 84, '#fff'); } else line(T, 1270, 112, '#fff');
-  line(new Date(t.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (t.demo ? ' (démo)' : ''), 1332, 38, '#c9c2d6', 'Barlow');
+  line(new Date(t.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (t.demo ? ' (démo)' : ''), 1332, 38, '#b6bdd6', 'fin');
   [[km(t.m), 'de route'], [time(t.ms), 'au total'], [String(t.stops), t.stops > 1 ? 'pauses' : 'pause']].forEach(([v, l], i) => {
-    x.save(); x.translate(i * 320, 0); line(v, 1490, 88, '#ffd23f', 'Anton', 285); line(l, 1542, 38, '#fff', 'Barlow', 285); x.restore();
+    x.save(); x.translate(i * 320, 0); line(v, 1490, 88, '#ffc94d', 'gras', 285); line(l, 1542, 38, '#fff', 'fin', 285); x.restore();
   });
-  const bar = x.createLinearGradient(80, 0, W - 80, 0); bar.addColorStop(0, '#ff4f9e'); bar.addColorStop(1, '#ff9a4d'); x.fillStyle = bar; x.fillRect(80, 1590, W - 160, 8);
-  x.font = '700 40px Barlow, sans-serif';
+  const bar = x.createLinearGradient(80, 0, W - 80, 0); bar.addColorStop(0, '#ff4d6d'); bar.addColorStop(1, '#ff8f3f'); x.fillStyle = bar; x.fillRect(80, 1590, W - 160, 8);
+  x.font = '600 40px Lexend, sans-serif';
   let n = t.friends.length;
   const withText = () => `Avec ${t.friends.slice(0, n).join(', ')}${n < t.friends.length ? ` et ${t.friends.length - n} autre${t.friends.length - n > 1 ? 's' : ''}` : ''}`;
   while (n > 1 && x.measureText(withText()).width > W - 160) n--;
-  if (t.friends.length) line(withText(), 1680, 46, '#fff', 'Barlow');
-  if (lag) line(`Le retardataire : ${lag[0]} (${lag[1]} fois)`, 1760, 46, '#ff8a8a', 'Barlow');
+  if (t.friends.length) line(withText(), 1680, 46, '#fff', 'fin');
+  if (lag) line(`Le retardataire : ${lag[0]} (${lag[1]} fois)`, 1760, 46, '#ff8a8a', 'fin');
+  const best = t.podium?.[0]; if (best && TITLES[best[1]]) line(`${TITLES[best[1]]} : ${best[0]}`, 1840, 46, '#ffc94d', 'fin');
   x.restore();
   return new Promise(r => c.toBlob(r, 'image/png'));
 }

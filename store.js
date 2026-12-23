@@ -12,6 +12,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (a, b))`,
   `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, src TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, dst TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, body TEXT NOT NULL, at BIGINT NOT NULL, seen INTEGER NOT NULL DEFAULT 0)`,
   'CREATE INDEX IF NOT EXISTS friends_b ON friends (b)',
+  `CREATE TABLE IF NOT EXISTS outings (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, title TEXT NOT NULL, at BIGINT NOT NULL, place TEXT NOT NULL, lat DOUBLE PRECISION, lon DOUBLE PRECISION, body TEXT NOT NULL, code TEXT, cancelled INTEGER NOT NULL DEFAULT 0, made BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS comers (outing TEXT NOT NULL REFERENCES outings(id) ON DELETE CASCADE, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, answer TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (outing, account))`,
+  'CREATE INDEX IF NOT EXISTS comers_account ON comers (account)', 'CREATE INDEX IF NOT EXISTS outings_owner ON outings (owner)',
   'CREATE INDEX IF NOT EXISTS notes_dst ON notes (dst, seen)', 'CREATE INDEX IF NOT EXISTS notes_pair ON notes (src, dst, at)',
 ];
 async function connect(url) {
@@ -28,7 +31,7 @@ async function connect(url) {
 }
 const hash = k => createHash('sha256').update(k).digest('hex');
 const clean = (v, max) => [...(typeof v === 'string' ? v : '').replace(/(?!\u200d)[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\u200d|\u200d(?!\p{Extended_Pictographic})/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
-export const SKINS = 12;
+export const SKINS = 16;
 // Une photo est un petit JPEG carré déjà réduit par le téléphone (donc sans lieu ni date de prise de vue).
 function picture(v) {
   if (typeof v !== 'string' || v.length > 60_000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(v)) return null;
@@ -129,8 +132,49 @@ export async function openStore(url, db) {
       await db.all('INSERT INTO notes (id, src, dst, body, at) VALUES ($1, $2, $3, $4, $5)', [n.id, id, o.id, text, n.at]);
       return { ...n, mine: true, text };
     },
+    /* Sorties prévues. Le lien vaut invitation : son numéro est impossible à deviner. */
+    async outing(o, id) {
+      const r = await one('SELECT o.*, a.name AS host, a.skin AS face FROM outings o JOIN accounts a ON a.id = o.owner WHERE o.id = $1', [o]); if (!r) return null;
+      const all = await db.all("SELECT c.account, c.answer, a.name, a.skin FROM comers c JOIN accounts a ON a.id = c.account WHERE c.outing = $1 ORDER BY c.at LIMIT 60", [o]);
+      const own = r.owner === id, me = all.find(c => c.account === id)?.answer, there = all.filter(c => c.answer !== 'out');
+      const soon = Date.now() > Number(r.at) - 3 * 3600_000 && Date.now() < Number(r.at) + 12 * 3600_000;
+      return { id: r.id, title: r.title, at: Number(r.at), place: r.place, ...(r.lat != null && { lat: Number(r.lat), lon: Number(r.lon) }), text: r.body, host: r.host, skin: Number(r.face), n: there.filter(c => c.answer === 'yes').length, ...(own && { own }), ...(me && { me }), ...(Number(r.cancelled) && { cancelled: true }),
+        // Les prénoms ne sont montrés qu'après avoir répondu ; le code du convoi, à ceux qui viennent et le jour même.
+        ...((own || (me && me !== 'out')) && { people: there.map(c => ({ name: c.name, skin: Number(c.skin), answer: c.answer, ...(own && c.account !== id && { ref: hash(o + c.account).slice(0, 16) }) })) }),
+        ...(r.code && soon && (own || me === 'yes' || me === 'maybe') && { code: r.code }) };
+    },
+    async outings(id) {
+      const l = await db.all("SELECT id FROM outings WHERE at > $2 AND (owner = $1 OR id IN (SELECT outing FROM comers WHERE account = $1 AND answer NOT IN ('no', 'out'))) ORDER BY at LIMIT 30", [id, Date.now() - DAY / 2]);
+      return Promise.all(l.map(r => store.outing(r.id, id)));
+    },
+    async plan(id, m) {
+      const at = Number(m.at), title = clean(m.title, 40), place = clean(m.place, 100), ok = (v, x) => typeof v === 'number' && Math.abs(v) <= x, pin = ok(m.lat, 85) && ok(m.lon, 180);
+      if (!title || !place || !(at > Date.now() - DAY / 24 && at < Date.now() + 200 * DAY)) return { why: 'incomplet' };
+      const v = [title, Math.round(at), place, pin ? m.lat : null, pin ? m.lon : null, clean(m.text, 200)];
+      if (m.id) { if (!(await one('SELECT id FROM outings WHERE id = $1 AND owner = $2', [String(m.id), id]))) return { why: 'sortie' }; await db.all('UPDATE outings SET title = $1, at = $2, place = $3, lat = $4, lon = $5, body = $6 WHERE id = $7', [...v, String(m.id)]); return store.outing(String(m.id), id); }
+      if (Number((await one('SELECT COUNT(*) AS n FROM outings WHERE owner = $1 AND at > $2', [id, Date.now() - DAY])).n) >= 10) return { why: 'trop' };
+      const o = randomBytes(12).toString('base64url');
+      await db.all('INSERT INTO outings (title, at, place, lat, lon, body, id, owner, made) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [...v, o, id, Date.now()]);
+      await db.all("INSERT INTO comers (outing, account, answer, at) VALUES ($1, $2, 'yes', $3)", [o, id, Date.now()]);
+      return store.outing(o, id);
+    },
+    async come(id, o, what) {
+      const r = await one('SELECT cancelled, at FROM outings WHERE id = $1', [o]); if (!r || Number(r.cancelled) || Number(r.at) < Date.now() - DAY / 2) return { why: 'sortie' };
+      const had = await one('SELECT answer FROM comers WHERE outing = $1 AND account = $2', [o, id]);
+      if (had?.answer === 'out') return { why: 'retire' };
+      if (!had && Number((await one('SELECT COUNT(*) AS n FROM comers WHERE outing = $1', [o])).n) >= 40) return { why: 'plein' };
+      await db.all('INSERT INTO comers (outing, account, answer, at) VALUES ($1, $2, $3, $4) ON CONFLICT (outing, account) DO UPDATE SET answer = excluded.answer', [o, id, ['yes', 'maybe', 'no'].includes(what) ? what : 'no', Date.now()]);
+      return store.outing(o, id);
+    },
+    async host(id, o, m) { // réservé à l'organisateur : annuler, retirer quelqu'un, donner le code du convoi
+      if (!(await one('SELECT id FROM outings WHERE id = $1 AND owner = $2', [o, id]))) return { why: 'sortie' };
+      if (m.what === 'cancel') await db.all('UPDATE outings SET cancelled = 1, code = NULL WHERE id = $1', [o]);
+      if (m.what === 'start' && /^[A-Z0-9]{8}$/.test(m.code)) await db.all('UPDATE outings SET code = $1 WHERE id = $2', [m.code, o]);
+      if (m.what === 'out') for (const c of await db.all('SELECT account FROM comers WHERE outing = $1', [o])) if (c.account !== id && hash(o + c.account).slice(0, 16) === m.ref) await db.all("UPDATE comers SET answer = 'out' WHERE outing = $1 AND account = $2", [o, c.account]);
+      return store.outing(o, id);
+    },
     async fresh(id) { return { notes: Number((await one('SELECT COUNT(*) AS n FROM notes WHERE dst = $1 AND seen = 0', [id])).n), asks: Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [id])).n) }; },
-    async sweep() { await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
+    async sweep() { await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
     close: () => db.close(),
   };
   return store;
