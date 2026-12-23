@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { PGlite } from '@electric-sql/pglite';
 import { startServer } from '../server.js';
+import { openStore, move } from '../store.js';
 
 const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3, 0xff, 0xd9]).toString('base64');
 // Les mêmes essais avec SQLite en mémoire et avec un vrai moteur Postgres.
@@ -74,3 +75,16 @@ for (const [kind, make] of Object.entries(bases)) {
     await api('me', a.key, null, 'DELETE'); assert.equal((await api('outing?id=' + o.id)).status, 404);
   });
 }
+
+test('déménagement : tout est copié une seule fois, l’ancienne base reste intacte', async () => {
+  const wrap = p => ({ later: true, all: async (q, v) => (await p.query(q, v)).rows, close: () => p.close() }), a = wrap(new PGlite()), b = wrap(new PGlite());
+  await openStore(null, a); const now = Date.now();
+  for (let i = 0; i < 450; i++) await a.all('INSERT INTO accounts (id, code, secret, name, picture, metres, seen) VALUES ($1, $2, $3, $4, $5, $6, $7)', ['c' + i, 'C' + i, 's' + i, 'Élo ' + i, i % 2 ? null : 'AAAA', 5_000_000_000 + i, now]);
+  await a.all("INSERT INTO friends VALUES ('c1', 'c2', 'ok', $1), ('c2', 'c1', 'ok', $1)", [now]); await a.all("INSERT INTO notes VALUES ('n', 'c1', 'c2', 'Salut 👋', $1, 0)", [now]);
+  await a.all("INSERT INTO outings (id, owner, title, at, place, lat, lon, body, made) VALUES ('o', 'c1', 'Mer', $1, 'Nice', 43.7, 7.26, '', $1)", [now]); await a.all("INSERT INTO comers VALUES ('o', 'c2', 'yes', $1)", [now]);
+  await openStore(null, b, a);
+  for (const [t, k] of [['accounts', 'id'], ['friends', 'a'], ['notes', 'id'], ['outings', 'id'], ['comers', 'outing']]) assert.deepEqual(await b.all(`SELECT * FROM ${t} ORDER BY ${k}`), await a.all(`SELECT * FROM ${t} ORDER BY ${k}`));
+  await b.all("DELETE FROM accounts WHERE id = 'c9'"); assert.equal(await move(a, b), null); // un compte supprimé ensuite ne revient pas
+  assert.equal((await b.all("SELECT 1 FROM accounts WHERE id = 'c9'")).length, 0); assert.equal(await move({ all: () => { throw new Error('éteinte'); } }, b), null); // l'ancienne base peut disparaître
+  await a.close(); await b.close();
+});

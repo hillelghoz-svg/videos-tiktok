@@ -38,11 +38,33 @@ function picture(v) {
   const b = Buffer.from(v.slice(23), 'base64');
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b.at(-2) === 0xff && b.at(-1) === 0xd9 ? b.toString('base64') : null;
 }
-export async function openStore(url, db) {
+// Déménagement vers une autre base (NEON_URL) : tout est copié une seule fois, l'ancienne n'est jamais modifiée.
+const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account' }; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
+export async function move(from, to) {
+  await to.all('CREATE TABLE IF NOT EXISTS moved (at BIGINT NOT NULL)');
+  if ((await to.all('SELECT at FROM moved')).length) return null;
+  const old = typeof from === 'string' ? await connect(from) : from, count = {};
+  try {
+    for (const [t, key] of Object.entries(TABLES)) {
+      count[t] = 0;
+      for (let rows; (rows = await old.all(`SELECT * FROM ${t} ORDER BY ${key} LIMIT 200 OFFSET ${count[t]}`)).length; count[t] += rows.length) {
+        const names = Object.keys(rows[0]), v = rows.flatMap(r => names.map(n => r[n]));
+        await to.all(`INSERT INTO ${t} (${names.join(', ')}) VALUES ${rows.map((_, i) => `(${names.map((_, j) => '$' + (i * names.length + j + 1)).join(', ')})`).join(', ')} ON CONFLICT DO NOTHING`, v);
+      }
+      const kept = Number((await to.all(`SELECT COUNT(*) AS n FROM ${t}`))[0].n);
+      if (kept < count[t]) throw new Error(`copie incomplète : ${t} ${kept}/${count[t]}`);
+    }
+    await to.all('INSERT INTO moved (at) VALUES ($1)', [Date.now()]);
+    console.log('base copiée', JSON.stringify(count));
+  } finally { if (typeof from === 'string') await old.close(); }
+  return count;
+}
+export async function openStore(url, db, from) {
   db ??= await connect(url);
   for (const q of SCHEMA) await db.all(q);
   // Base créée avant ces colonnes.
   if (db.later) for (const c of ['day INTEGER', 'today BIGINT']) await db.all(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS ${c} NOT NULL DEFAULT 0`);
+  if (from) await move(from, db);
   const one = async (q, v) => (await db.all(q, v))[0];
   const card = r => ({ code: r.code, name: r.name, skin: Number(r.skin), photo: r.photo ?? null });
   const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), shown: Number(r.shown) === 1 });
