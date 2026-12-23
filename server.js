@@ -28,7 +28,7 @@ const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une g
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 60, geo = maps, base = process.env.DATABASE_URL, db } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = process.env.DATABASE_URL, db } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -41,7 +41,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     return opened;
   };
   store();
-  const account = accounts(store, tooMany);
+  const account = accounts(store, tooMany, id => { const p = driving.get(id); if (p) { Object.assign(p, { account: null, uid: null, photo: null }); driving.delete(id); } });
   const driving = new Map(); // compte -> personne : un seul trajet compté à la fois
 
   const http = createServer(async (req, res) => {
@@ -96,14 +96,16 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     };
 
     // Relie la personne à son compte : avatar, photo et kilomètres.
-    const link = async (p, key) => {
+    const link = async (p, key, left = 20) => {
       if (typeof key !== 'string') return;
+      p.key = key; clearTimeout(p.again);
       try {
-        const a = await (await store())?.who(key); if (!a) return;
+        const s = await store(); if (!s) throw new Error('indisponible');
+        const a = await s.who(key); if (!a || p.key !== key) return;
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code });
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
         if (p === me) group.dirty = true;
-      } catch (e) { console.error('compte', e.message); }
+      } catch (e) { console.error('compte', e.message); if (left && p.ws) { p.again = setTimeout(() => p.ws && link(p, key, left - 1), 20_000); p.again.unref(); } } // la base peut revenir en route
     };
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
@@ -150,8 +152,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (m.t === 'pos' && inRange(m.lat, 85) && inRange(m.lon, 180)) {
         // Kilomètres du compte : au moins 25 m d'un point à l'autre (le GPS tremble à l'arrêt), et pas de saut impossible.
         const now = Date.now(), from = me.anchor, d = from ? apart(from, m) : 0;
-        if (!from || now - from.at > 120_000) me.anchor = { lat: m.lat, lon: m.lon, at: now };
-        else if (d > 25) { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) me.drove = (me.drove ?? 0) + d; me.anchor = { lat: m.lat, lon: m.lon, at: now }; }
+        // Deux points éloignés de suite : à l'arrêt, le GPS saute et revient.
+        if (!from || now - from.at > 120_000) { me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
+        else if (d > 25 && !me.away) me.away = d;
+        else if (d <= 25) me.away = 0;
+        else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) me.drove = (me.drove ?? 0) + d; me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         me.pos = { lat: m.lat, lon: m.lon, speed: inRange(m.speed, 150) ? Math.max(0, m.speed) : 0, heading: inRange(m.heading, 360) ? m.heading : null };
         me.seen = Date.now();
         if (me.sos && me.sos.lat == null) me.sos = { lat: m.lat, lon: m.lon }; // appel lancé avant le premier point GPS
@@ -177,12 +182,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.meet = place(m);
         broadcast(group);
       } else if (m.t === 'dest' && me.id === group.lead) {
-        group.dest = place(m); group.route = null; group.fails = 0;
+        group.dest = place(m); group.route = null; group.fails = 0; group.again = false;
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
-      } else if (m.t === 'reroute' && me.id === group.lead && Date.now() - (group.planned ?? 0) > 30_000) {
-        plan(group, true); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
+      } else if (m.t === 'reroute' && me.id === group.lead && group.route) {
+        if (!group.again) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
       } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && me.pos && Date.now() - (me.warned ?? 0) > 3000) {
         me.warned = Date.now();
         const h = { id: randomUUID().slice(0, 8), k: m.k, by: me.id, lat: me.pos.lat, lon: me.pos.lon, until: Date.now() + HAZARDS[m.k] * 60_000 };
@@ -248,13 +253,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     broadcast(g);
   }
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
-  async function plan(g, again) {
-    const from = g.members.get(g.lead)?.pos, to = g.dest;
-    if (!to || (g.route && !again) || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
+  async function plan(g) {
+    const again = g.again, from = g.members.get(g.lead)?.pos, to = g.dest;
+    if (!to || (g.route && !again) || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < (g.route ? 30_000 : 5000)) return;
     g.planning = true; g.planned = Date.now();
     try {
       const r = await geo.route(from, to);
-      if (g.dest === to && groups.get(g.code) === g) { g.route = r; tell(g, { t: 'route', route: r }); }
+      if (g.dest === to && groups.get(g.code) === g) { g.route = r; g.again = false; g.fails = 0; tell(g, { t: 'route', route: r }); }
     } catch (e) { console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; g.fails = (g.fails ?? 0) + 1; } finally { g.planning = false; }
   }
   function save(p) {
@@ -262,10 +267,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     p.drove = 0;
     store().then(s => { if (!s) throw new Error('indisponible'); return s.drive(p.account, n); }).catch(e => { p.drove += n; console.error('kilomètres', e.message); });
   }
-  function tooMany(ip, max) {
+  function tooMany(ip, max, span = 60_000) {
     const now = Date.now();
     let t = tries.get(ip);
-    if (!t || t.until < now) tries.set(ip, t = { n: 0, until: now + 60_000 });
+    if (!t || t.until < now) tries.set(ip, t = { n: 0, until: now + span });
     return ++t.n > max;
   }
   function remove(g, id) {
@@ -288,7 +293,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
-    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
+    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }
 
@@ -304,7 +309,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
       for (const [id, x] of g.talkers) if (now >= x.until || now - x.heard > 4000) hush(g, id); // temps écoulé, ou plus aucun son
       if (g.vote && now >= g.vote.until) count(g);
-      if (g.dest && !g.route) plan(g);
+      if (g.dest && (!g.route || g.again)) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (groups.has(g.code) && (g.dirty || all)) broadcast(g);
     }

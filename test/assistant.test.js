@@ -12,6 +12,10 @@ test('assistant : questions et actions', () => {
   assert.deepEqual(u('Où est Sam ?'), { do: 'where', name: 'Sam' }); assert.deepEqual(u('Signale un radar'), { do: 'hazard', k: 'controle' });
   assert.deepEqual(u('Propose un arrêt café'), { do: 'stop', k: 'cafe' }); assert.deepEqual(u('Dis au groupe de m’attendre'), { do: 'say', k: 'attendez' });
 });
+test('assistant : phrases pièges', () => {
+  for (const [t, d] of [["Est-ce qu'il y a un accident devant ?", 'unknown'], ['Y a-t-il des bouchons', 'unknown'], ['Il y a plus de bouchon', 'unknown'], ["C'est quoi un radar", 'unknown'], ['Dis au groupe que ça va pas', 'unknown'], ['Dis au groupe de ne pas m’attendre', 'unknown'], ['Je suis crevé', 'unknown'], ['Oui, préviens le groupe', 'yes'], ["Oui, j'ai besoin d'aide", 'sos'], ['ok merci', 'yes'], ['On a crevé', 'sos'], ['Il y a un accident', 'hazard'], ['Attention, des travaux', 'hazard']]) assert.equal(u(t).do, d, t);
+  for (const [t, place] of [["Emmène-moi à l'hôtel des Travaux", 'hôtel des Travaux'], ['Ok emmène-nous à Nice', 'Nice'], ['Non, plutôt Cannes', 'Cannes'], ['5 avenue de la Distance', '5 avenue de la Distance'], ['Prends la direction de Menton', 'Menton'], ['Emmène-nous à Antibes s’il te plaît', 'Antibes']]) assert.equal(u(t).place, place, t);
+});
 test('assistant : mot de réveil', () => {
   assert.equal(wake('Dis copilote, emmène-nous à Nice'), 'emmène-nous à Nice'); assert.equal(wake('ok co-pilote'), ''); assert.equal(wake('le pilote est là'), null);
 });

@@ -22,3 +22,11 @@ Signalement « contrôle » : une zone de 3 km de large posée sur une grille fi
 En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
 Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT).
+
+## Réglages et navigation
+
+Les cinq fenêtres défilent au doigt, vers la gauche ou la droite (sur la carte, on glisse sur le bandeau du bas). Le Menu regroupe les réglages, gardés sur le téléphone : annonces, volume, voix, couleurs de la carte (jour et nuit selon le soleil), vue, nord en haut, zoom automatique, dangers annoncés.
+
+Les kilomètres sont comptés par le serveur : au plus 162 km/h et 1 000 km par jour, rien à l'arrêt. Ils donnent un niveau, sans avantage ni score de vitesse.
+
+`render.yaml` crée aussi la base Postgres gratuite. Render l'efface 30 jours après sa création si elle n'est pas passée en formule payante.

@@ -1,5 +1,6 @@
 // Comptes par internet : profil, amis, messages, classement. L'identité est une clé secrète gardée par le téléphone.
-export function accounts(store, tooMany) {
+export function accounts(store, tooMany, gone = () => {}) {
+  const DAY = 86_400_000;
   const body = (req, max) => new Promise((ok, no) => {
     let s = '', n = 0;
     req.on('data', d => { n += d.length; if (n > max) { no(Object.assign(new Error('trop gros'), { code: 413 })); s = ''; } else s += d.toString('latin1'); });
@@ -16,14 +17,14 @@ export function accounts(store, tooMany) {
         return void res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800, immutable' }).end(p);
       }
       if (tooMany('@' + who, 240)) return json(429, { why: 'slow' });
-      if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
+      if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10) || tooMany('=j' + who, 100, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
       const me = await s.who(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]);
       if (!me) { if (tooMany('!' + who, 60)) return json(429, { why: 'slow' }); return json(401, { why: 'key' }); }
       const { id, ...open } = me;
       if (path === '/api/me') {
         if (m === 'GET') return json(200, { me: open, fresh: await s.fresh(id) });
-        if (m === 'DELETE') { await s.erase(id); return json(200, {}); }
-        if (m === 'POST') { const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
+        if (m === 'DELETE') { await s.erase(id); gone(id); return json(200, {}); }
+        if (m === 'POST') { if (tooMany('%' + id, 60, DAY / 24)) return json(429, { why: 'slow' }); const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
       }
       if (path === '/api/ranking' && m === 'GET') return json(200, await s.ranking(id));
       if (path === '/api/friends') {
@@ -36,7 +37,7 @@ export function accounts(store, tooMany) {
         }
       }
       if (path === '/api/talk') {
-        if (m === 'GET') { const l = await s.talk(id, url.searchParams.get('with') ?? '', Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0))); return l ? json(200, l) : json(403, { why: 'friend' }); }
+        if (m === 'GET') { const l = await s.talk(id, url.searchParams.get('with') ?? '', Math.min(1e15, Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0)))); return l ? json(200, l) : json(403, { why: 'friend' }); }
         if (m === 'POST') { if (tooMany('#' + id, 30)) return json(429, { why: 'slow' }); const b = await body(req, 4000), n = await s.write(id, String(b.with), b.text); return n ? json(200, n) : json(403, { why: 'friend' }); }
       }
       json(404, {});

@@ -50,16 +50,27 @@ const worldStyle = () => {
     ],
   };
 };
+// Couleurs de jour et de nuit, calque par calque : changer tout le style effacerait le trajet.
+const DAY = { bg: '#f3ecdf', green: '#bfe0b0', sea: '#7fd3e6', water: '#7fd3e6', coast: '#2a8fa8', r0: '#ffffff', r1: '#ffffff', r2: '#ffd98a', r3: '#ff9a3d' };
+const NIGHT = { bg: '#2a2538', green: '#24493f', sea: '#11708a', water: '#11708a', coast: '#8ff0d0', r0: ROAD[0][0], r1: ROAD[1][0], r2: ROAD[2][0], r3: ROAD[3][0] };
+// Le soleil est-il levé ici ? (formule simple, à quelques minutes près)
+export function sunny(lat, lon, now = Date.now()) {
+  const rad = Math.PI / 180, day = (now - Date.UTC(new Date(now).getUTCFullYear(), 0, 1)) / 864e5, g = 2 * Math.PI * day / 365;
+  const tilt = -23.44 * rad * Math.cos(g + 2 * Math.PI * 10 / 365), eq = 9.87 * Math.sin(2 * g - 2.78) - 7.53 * Math.cos(g - 1.41) - 1.5 * Math.sin(g - 1.41);
+  const hour = ((now / 36e5) % 24 + lon / 15 + eq / 60 - 12) * 15 * rad;
+  return Math.sin(lat * rad) * Math.sin(tilt) + Math.cos(lat * rad) * Math.cos(tilt) * Math.cos(hour) > -.0145;
+}
 const turn = (a, b) => ((b - a + 540) % 360) - 180;
 
 export class CarMap {
-  constructor(box, { demo, onFree }) {
+  constructor(box, { demo, onFree, prefs = {} }) {
+    this.prefs = prefs; this.day = false;
     this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
-    this.map.on('style.load', () => { for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
+    this.map.on('style.load', () => { this.paint(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -68,6 +79,18 @@ export class CarMap {
     let prev = performance.now();
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
+  }
+  theme(day) { if (day !== this.day) { this.day = day; this.paint(); } }
+  paint() {
+    this.map.getContainer().classList.toggle('day', this.day);
+    for (const [id, c] of Object.entries(this.day ? DAY : NIGHT)) { const l = this.map.getLayer(id); if (l) this.map.setPaintProperty(id, `${l.type}-color`, c); }
+    for (const id of ['names', 'places']) if (this.map.getLayer(id)) { this.map.setPaintProperty(id, 'text-color', this.day ? '#1c1730' : '#ffffff'); this.map.setPaintProperty(id, 'text-halo-color', this.day ? '#ffffff' : '#0c0a12'); }
+  }
+  // De près en ville et avant un virage, de loin sur autoroute.
+  auto(speed, dt) {
+    if (!this.prefs.zoom) return 14.8;
+    const want = Math.max(14, Math.min(16.3, 16.3 - (speed - 8) * .09)) + (this.near ? .5 : 0);
+    return this.eased = (this.eased ?? want) + (want - (this.eased ?? want)) * Math.min(1, dt * .8);
   }
   put(k, features) { this.data[k] = { type: 'FeatureCollection', features }; this.map.getSource(k)?.setData(this.data[k]); }
   route(line) { this.put('r', line ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : []); }
@@ -139,7 +162,7 @@ export class CarMap {
     const w = this.map.getContainer().clientWidth, h = this.map.getContainer().clientHeight, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
     const foot = document.querySelector('footer').offsetHeight, head = document.querySelector('header').offsetHeight;
     if (this.mode === 'me' && me) {
-      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? 14.8, bearing: this.still ? 0 : me.h, pitch: this.still ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.still || this.prefs.north ? 0 : me.h, pitch: this.still || this.prefs.flat ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'friend') {
       const c = this.cars.get(this.friend);
       if (!c || (me?.to.speed > 3 && performance.now() - this.since > 20_000)) { this.mode = 'me'; this.onMode?.(); return; }
@@ -154,10 +177,10 @@ export class CarMap {
     }
   }
   show(mode) {
-    this.mode = mode; this.next = 0; this.hold = 0; this.map.stop();
+    this.mode = mode; this.zoom = null; this.next = 0; this.hold = 0; this.map.stop();
   }
   zoomBy(d) {
-    if (this.mode === 'me') this.zoom = Math.max(10, Math.min(17.5, (this.zoom ?? 14.8) + d));
+    if (this.mode === 'me') this.zoom = Math.max(10, Math.min(17.5, this.map.getZoom() + d));
     else { this.mode = 'free'; this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 200 }); }
     return this.mode;
   }

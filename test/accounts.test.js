@@ -9,7 +9,7 @@ const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3,
 const bases = { sqlite: async () => undefined, postgres: async () => { const p = new PGlite(); return { all: async (q, v) => (await p.query(q, v)).rows, close: () => p.close() }; } };
 for (const [kind, make] of Object.entries(bases)) {
   const run = (name, f) => test(`${kind} : ${name}`, async () => {
-    const db = await make(), s = await startServer({ tickMs: 30, saveMs: 50, topSpeed: 5000, base: null, db });
+    const db = await make(), s = await startServer({ tickMs: 30, saveMs: 50, topSpeed: 50_000, base: null, db });
     const api = async (path, key, body, method = body ? 'POST' : 'GET') => { const r = await fetch(`http://localhost:${s.port}/api/${path}`, { method, headers: { ...(key && { authorization: 'Bearer ' + key }) }, body: body && JSON.stringify(body) }); return { status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
     const sign = async name => (await api('account', null, { name, skin: 3 })).body;
     try { await f(api, sign, s); } finally { s.close(); await db?.close(); }
@@ -38,8 +38,8 @@ for (const [kind, make] of Object.entries(bases)) {
     assert.equal((await api('me', b.key)).body.fresh.notes, 0); assert.equal((await api('talk?with=' + a.me.code, c.key)).status, 403);
     await api('friends', b.key, { code: a.me.code, what: 'no' });
     assert.equal((await api('talk', a.key, { with: b.me.code, text: 'encore' })).status, 403); assert.equal((await api('friends', a.key)).body.length, 0);
-    await api('friends', a.key, { code: b.me.code }); assert.equal((await api('me', b.key)).body.fresh.asks, 0, 'une personne bloquée ne peut plus demander');
-    assert.equal((await api('friends', b.key, { code: a.me.code })).body.why === 'sent', true); // Bob change d'avis
+    assert.equal((await api('friends', a.key)).body.length, 0); await api('friends', a.key, { code: b.me.code }); assert.equal((await api('me', b.key)).body.fresh.asks, 0, 'une personne bloquée ne peut plus demander'); assert.equal((await api('friends', a.key)).body[0].state, 'sent', 'mais rien ne le lui dit');
+    assert.equal((await api('friends', b.key, { code: a.me.code })).body.why, 'ok'); // Bob change d'avis : Ana avait redemandé
   });
   run('kilomètres comptés par le serveur, classement', async (api, sign, s) => {
     const a = await sign('Ana'), b = await sign('Bob');
@@ -47,11 +47,12 @@ for (const [kind, make] of Object.entries(bases)) {
     await new Promise(r => ws.on('open', r)); const send = m => ws.send(JSON.stringify(m)), wait = ms => new Promise(r => setTimeout(r, ms));
     send({ t: 'create', name: 'Ana', key: a.key }); await wait(150);
     const seen = got.filter(m => m.t === 'state').at(-1).members[0]; assert.equal(seen.uid, a.me.code); assert.equal(seen.skin, 3); assert.ok(!JSON.stringify(got).includes(a.key));
-    for (let i = 0; i < 4; i++) { send({ t: 'pos', lat: 43.7 + i * .0004, lon: 7.28 }); await wait(20); } // 3 x 44 m
+    for (let i = 0; i < 4; i++) { send({ t: 'pos', lat: 43.7 + (i % 2) * .0003, lon: 7.28 }); await wait(20); } // GPS qui tremble à l'arrêt : rien
+    for (let i = 0; i < 11; i++) { send({ t: 'pos', lat: 43.7 + i * .0016, lon: 7.28 }); await wait(20); } // 10 x 178 m
     send({ t: 'pos', lat: 45, lon: 7.28 }); await wait(20); // saut impossible : non compté
     send({ t: 'chat', text: 'Bonjour à tous' }); await wait(300);
     assert.equal(got.find(m => m.t === 'chat').text, 'Bonjour à tous');
-    const r = (await api('ranking', a.key)).body; assert.equal(r.rank, 1); assert.ok(r.metres > 110 && r.metres < 160, String(r.metres)); assert.deepEqual(Object.keys(r.top[0]).sort(), ['me', 'metres', 'name', 'skin']);
+    const r = (await api('ranking', a.key)).body; assert.equal(r.rank, 1); assert.ok(r.metres > 1500 && r.metres < 1800, String(r.metres)); assert.deepEqual(Object.keys(r.top[0]).sort(), ['me', 'metres', 'name', 'skin']);
     assert.equal((await api('ranking', b.key)).body.rank, null);
     await api('me', a.key, { shown: false }); assert.equal((await api('ranking', b.key)).body.top.length, 0);
     ws.close();

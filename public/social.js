@@ -1,6 +1,6 @@
 // Compte, amis, messages et classement. Sans serveur (démo), tout est simulé sur le téléphone.
 import { face, drawn, FACES } from './faces.js';
-import { km } from './logic.js';
+import { km, level } from './logic.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -27,7 +27,7 @@ export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {})
 if (!FACES[S.me.skin]) S.me.skin = 0;
 if (!localStorage.getItem('profil')) S.me.skin = Math.floor(Math.random() * FACES.length);
 let api = null, hooks = {}, simulated = false;
-export const myFace = () => ({ skin: S.me.skin, local: S.me.picture });
+export const myFace = () => ({ skin: S.me.skin, local: S.me.picture, photo: S.account?.photo });
 
 async function call(path, body, method = body ? 'POST' : 'GET') {
   const r = await fetch('api/' + path, { method, cache: 'no-store', headers: S.key ? { authorization: 'Bearer ' + S.key } : {}, body: body && JSON.stringify(body) });
@@ -41,14 +41,14 @@ export function ensure() {
   if (simulated) return Promise.resolve();
   return making ??= (async () => {
     if (S.key && S.account) return;
-    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; S.key = null; } }
+    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); S.key = null; } }
     const r = await call('account', { name: S.me.name, skin: S.me.skin });
     S.key = r.key; S.account = r.me; keep('compte', S.key);
     if (S.me.picture) S.account = (await call('me', { picture: S.me.picture })).me;
     if (S.me.shown === false) S.account = (await call('me', { shown: false })).me;
   })().finally(() => { making = null; });
 }
-const ask = async (path, body, method) => { if (simulated) return api(path, body); await ensure(); return call(path, body, method); };
+const ask = async (path, body, method) => { if (simulated) return api(path, body); await ensure(); try { return await call(path, body, method); } catch (e) { if (e.status !== 401) throw e; S.account = null; await ensure(); return call(path, body, method); } };
 let pushing = Promise.resolve();
 function push(change) { // modifications du profil : gardées ici d'abord, puis envoyées si le compte existe
   Object.assign(S.me, change); const { name, skin, picture, shown } = S.me; keep('profil', { name, skin, picture, shown }); hooks.changed?.(); paintProfile();
@@ -70,11 +70,13 @@ function badge() {
 let shownFace = null;
 export function openProfile() { paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error)); }
 function paintProfile() {
-  $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? ''}`;
+  $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? S.account?.photo ?? ''}`, photo = !!(S.me.picture || S.account?.photo);
+  const lv = level(simulated ? 126e3 : S.account?.metres ?? 0); $('levelName').textContent = `Niveau ${lv.n} · ${lv.title}`; $('levelBar').value = lv.part; $('levelLeft').textContent = lv.left ? `Encore ${km(lv.left)} pour le niveau ${lv.n + 1}` : 'Dernier niveau atteint';
+  for (const e of document.querySelectorAll('.my-level')) e.textContent = `Niveau ${lv.n} · ${lv.title}`;
   // On ne redessine que si l'avatar change : refaire le bouton pendant un appui ferait perdre cet appui.
   if (look !== shownFace) { shownFace = look; for (const b of document.querySelectorAll('.me-face')) b.replaceChildren(avatar(myFace())); }
-  for (const b of $('skins').children) b.setAttribute('aria-pressed', !S.me.picture && +b.value === S.me.skin);
-  $('photoOff').hidden = !S.me.picture;
+  for (const b of $('skins').children) b.setAttribute('aria-pressed', !photo && +b.value === S.me.skin);
+  $('photoOff').hidden = !photo;
   $('mycode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '…';
   const on = S.me.shown !== false; $('shown').setAttribute('aria-checked', on); $('shown').textContent = on ? 'Oui' : 'Non';
   $('account').hidden = simulated;
@@ -90,12 +92,17 @@ async function shrink(file) {
 }
 
 /* Classement */
+let all = false;
 export async function openRanking() {
   open('ranking'); $('rows').replaceChildren(); note('rankNote', 'Chargement…');
   try {
-    const r = await ask('ranking');
-    $('myrank').replaceChildren(el('b', '', r.rank ? `${r.rank}${r.rank === 1 ? 'er' : 'e'}` : '–'), el('span', '', r.rank ? `sur ${r.total}, avec ${km(r.metres)}` : S.me.shown === false ? 'Tu as choisi de ne pas apparaître.' : `${km(r.metres)} parcourus. Roule avec l'application pour entrer dans le classement.`));
-    $('rows').replaceChildren(...r.top.map((p, i) => { const li = el('li', p.me ? 'me' : ''); li.append(el('b', 'rank', i + 1), avatar({ ...p, ...(p.me && myFace()) }), el('span', '', p.name), el('b', '', km(p.metres))); return li; }));
+    const [r] = await Promise.all([ask('ranking'), all ? 0 : loadFriends()]);
+    for (const b of $('scope').children) b.setAttribute('aria-pressed', (b.value === 'tous') === all);
+    // Entre amis : les kilomètres sont déjà dans la liste d'amis.
+    if (!all) { const l = [...S.friends.filter(f => f.state === 'ok' && f.metres != null), ...(S.me.shown === false ? [] : [{ name: S.me.name || 'Toi', skin: S.me.skin, metres: r.metres, me: true }])].sort((a, b) => b.metres - a.metres); Object.assign(r, { top: l, total: l.length, rank: l.findIndex(p => p.me) + 1 || null }); }
+    $('myrank').replaceChildren(el('b', '', r.rank ? `${r.rank}${r.rank === 1 ? 'er' : 'e'}` : '–'), el('span', '', r.rank ? `sur ${r.total}, avec ${km(r.metres)}` : S.me.shown === false ? 'Tu as choisi de ne pas apparaître.' : `${km(r.metres)} parcourus. Le classement commence à 1 km.`));
+    $('rows').replaceChildren(...r.top.map((p, i) => { const li = el('li', p.me ? 'me' : ''); li.append(el('b', 'rank', i + 1), avatar({ ...p, ...(p.me && myFace()) }), el('span', '', p.name), el('b', '', km(p.metres))); const bar = r.top[0].metres ? Math.round(100 * p.metres / r.top[0].metres) : 0; li.style.setProperty('--p', bar + '%'); return li; }));
+    if (!all && r.top.length < 2) $('rows').append(el('li', 'none', 'Ajoute des amis pour vous comparer.'));
     note('rankNote', (simulated ? 'Démo : classement inventé. ' : '') + 'Kilomètres comptés pendant les trajets avec l’application. Seuls le prénom, le personnage et les kilomètres sont visibles, jamais ta photo ni tes trajets.');
   } catch (e) { note('rankNote', FAIL[e.why] ?? FAIL.error); }
 }
@@ -108,7 +115,7 @@ async function paintFriends() {
     await loadFriends(); $('friendCode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '';
     const order = f => (f.state === 'asked' ? 0 : f.fresh ? 1 : f.state === 'ok' ? 2 : 3);
     $('friendList').replaceChildren(...[...S.friends].sort((a, b) => order(a) - order(b) || (b.last ?? 0) - (a.last ?? 0)).map(f => {
-      const li = el('li'), t = el('span', '', f.name), say = f.state === 'asked' ? 'veut être ton ami' : f.state === 'sent' ? 'demande envoyée' : f.metres != null ? km(f.metres) + ' au compteur' : 'ami';
+      const li = el('li'), t = el('span', '', f.name), say = f.state === 'asked' ? 'veut être ton ami' : f.state === 'sent' ? 'demande envoyée' : f.metres != null ? `Niveau ${level(f.metres).n} · ${km(f.metres)}` : 'ami';
       t.append(el('small', '', say));
       if (f.state === 'asked') li.append(avatar(f), t, button('Accepter', () => answer(f, 'yes'), 'yes'), button('Refuser', () => answer(f, 'no')));
       else if (f.state === 'sent') li.append(avatar(f), t, button('Annuler', () => answer(f, 'no')));
@@ -159,6 +166,7 @@ export function start(h, isDemo) {
 }
 
 /* Boutons */
+for (const b of $('scope').children) b.addEventListener('click', () => { all = b.value === 'tous'; openRanking(); });
 $('skins').append(...FACES.map(([label], i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
 $('photo').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
@@ -170,7 +178,7 @@ $('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key
 $('restore').addEventListener('submit', async e => {
   e.preventDefault(); const k = $('oldKey').value.trim(), was = S.key; if (!k) return;
   S.key = k;
-  try { const r = await call('me'); keep('compte', k); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
+  try { const r = await call('me'); keep('compte', k); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
 });
 let sure;
 $('eraseMe').addEventListener('click', async e => {
@@ -181,8 +189,8 @@ $('eraseMe').addEventListener('click', async e => {
 });
 $('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
 $('unfriend').addEventListener('click', async e => {
-  const b = e.currentTarget; if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sûr ?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Retirer'; }, 4000); return; }
-  b.classList.remove('sure'); b.textContent = 'Retirer';
+  const b = e.currentTarget; if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sûr ?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Retirer de mes amis'; }, 4000); return; }
+  b.classList.remove('sure'); b.textContent = 'Retirer de mes amis';
   const code = chat?.code; $('chatbox').close(); await answer({ code }, 'no');
 });
 $('write').addEventListener('submit', async e => {

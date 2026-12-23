@@ -35,7 +35,7 @@ export class Live {
         if (this.urgent && !!m.members.find(p => p.id === this.id)?.sos === this.urgent.on) this.urgent = null;
         this.on.state({ ...m, me: this.id });
       }
-      else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && this.id ? 'gone' : m.why); }
+      else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && (this.id || this.hello.token) ? 'gone' : m.why); }
       else if (!this.leaving) this.on.event(m);
     };
     ws.onclose = e => {
@@ -84,7 +84,7 @@ export class Live {
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
     this.beat = setInterval(() => { if (this.last && this.id && Date.now() - this.sent > 8000 && Date.now() - this.fix < 60_000 && document.visibilityState === 'visible') { this.sent = Date.now(); this.send(this.last); } }, 4000);
   }
-  async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch {} }
+  async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch { if (document.visibilityState === 'visible' && !this.dozy) { this.dozy = true; dispatchEvent(new Event('veille')); } } }
   leave() {
     if (this.ws?.readyState === 1 && this.id) { this.send({ t: 'leave' }); return this.stop(); }
     // Hors connexion : on cesse d'émettre, et on préviendra le serveur dès que le réseau revient.

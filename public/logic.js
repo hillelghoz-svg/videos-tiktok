@@ -61,3 +61,7 @@ export function watch(status, state) {
   for (const id of status.keys()) if (!state.members.some(p => p.id === id)) status.delete(id);
   return out;
 }
+
+// Niveaux de route : ils ne comptent que des kilomètres, jamais la vitesse.
+const STEPS = [0, 20, 60, 150, 300, 600, 1200, 2500, 5000, 10_000], TITLES = ['Passager', 'Débutant', 'Baladeur', 'Équipier', 'Voyageur', 'Routard', 'Éclaireur', 'Capitaine', 'Grand voyageur', 'Légende de la route'];
+export function level(m = 0) { const k = m / 1000; let i = STEPS.length - 1; while (k < STEPS[i]) i--; const next = STEPS[i + 1]; return { n: i + 1, title: TITLES[i], left: next ? (next - k) * 1000 : 0, part: next ? (k - STEPS[i]) / (next - STEPS[i]) : 1 }; }

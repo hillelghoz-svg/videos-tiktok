@@ -13,27 +13,38 @@ const TO = "(?:a la|a l|au|aux|a|vers|chez|jusqu a|jusqu au|pour|sur|en directio
 const GO = [
   new RegExp(`\\b(?:emmenes?|amenes?|conduis|conduisez|guides?|ramenes?|diriges?)(?: (?:moi|nous))?(?: ${TO})?\\s+(.+)`),
   new RegExp(`\\b(?:change[rz]?|modifie[rz]?|mets?|mettre|mettez|met)\\b.*\\b(?:destination|gps|itineraire|route|cap|direction|adresse)(?: a jour)?(?: ${TO})?\\s+(.+)`),
-  /\b(?:nouvelle destination|destination|itineraire|direction|navigation|cap)(?: (?:vers|pour|jusqu a|jusqu au|sur|a|au))?\s+(.+)/,
+  /\b(?:nouvelle destination|destination|itineraire|direction|navigation|cap)(?: (?:vers|pour|jusqu a|jusqu au|sur|a|au|de|d))?\s+(.+)/,
   new RegExp(`\\b(?:on va|je vais|allons|va|vas|aller|partons|on part|rentrer|rentrons|on rentre)(?: y)?(?: ${TO})\\s+(.+)`),
   /\b(?:cherche[rz]?|trouve[rz]?|recherche)(?: moi| nous)?\s+(.+)/,
 ];
 export function understand(said) {
   const text = said.replace(/[.!?…]+\s*$/, '').trim(), t = flat(text);
   if (!t) return { do: 'none' };
+  // « Ok, emmène-nous à Nice », « Non, plutôt Cannes » : la vraie demande vient après.
+  const lead = /^(oui|ouais|ok|d accord|non)\b[\s,]*(.+)$/.exec(t);
+  if (lead) {
+    const rest = text.slice(text.length - lead[2].length), rather = /^plutot (?:a |au |aux |vers )?(.+)$/.exec(lead[2]);
+    if (rather) return { do: 'go', place: rest.slice(rest.length - rather[1].length) };
+    const c = understand(rest); if ((lead[1] === 'non' ? ['go'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'hazard', 'status']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
+    if (lead[1] !== 'non') return { do: 'yes' };
+  }
+  // Une adresse dite telle quelle.
+  if (/^\d+ (bis |ter )?.*\b(rue|avenue|boulevard|chemin|place|impasse|allee|route|quai|cours)\b/.test(t)) return { do: 'go', place: text };
+  const moving = /\b(emmene|amene|conduis|ramene|destination|itineraire|on va|cherche|trouve)/.test(t), asking = /^(est ce|y a t il|il y a t il|c est quoi|combien|pourquoi)|\?/.test(t) || /\?\s*$/.test(said), not = /\b(pas|plus|aucun|aucune|jamais)\b/.test(t);
   if (/^(oui|ouais|ok|d accord|vas y|confirme)\b/.test(t) && t.length < 22) return { do: 'yes' };
   if (/^(non|annule|laisse tomber|stop|tais toi|rien|c est bon)\b/.test(t) && t.length < 22 && !/destination|itineraire|gps/.test(t)) return { do: 'no' };
-  if (/besoin d aide|au secours|\bsos\b|en panne|crev(e|aison)|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
+  if (/besoin d aide|au secours|\bsos\b|en panne|crevaison|pneu|(on|j) (a|ai) creve|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
   if (/(annule|retire|supprime|enleve|arrete).*(destination|itineraire|gps|guidage|navigation)/.test(t)) return { do: 'clear' };
   if (/(combien de temps|quand (est ce qu |est ce que )?(on|j|nous|tu).*arriv|heure.*arriv|arriv.*heure|dans combien|combien de k|quelle distance|distance|il reste combien|reste t il|on arrive quand|bientot arriv)/.test(t) && !/\b(sam|ou est)\b/.test(t)) return { do: 'eta' };
   if (/quelle heure|l heure/.test(t)) return { do: 'time' };
   if (/qui (a |est |manque)|tout le monde|au complet|perdu quelqu/.test(t)) return { do: 'status' };
   const kind = pickOf(THINGS, t);
-  if (kind && /signal|il y a|attention|previens|un |une |des /.test(t) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
+  if (kind && !moving && !asking && !not && /signal|il y a|attention|previens|un |une |des /.test(t) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
   const where = /\bou (?:est|en est|se trouve|sont|es)\s+(.+)/.exec(t);
   if (where) return { do: 'where', name: text.slice(where.index + where[0].length - where[1].length) };
   const stop = pickOf(STOPS, t);
   if (stop && /arret|pause|propose|faut|besoin|envie|vote|on s |faim/.test(t)) return { do: 'stop', k: stop };
-  if (/\b(dis|dites|envoie|previens|message)\b/.test(t) || /^(attendez|passez|merci|tout va)/.test(t)) { const k = pickOf(SAY, t); if (k) return { do: 'say', k }; }
+  if (/\b(dis|dites|envoie|previens|message)\b/.test(t) || /^(attendez|passez|merci|tout va)/.test(t)) { const k = pickOf(SAY, t); if (k && !(not && ['ok', 'attendez'].includes(k))) return { do: 'say', k }; }
   if (/(montre|affiche|vois|voir).*(groupe|tous|tout|monde|amis)/.test(t)) return { do: 'view', mode: 'all' };
   if (/recentre|(montre|affiche|voir).*(position|moi)|suis moi/.test(t)) return { do: 'view', mode: 'me' };
   if (/que (peux|sais) tu|tu peux faire quoi|tu sais faire/.test(t)) return { do: 'help' };
@@ -41,7 +52,7 @@ export function understand(said) {
     const m = r.exec(t);
     if (!m) continue;
     // Même longueur que le texte d'origine : on y reprend l'adresse avec ses accents.
-    let place = text.slice(m.index + m[0].length - m[1].length).replace(/\s*(s'il te pla[iî]t|stp|merci)$/i, '').trim();
+    let place = text.slice(m.index + m[0].length - m[1].length).replace(/\s*(s['’]il (?:te|vous) pla[iî]t|stp|merci)$/i, '').trim();
     const p = flat(place);
     if (/^(la )?maison$|^chez (moi|nous)$|^(moi|nous)$/.test(p)) return { do: 'go', slot: 'maison' };
     if (/^(le |mon |au )?(travail|boulot|bureau)$/.test(p)) return { do: 'go', slot: 'travail' };

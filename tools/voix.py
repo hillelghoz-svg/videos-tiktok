@@ -38,6 +38,7 @@ def record(key, text):
 
 index, data = {}, bytearray(); cache = Path(sys.argv[3] if len(sys.argv) > 3 else '/tmp/voix') / timbre; cache.mkdir(parents=True, exist_ok=True)
 for i, (k, t) in enumerate({**phrases, **names}.items()):
+    t = t.replace('dix-sept', 'disse-sète').replace('Dix-sept', 'Disse-sète')  # écrit normalement, on entend « dix et »
     c = cache / hashlib.sha1((k + t).encode()).hexdigest()  # reprise possible après une coupure
     if not c.exists(): c.write_bytes(record(k, t))
     b = c.read_bytes(); index[k] = [len(data), len(b)]; data += b

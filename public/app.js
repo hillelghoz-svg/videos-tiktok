@@ -1,12 +1,12 @@
 import { metres, km, live, watch, track, remaining, ahead } from './logic.js';
 import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
-import { CarMap } from './map.js';
+import { CarMap, sunny } from './map.js';
 import { Talk } from './talk.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
 import { icon, car } from './icons.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
-import { S, start as social, avatar, myFace, rename, ensure, addFriend, groupLine, groupReset } from './social.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, groupLine, groupReset, openProfile, openChat } from './social.js';
 import { Ears, understand } from './assistant.js';
 
 const $ = id => document.getElementById(id);
@@ -18,7 +18,9 @@ const LIMITS = [500, 1000, 2000, 5000];
 const QUICK = { essence: "Besoin d'essence", pause: 'On fait une pause ?', attendez: 'Attendez-moi', devant: 'Passez devant', ok: 'Tout va bien', merci: 'Merci' };
 const STOPS = { essence: 'Essence', cafe: 'Café', manger: 'Manger', toilettes: 'Toilettes' };
 const HAZARDS = { controle: ['Contrôle', 'Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'Accident', 'un accident'], objet: ['Objet sur la route', 'Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'Bouchon', 'un bouchon'], travaux: ['Travaux', 'Travaux', 'des travaux'] };
-const VOICES = { tout: 'Toutes', important: 'Importantes', muet: 'Aucune' };
+const VOICES = { tout: 'Toutes', important: 'Importantes', alertes: 'Alertes seules', muet: 'Aucune' };
+const VOICE_NOTES = { tout: 'Virages, alertes, messages et nouvelles du groupe.', important: 'Virages et alertes.', alertes: 'Quelqu’un décroche, danger ou appel à l’aide. Pas de virages.', muet: 'Aucune voix. Les bips des alertes restent.' };
+const LOUD = { bas: .35, moyen: .65, fort: 1 };
 const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, down = false, joined = false, pinged = 0, later, red = 0;
 let status = new Map(), known = new Set(), sound, alertTimer, trip = null, path = null, talk = null, talkers = [], tab = 'carte', aloud = null;
@@ -54,11 +56,13 @@ radios($('cars'), Object.entries(VEHICLES).map(([k, l]) => [k, l, car(k)]), 'car
 radios($('colors'), COLORS.map((c, i) => { const s = el('span'); s.style.background = c; return [i, COLOR_NAMES[i], s]; }), 'color', 'couleur');
 const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE);
 $('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
-const hash = clean(location.hash.slice(1));
-if (hash.length === CODE) { // invité par un lien : rejoindre devient le bouton principal
+let hash = '';
+function invited() { // invité par un lien : rejoindre devient le bouton principal
+  hash = clean(location.hash.slice(1)); if (hash.length !== CODE) return;
   $('code').value = hash; $('start').classList.add('invited');
   $('join').classList.add('main'); $('create').classList.remove('main');
 }
+invited(); addEventListener('hashchange', () => { if (!link) invited(); });
 
 let socialized = false;
 function faceChanged() { if (!state) return; if (!demo) link?.send({ t: 'face', key: S.key ?? undefined, skin: S.me.skin }); map?.fresh(state.me); $('strip').replaceChildren(); $('list').replaceChildren(); paint(); }
@@ -69,14 +73,17 @@ const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? 
   if (!h?.down && !socialized) { socialized = true; social({ changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); }
   $('mode').textContent = down ? '' : server ? "Ton groupe voit ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
-let ready = probe().then(() => {
+let resumed = false;
+function resumeOnce() { // une seule fois, dès que le serveur répond
+  if (resumed || down || link) return; resumed = true;
   let old; try { old = JSON.parse(sessionStorage.getItem('groupe')); } catch {}
   const resume = server && old?.code && (hash.length !== CODE || hash === old.code);
-  recover(resume ? old.code : null); countTrips();
+  recover(resume ? old.code : null);
   let last; try { last = JSON.parse(localStorage.getItem('dernier')); } catch {}
   if (!resume && server && last?.code && Date.now() - last.at < 12 * 3600_000) { $('rejoin').hidden = false; $('rejoin').onclick = () => { $('rejoin').hidden = true; go('join', last.code, { name: load('prenom', '') || 'Toi', ...mine, skin: S.me.skin, ...(S.key && { key: S.key }) }, last.token); }; }
   if (resume) go('join', old.code, { name: old.name, car: old.car, color: old.color, skin: S.me.skin, ...(S.key && { key: S.key }) }, old.token); // page rechargée en route
-});
+}
+let ready = probe().then(() => { resumeOnce(); countTrips(); });
 
 $('start').addEventListener('submit', e => { e.preventDefault(); enter($('code').value ? 'join' : 'create'); });
 $('create').addEventListener('click', () => enter('create'));
@@ -88,7 +95,7 @@ let voiced = false;
 function unlock() {
   try { if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
   talk ??= sound && new Talk(sound, b => talkers.includes(state?.me) && link?.sound(b));
-  if (sound && !aloud) { aloud = new Voice(sound); if (load('voix', 'tout') !== 'muet') aloud.load(timbre()); }
+  if (sound && !aloud) { aloud = new Voice(sound); mix(); if (load('voix', 'tout') !== 'muet') aloud.load(timbre()); }
   if (voiced) return;
   try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
 }
@@ -98,7 +105,7 @@ function audioMode(type) { try { if (navigator.audioSession) navigator.audioSess
 
 async function enter(what, simulate) {
   await ready;
-  if (down && !simulate) { await (ready = probe()); if (down) { $('err').textContent = 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.'; return; } }
+  if (down && !simulate) { await (ready = probe()); if (down) { $('err').textContent = 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.'; return; } resumeOnce(); }
   if (link) return;
   const name = $('name').value.trim(), code = clean($('code').value);
   $('err').textContent = '';
@@ -108,19 +115,22 @@ async function enter(what, simulate) {
   // Le compte sert aux kilomètres et aux amis ; s'il ne répond pas, on part quand même.
   if (!simulate && server) await Promise.race([ensure().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   if (link) return;
-  go(what, code, { name: name || 'Toi', ...mine, skin: S.me.skin, ...(!simulate && S.key && { key: S.key }) }, null, simulate || !server);
+  // Compte créé après le départ : on le rattache dès qu'il arrive, sinon les kilomètres ne compteraient pas.
+  if (!simulate && server && !S.account) { const retry = n => ensure().then(() => { if (link && !demo) faceChanged(); }).catch(() => { if (n && link) setTimeout(retry, 20_000, n - 1); }); setTimeout(retry, 0, 20); }
+  let last; try { last = JSON.parse(localStorage.getItem('dernier')); } catch {}
+  go(what, code, { name: name || 'Toi', ...mine, skin: S.me.skin, ...(!simulate && S.key && { key: S.key }) }, what === 'join' && last?.code === code ? last.token : null, simulate || !server); // même groupe : on reprend sa place au lieu d'y entrer en double
 }
 async function go(what, code, who, token, simulate = false) {
   if (link) return;
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
   const on = { state: onState, event: onEvent, sound: b => talk?.play(b), refused, fix: p => trip?.add(p, Date.now()), link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalkers([]); } }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
-  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = null; trip = null; strayed = 0; groupReset(); setTalkers([]); show('carte');
+  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = null; trip = null; goal = null; strayed = 0; groupReset(); setTalkers([]); show('carte');
   link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on);
     $('home').hidden = true; $('drive').hidden = false; history.pushState(null, '', location.href); wheel = Date.now();
-    map = new CarMap($('map'), { demo, onFree: paintView });
+    map = new CarMap($('map'), { demo, onFree: paintView, prefs: mapPrefs() }); daylight();
   } catch (e) { console.error(e); quit("La carte n'a pas pu s'ouvrir sur cet appareil."); return; }
   $('online').textContent = $('sum').firstChild.textContent = 'Connexion…'; $('codeTop').textContent = $('bigcode').textContent = $('clock').textContent = $('sum').lastChild.textContent = ''; $('strip').replaceChildren();
   paintView();
@@ -176,11 +186,11 @@ function onState(s) {
     if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`, true); }
   }
   for (const p of s.members) {
-    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; $('alert').hidden = true; } } else if (!p.sos) helped.delete(p.id);
+    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { for (const d of document.querySelectorAll('dialog[open]')) d.close(); chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; $('alert').hidden = true; } } else if (!p.sos) helped.delete(p.id);
   }
   if (me && live(me)) {
     for (const h of s.hazards ?? []) {
-      if (told.has(h.id) || !HAZARDS[h.k]) continue;
+      if (told.has(h.id) || !HAZARDS[h.k] || quiet().includes(h.k)) continue;
       if (h.by === s.me || (h.r && performance.now() - warned < 4000)) { told.add(h.id); continue; }
       const d = ahead(me, h);
       if (d != null) { told.add(h.id); say(HAZARDS[h.k][1], 'danger', h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
@@ -225,8 +235,8 @@ const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m <
 // Prochain virage : annoncé une première fois à l'avance, puis juste avant.
 function guide(me) {
   const here = path?.steps?.length && me?.lat != null && live(me) ? remaining(path, me) : null, at = here && path.len - (here.left - here.off);
-  const s = here && here.off < 120 ? path.steps.find(x => x.at > at - 5) : null;
-  $('turn').hidden = !s; if (!s) return;
+  const s = here && here.off < 120 && !there ? path.steps.find(x => x.at > at - 5) : null;
+  $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; if (!s) return;
   const d = Math.max(0, s.at - at), v = me.speed ?? 0, key = 'v-' + s.k;
   if ($('turnIcon').dataset.k !== s.k) { $('turnIcon').dataset.k = s.k; $('turnIcon').replaceChildren(icon(s.k[0] === 'r' ? 'v-r' : key)); }
   write($('turnFar'), d < 30 ? 'Maintenant' : km(d)); write($('turnName'), s.k[0] === 'r' ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.k === 'fin' ? state.dest?.name ?? '' : s.name);
@@ -250,8 +260,12 @@ function detour(me) {
   if (demo || !path || !me || state.lead !== me.id) return;
   const off = remaining(path, me).off;
   if (off < 150) strayed = 0;
-  else if (off > 250 && me.speed > 4 && strayed >= 0) { strayed ||= Date.now(); if (Date.now() - strayed > 12_000) { strayed = -1; if (link.send({ t: 'reroute' })) say('Nouvel itinéraire', 'info', '', PHRASES.detour); } }
+  else if (strayed < 0) { if (off > 250 && Date.now() + strayed > 45_000) { strayed = -Date.now(); link.send({ t: 'reroute' }); } } // pas encore de nouvel itinéraire : on redemande sans le redire
+  else if (off > 250 && me.speed > 4 && strayed >= 0) { strayed ||= Date.now(); if (Date.now() - strayed > 12_000) { strayed = -Date.now(); if (link.send({ t: 'reroute' })) say('Nouvel itinéraire', 'info', '', PHRASES.detour); } }
 }
+// Avatar changé : on ne remplace que la pastille.
+function fresh(li, p) { const look = `${p.photo ?? ''}|${p.skin}|${p.color}`; if (li.dataset.look && li.dataset.look !== look) li.querySelector('.dot').replaceWith(dot(p)); li.dataset.look = look; }
+let goal = null; // longueur au départ, pour que la barre ne recule pas après un nouvel itinéraire
 function paint() {
   const s = state, me = s.members.find(p => p.id === s.me), leading = s.me === s.lead, lead = s.members.find(p => p.id === s.lead);
   const urgent = p => ['far', 'lost'].indexOf(status.get(p.id)) >>> 0;
@@ -266,17 +280,25 @@ function paint() {
   const calls = s.members.filter(p => p.sos);
   document.querySelector('footer').classList.toggle('far', out.length > 0 || calls.length > 0);
   $('sum').firstChild.textContent = calls.length ? (calls.includes(me) ? 'Tu as demandé de l’aide' : `${calls[0].name} a besoin d'aide`) : !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : others.some(p => !live(p)) ? 'Il manque du monde' : 'Groupe au complet';
-  const my = eta(me);
-  $('eta').hidden = !my; $('goto').hidden = !!my;
+  const my = there ? null : eta(me);
+  if (my) { const total = (goal = goal?.d === s.dest?.lat + ',' + s.dest?.lon ? goal : { d: s.dest?.lat + ',' + s.dest?.lon, from: my.left }).from; $('way').value = Math.max(0, Math.min(1, 1 - my.left / Math.max(total, my.left, 1))); }
+  $('way').hidden = !my; $('eta').hidden = !my; $('goto').hidden = !!my;
   if (my) { const c = $('eta').classList; write($('etaAt'), hour(my.at)); write($('etaKm'), km(my.left)); write($('etaMin'), lasts(my.at - Date.now())); c.toggle('long', my.at - Date.now() > 36e5); }
-  else write($('goto').lastChild, s.dest ? (s.noRoute ? 'Itinéraire indisponible' : 'Calcul de l’itinéraire…') : leading ? 'Où va-t-on ?' : 'Pas encore de destination');
+  else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.noRoute ? 'Itinéraire indisponible' : 'Calcul de l’itinéraire…') : leading ? 'Où va-t-on ?' : 'Pas encore de destination');
   const came = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
   $('sum').lastChild.textContent = !others.length ? 'Partage le code avec tes amis' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${came}/${s.members.length} arrivés` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
   // Ordre sur la route : seulement si tout le monde suit l'itinéraire.
   const spots = path && s.members.every(live) ? s.members.map(p => ({ id: p.id, ...remaining(path, p) })) : [];
   const line = spots.length > 1 && spots.every(x => x.off < 200) ? spots.sort((a, b) => a.left - b.left).map(x => x.id) : [];
   const place = p => (line.length ? line.indexOf(p.id) + 1 : 0), rankOf = p => (place(p) ? `${place(p)}${place(p) === 1 ? 'er' : 'e'}` : '');
-  $('strip').replaceChildren(...others.map(p => { const li = el('li', status.get(p.id)); li.append(button([dot(p), `${place(p) ? place(p) + '. ' : ''}${p.name} ${dist(p)}`], () => find(p.id))); return li; }));
+  // Pastilles mises à jour sur place, sinon un appui pourrait se perdre.
+  const chips = new Map([...$('strip').children].map(li => [li.dataset.id, li]));
+  others.forEach((p, i) => {
+    let li = chips.get(p.id); if (!li) { li = el('li'); li.dataset.id = p.id; li.append(button([dot(p), el('span')], () => find(p.id))); }
+    fresh(li, p); chips.delete(p.id); li.className = status.get(p.id) ?? ''; write(li.firstChild.lastChild, `${place(p) ? place(p) + '. ' : ''}${p.name} ${dist(p)}`);
+    if ($('strip').children[i] !== li) $('strip').insertBefore(li, $('strip').children[i] ?? null);
+  });
+  for (const li of chips.values()) li.remove();
   $('strip').hidden = !others.length;
 
   const helps = s.members.filter(p => p.sos), h = helps.find(p => p === me) ?? helps[0];
@@ -311,21 +333,19 @@ function paint() {
     let li = rows.get(p.id);
     if (!li) {
       li = el('li'); li.dataset.id = p.id;
-      const n = el('span', '', p.name), k = el('button', 'kick', 'Retirer');
-      n.append(el('small', '', 'chef de file'), el('em')); k.type = 'button'; k.setAttribute('aria-label', `Retirer ${p.name}`);
-      twice(k, 'Sûr ?', () => link?.send({ t: 'kick', id: p.id }));
-      const go = button([dot(p), n, el('b')], () => find(p.id), 'who'); const add = button(icon('ajout'), async () => { add.disabled = true; say(p.name, 'info', await addFriend(p.uid), ''); add.disabled = false; if (state) paint(); }, 'add'); add.setAttribute('aria-label', `Ajouter ${p.name} à mes amis`); li.append(go, add, k); $('list').append(li);
+      const n = el('span', '', p.name);
+      n.append(el('small', '', 'chef de file'), el('em'));
+      li.append(button([dot(p), n, el('b')], () => openPerson(p.id), 'who')); $('list').append(li);
     }
-    rows.delete(p.id);
-    li.className = status.get(p.id) ?? '';
+    rows.delete(p.id); fresh(li, p);
+    li.className = `${status.get(p.id) ?? ''}${p === me ? ' me' : ''}`; li.style.setProperty('--c', colorOf(p)); li.firstChild.dataset.place = place(p) || '';
     li.querySelector('small').hidden = p.id !== s.lead;
     li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
     const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : p !== me && !live(p) ? '' : [place(p) === 1 ? 'en tête' : rankOf(p), e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
-    li.querySelector('.add').hidden = demo || p === me || !p.uid || S.friends.some(f => f.code === p.uid && f.state !== 'asked');
-    li.querySelector('.kick').hidden = !leading || p === me;
   }
   for (const li of rows.values()) li.remove();
-  $('limits').disabled = !leading;
+  if ($('person').open) paintPerson();
+  write($('sumLimit'), km(s.limit).replace(',0', '')); $('limits').disabled = !leading;
   $('limitNote').textContent = leading ? 'Distance à vol d’oiseau par rapport à toi, le chef de file.' : 'Seul le chef de file peut changer cette distance.';
   for (const b of $('limits').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.value === s.limit);
 }
@@ -344,7 +364,7 @@ function say(text, type, more, spoken) {
   chime(type);
 }
 function chime(type) {
-  if (sound?.state !== 'running' || (load('voix', 'tout') === 'muet' && !IMPORTANT.includes(type))) return;
+  if (sound?.state !== 'running' || (['muet', 'alertes'].includes(load('voix', 'tout')) && !IMPORTANT.includes(type))) return;
   ({ back: [660, 880], info: [780] }[type] ?? [740, 520, 740]).forEach((f, i) => {
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .17;
     o.frequency.value = f; g.gain.setValueAtTime(IMPORTANT.includes(type) ? .2 : .08, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
@@ -357,7 +377,7 @@ function speech(text, important, parts) {
   try {
     if (text == null) { aloud?.stop(); return speechSynthesis.cancel(); }
     const v = load('voix', 'tout');
-    if (!text || v === 'muet' || (v === 'important' && !important)) return;
+    if (!text || v === 'muet' || (v !== 'tout' && !important) || (v === 'alertes' && important === 'turn')) return;
     if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
@@ -368,7 +388,7 @@ function speech(text, important, parts) {
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     if (busy && !important) return;
     const u = voice = new SpeechSynthesisUtterance(text.replace(/(\d) km/g, '$1 kilomètres').replace(/(\d) m\b/g, '$1 mètres').replace(/(\d) min\b/g, '$1 minutes'));
-    u.lang = 'fr-FR'; const best = phoneVoice(); if (best) u.voice = best;
+    u.volume = LOUD[load('volume', 'fort')] ?? 1; u.lang = 'fr-FR'; const best = phoneVoice(); if (best) u.voice = best;
     u.onend = u.onerror = () => clearTimeout(voiceTimer);
     clearTimeout(voiceTimer);
     const start = () => { speechSynthesis.speak(u); voiceTimer = setTimeout(() => speechSynthesis.cancel(), 12_000); };
@@ -377,6 +397,8 @@ function speech(text, important, parts) {
 }
 
 /* Talkie */
+// Volume choisi ; la voix du GPS se fait discrète pendant une conversation.
+function mix() { if (aloud) aloud.out.gain.value = (LOUD[load('volume', 'fort')] ?? 1) * (talkers.length ? .45 : 1); }
 function setTalkers(ids) {
   talkers = ids;
   const me = ids.includes(state?.me), others = ids.filter(id => id !== state?.me).map(nameOf);
@@ -384,7 +406,7 @@ function setTalkers(ids) {
   $('talking').hidden = !ids.length;
   if (ids.length) write($('talking'), me ? (demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : names ? `Tu parles avec ${names}` : 'Le groupe t’écoute') : `${names} ${others.length > 1 ? 'parlent' : 'parle'}…`);
   $('talk').classList.toggle('on', me);
-  if (aloud) aloud.out.gain.value = ids.length ? .45 : 1; // la voix du GPS se fait discrète pendant une conversation
+  mix();
   ears?.pause(pressing || ids.length > 0);
 }
 let pressing = false, pressed = 0;
@@ -426,9 +448,9 @@ $('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[
 twice($('help'), "Appuie encore pour prévenir le groupe", () => { if (post({ t: 'sos', on: true }, 'messages') && !demo) say("Envoi de l'appel à l'aide…", 'far', '', ''); });
 twice($('helpToo'), 'Appuie encore pour prévenir le groupe', () => { post({ t: 'sos', on: true }); show('carte'); });
 twice($('sosEnd'), 'Sûr ?', () => link?.send({ t: 'sos', on: false, id: helping }));
-$('yes').addEventListener('click', () => link?.send({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => link?.send({ t: 'ballot', yes: false }));
+$('yes').addEventListener('click', () => post({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => post({ t: 'ballot', yes: false }));
 function askClear(h) {
-  const b = button("Ce n'est plus là", () => { link?.send({ t: 'clear', id: h.id }); $('alert').hidden = true; });
+  const b = button("Ce n'est plus là", () => { post({ t: 'clear', id: h.id }); $('alert').hidden = true; });
   say(HAZARDS[h.k][0], 'info', h.r ? 'zone approximative' : `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, '');
   if (!$('alert').classList.contains('far')) $('alert').append(b);
 }
@@ -450,7 +472,8 @@ $('pickOk').addEventListener('click', () => {
 });
 $('pickNo').addEventListener('click', () => { pick(null); map.show('me'); paintView(); });
 $('meetSet').addEventListener('click', () => pick('meet')); $('onMap').addEventListener('click', () => (slotting || mayGo()) && pick('dest'));
-$('meetOff').addEventListener('click', () => link?.send({ t: 'meet' })); $('destOff').addEventListener('click', () => link?.send({ t: 'dest' }));
+$('meetOff').addEventListener('click', () => post({ t: 'meet' })); twice($('destOff'), 'Sûr ?', () => post({ t: 'dest' }));
+for (const e of ['click', 'keydown']) $('eta').addEventListener(e, x => { if (e === 'click' || ['Enter', ' '].includes(x.key)) { x.preventDefault(); show('lieux'); } });
 for (const i of ['destSet', 'goto']) $(i).addEventListener('click', () => { show('lieux'); if (state?.lead === state?.me) $('q').focus(); });
 
 /* Lieux : recherche, maison, travail, favoris, derniers. Gardés sur ce téléphone. */
@@ -533,13 +556,13 @@ const ears = new Ears({
     else if (s === 'network') showEars('Copilote', 'La reconnaissance vocale a besoin du réseau.', 6000);
     else { store('mainslibres', ''); paintHands(); showEars('Copilote', 'Le micro ou la reconnaissance vocale est refusé par ce navigateur.', 7000); }
   },
-  partial: t => { if (t) showEars('Je t’écoute', t, 12_000); }, heard: t => { showEars('Copilote', t, 7000); obey(understand(t)).catch(e => { console.warn(e); reply('Je n’ai pas pu le faire.', PHRASES.compris); }); },
+  partial: t => { if (t) showEars('Je t’écoute', t, 12_000); }, heard: t => { showEars('Copilote', t, 7000); obey(understand(t), t).catch(e => { console.warn(e); reply('Je n’ai pas pu le faire.', PHRASES.compris); }); },
 });
-async function obey(c) {
+async function obey(c, raw = '') {
   if (!state) return;
   const s = state, me = myself(), was = pending; pending = null;
-  if (was && c.do === 'yes') return was();
-  if (was || c.do === 'no') return reply(PHRASES.annule);
+  if (was && (c.do === 'yes' || (c.do === 'sos' && was.sos) || (c.yes && c.do !== 'go') || /^\s*(oui|ouais|vas-y|confirme)\b/i.test(raw) && c.do !== 'go')) return was();
+  if (c.do === 'no' || (was && ['unknown', 'none'].includes(c.do))) return reply(PHRASES.annule);
   if (c.do === 'go') {
     if (s.lead !== s.me) return reply(PHRASES.cheffile);
     if (c.slot) return lieux[c.slot] ? arrive(lieux[c.slot]) : reply(PHRASES.maison);
@@ -564,7 +587,7 @@ async function obey(c) {
   if (c.do === 'say') { if (post({ t: 'say', k: c.k })) reply(`Envoyé au groupe : ${QUICK[c.k]}`, PHRASES.envoye); return; }
   if (c.do === 'view') { show('carte'); map.show(c.mode); paintView(); return reply(PHRASES.dessus); }
   if (c.do === 'sos') { // on confirme : un appel à l'aide déclenché par erreur affolerait tout le groupe
-    reply(PHRASES.sosconfirme); pending = () => { post({ t: 'sos', on: true }); reply(PHRASES.sosok); };
+    reply(PHRASES.sosconfirme); pending = () => { post({ t: 'sos', on: true }); reply(PHRASES.sosok); }; pending.sos = true;
     const ask = pending; return void setTimeout(() => { if (pending === ask) ears.once(); }, 5200);
   }
   if (c.do === 'help') return reply(PHRASES.aidez);
@@ -595,32 +618,139 @@ const sizes = new ResizeObserver(() => { for (const [k, e] of [['--foot', docume
 for (const e of [document.querySelector('footer'), $('tabs'), document.querySelector('header')]) sizes.observe(e);
 
 /* Onglets : la carte est la fenêtre principale, les autres s'ouvrent par-dessus. */
-function show(to) {
+const mark = to => { for (const b of $('tabs').children) b.dataset.tab === to ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); };
+function show(to, dragged) {
+  finish?.();
   if (to !== 'lieux' && !choosing) { slotting = null; clearSearch(); }
   if (tab !== to) { ears.open || hideEars(); }
-  const moved = tab !== to; tab = to;
+  const moved = tab !== to, way = ORDER.indexOf(to) - ORDER.indexOf(tab); tab = to;
   $('drive').classList.toggle('paged', to !== 'carte');
   for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'p-' + to;
-  for (const b of $('tabs').children) b.dataset.tab === to ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  mark(to);
   if (to === 'lieux') paintPlaces();
-  if (to !== 'carte' && moved) { $('p-' + to).scrollTop = 0; $('t-' + to).focus({ preventScroll: true }); }
+  if (to !== 'carte' && moved) { if (!dragged && !calm.matches) $('p-' + to).animate([{ transform: `translateX(${Math.sign(way) * 60}px)`, opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' }); $('p-' + to).scrollTop = 0; $('t-' + to).focus({ preventScroll: true }); }
   if (state) paint();
 }
+// Glisser d'un menu à l'autre : la fenêtre suit le doigt. Sur la carte elle-même, le doigt déplace la carte ; on glisse sur le bandeau du bas.
+const ORDER = [...$('tabs').children].map(b => b.dataset.tab), calm = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null, slid = 0, finish = null;
+const pageOf = t => (t && t !== 'carte' ? $('p-' + t) : null);
+const slideTo = (p, x) => { if (p) p.style.transform = x == null ? '' : `translateX(${x}px)`; };
+function dragStart(e) {
+  finish?.();
+  if (e.touches.length > 1) return dragEnd(true);
+  if (!link || drag || choosing || e.target === document.activeElement && e.target.matches('input') || e.target.closest('#talk,#strip,dialog,.pin')) return;
+  const t = e.touches[0]; drag = { x: t.clientX, y: t.clientY, at: e.timeStamp, dx: 0, on: false };
+}
+function dragMove(e) {
+  if (!drag || e.touches.length > 1) return;
+  const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+    if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    drag.on = true; drag.x = t.clientX; drag.at = e.timeStamp; drag.wide = innerWidth - (matchMedia('(orientation:landscape) and (max-height:520px)').matches ? document.querySelector('footer').offsetWidth : 0); return;
+  }
+  const next = ORDER[ORDER.indexOf(tab) + (dx < 0 ? 1 : -1)];
+  if (next !== drag.next) { const old = pageOf(drag.next); if (old) { old.hidden = true; slideTo(old); } drag.next = next; const p = pageOf(next); if (p) { if (next === 'lieux') paintPlaces(); p.hidden = false; p.scrollTop = 0; } }
+  drag.dx = next ? dx : dx / 4; // au bout de la rangée, ça résiste
+  slideTo(pageOf(tab), drag.dx); slideTo(pageOf(next), drag.dx + (dx < 0 ? drag.wide : -drag.wide));
+  if (e.cancelable) e.preventDefault();
+}
+function dragEnd(cancel, e) {
+  const d = drag; drag = null; if (!d?.on) return;
+  slid = performance.now();
+  const from = pageOf(tab), to = pageOf(d.next), side = d.dx < 0 ? 1 : -1, speed = Math.abs(d.dx) / Math.max(1, (e?.timeStamp ?? 0) - d.at);
+  const go = !cancel && d.next && (Math.abs(d.dx) > d.wide * .28 || (speed > .45 && Math.abs(d.dx) > 30)), goal = tab, next = d.next;
+  const clean = () => { for (const p of [from, to]) { slideTo(p); p?.classList.remove('slide'); } };
+  const end = () => { if (finish !== end) return; finish = null; clearTimeout(timer); if (tab === goal) { if (go) show(next, true); else if (to) to.hidden = true; } clean(); };
+  let timer; finish = end;
+  if (calm.matches) return end();
+  for (const p of [from, to]) p?.classList.add('slide');
+  requestAnimationFrame(() => { slideTo(from, go ? -side * d.wide : 0); slideTo(to, go ? 0 : side * d.wide); });
+  if (go) mark(next);
+  timer = setTimeout(end, 210);
+}
+$('drive').addEventListener('touchstart', e => { if (e.target.closest('.page,footer')) dragStart(e); }, { passive: true });
+$('drive').addEventListener('touchmove', dragMove, { passive: false });
+$('drive').addEventListener('touchend', e => dragEnd(false, e)); $('drive').addEventListener('touchcancel', () => dragEnd(true));
+$('drive').addEventListener('click', e => { if (performance.now() - slid < 60) { e.stopPropagation(); e.preventDefault(); } }, true); // un glissement n'est pas un appui
 for (const b of $('tabs').children) b.addEventListener('click', () => { if (tab === 'carte' && b.dataset.tab === 'carte') { map?.show('me'); paintView(); } show(b.dataset.tab); });
 function find(id) { const p = state?.members.find(p => p.id === id); if (p?.lat == null) return say('Position inconnue pour le moment', 'info', '', ''); show('carte'); if (id === state.me) map.show('me'); else if (live(p)) map.follow(id); else map.look(p); paintView(); }
 
+$('alert').addEventListener('click', e => { if (!e.target.closest('button')) $('alert').hidden = true; }); // toucher l'annonce la ferme
+/* Fiche d'une personne du convoi */
+let person = null;
+const them = () => state?.members.find(p => p.id === person);
+function openPerson(id) { if (id === state?.me) return openProfile(); person = id; const p = them(); if (!p) return; write($('personNote'), ''); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
+function paintPerson() {
+  const p = them(); if (!p) return void $('person').close();
+  const f = p.uid && S.friends.find(x => x.code === p.uid);
+  $('personSee').hidden = p.lat == null; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me;
+}
+$('personSee').addEventListener('click', () => { $('person').close(); find(person); });
+$('personWrite').addEventListener('click', () => { const p = them(); $('person').close(); openChat(S.friends.find(x => x.code === p?.uid) ?? { code: 'DEMO' + p?.id, name: p?.name, skin: p?.skin }); });
+$('personAdd').addEventListener('click', async () => { const p = them(); if (!p) return; $('personAdd').disabled = true; write($('personNote'), await addFriend(p.uid)); $('personAdd').disabled = false; if (them()) paintPerson(); });
+twice($('personOut'), 'Appuie encore pour exclure', () => { post({ t: 'kick', id: person }); $('person').close(); });
+
 /* Fiches */
 const CROSS = 'M6 6l12 12M18 6L6 18';
-for (const b of [...document.querySelectorAll('.x'), $('destOff'), $('meetOff'), $('earsOff')]) b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${CROSS}"/></svg>`;
+for (const b of [...document.querySelectorAll('.x'), $('meetOff'), $('earsOff')]) b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${CROSS}"/></svg>`;
 for (const d of document.querySelectorAll('dialog')) { d.querySelector('.x').addEventListener('click', () => d.close()); d.addEventListener('click', e => { if (e.target === d) d.close(); }); }
-$('pill').addEventListener('click', () => show('convoi')); $('chatToo').addEventListener('click', () => $('messages').showModal());
-$('inviteToo').addEventListener('click', () => { show('convoi'); $('invite').click(); });
+$('pill').addEventListener('click', () => show('convoi'));
 $('tripsOpen').addEventListener('click', () => { listTrips(); $('trips').showModal(); });
 $('chat').addEventListener('click', () => $('messages').showModal()); $('report').addEventListener('click', () => $('hazards').showModal());
-$('limits').append(...LIMITS.map(v => { const b = button(km(v).replace(',0', ''), () => link?.send({ t: 'limit', limit: v })); b.value = v; return b; }));
-$('voices').append(...Object.entries(VOICES).map(([k, l]) => { const b = button(l, () => { store('voix', k); voices(); if (k === 'muet') speech(null); else aloud?.load(timbre()); }); b.value = k; return b; }));
-const voices = () => { for (const b of $('voices').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === load('voix', 'tout')); };
-voices();
+$('limits').append(...LIMITS.map(v => { const b = button(km(v).replace(',0', ''), () => post({ t: 'limit', limit: v })); b.value = v; return b; }));
+/* Réglages, gardés sur ce téléphone */
+// Un choix parmi quelques boutons.
+function choice(id, key, options, base, done) {
+  $(id).append(...Object.entries(options).map(([k, l]) => { const b = button(l, () => { store(key, k); show(); done?.(k); sums(); }); b.value = k; return b; }));
+  const show = () => { for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === load(key, base)); };
+  show(); return show;
+}
+// Un interrupteur Oui / Non.
+function toggle(b, key, base, done) {
+  const show = () => { const on = load(key, base) === '1'; b.setAttribute('aria-checked', on); b.textContent = on ? 'Oui' : 'Non'; };
+  b.addEventListener('click', () => { store(key, load(key, base) === '1' ? '0' : '1'); show(); done?.(); sums(); }); show();
+}
+const COLORS_OF = { auto: 'Auto', jour: 'Jour', nuit: 'Nuit' }, VOLUMES = { bas: 'Bas', moyen: 'Moyen', fort: 'Fort' };
+const quiet = () => load('dangers', '').split(',').filter(Boolean);
+const mapPrefs = () => ({ flat: load('vue', '3d') === '2d', north: load('nord', '0') === '1', zoom: load('zoomauto', '1') === '1' });
+// En automatique, la carte est claire quand il fait jour là où tu es.
+function daylight() {
+  if (!map) return;
+  const me = state?.members.find(p => p.id === state.me), c = me?.lat != null ? me : { lat: 46.6, lon: 2.4 }, pick = load('couleurs', 'auto');
+  map.theme(pick === 'jour' || (pick !== 'nuit' && sunny(c.lat, c.lon)));
+}
+setInterval(daylight, 60_000);
+const remap = () => { if (map) map.prefs = mapPrefs(); };
+function sums() {
+  const v = load('voix', 'tout'), off = quiet().length;
+  write($('sumSon'), VOICES[v] + (v === 'muet' ? '' : `, volume ${VOLUMES[load('volume', 'fort')].toLowerCase()}`)); write($('voicesNote'), VOICE_NOTES[v]);
+  write($('sumCarte'), `${COLORS_OF[load('couleurs', 'auto')]}, ${load('vue', '3d') === '2d' ? 'à plat' : 'en relief'}`);
+  write($('sumDangers'), off ? `${5 - off} sur 5` : 'Tous'); write($('sumCopilote'), load('mainslibres', '') === '1' ? 'Mains libres' : 'Avec le bouton');
+  $('mute').replaceChildren(icon(v)); $('mute').setAttribute('aria-label', v === 'muet' ? 'Remettre la voix' : 'Couper la voix');
+}
+const spoken = k => { if (k === 'muet') speech(null); else aloud?.load(timbre()); };
+const voices = choice('voices', 'voix', VOICES, 'tout', spoken);
+choice('volume', 'volume', VOLUMES, 'fort', async () => { mix(); if (!aloud || load('voix', 'tout') === 'muet') return; aloud.stop(); await aloud.load(timbre()); if (aloud.ready) aloud.play(['test'], true); });
+choice('colors3', 'couleurs', COLORS_OF, 'auto', daylight);
+choice('tilt', 'vue', { '3d': 'En relief', '2d': 'À plat' }, '3d', remap);
+toggle($('zoomAuto'), 'zoomauto', '1', remap); toggle($('northUp'), 'nord', '0', remap);
+$('warns').append(...Object.entries(HAZARDS).map(([k, [l]]) => {
+  const b = el('button'), row = el('div', 'goal'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-label', l);
+  const show = () => { const on = !quiet().includes(k); b.setAttribute('aria-checked', on); b.textContent = on ? 'Oui' : 'Non'; };
+  b.addEventListener('click', () => { const q = quiet(); store('dangers', (q.includes(k) ? q.filter(x => x !== k) : [...q, k]).join()); show(); sums(); });
+  show(); row.append(el('span', '', l), b); return row;
+}));
+// Bouton son sur la carte : un appui coupe la voix, un autre la remet comme avant.
+$('mute').addEventListener('click', () => {
+  const was = load('voix', 'tout'), back = load('avant', 'tout'), v = was !== 'muet' ? 'muet' : VOICES[back] && back !== 'muet' ? back : 'tout';
+  if (was !== 'muet') store('avant', was);
+  store('voix', v); voices(); spoken(v); sums();
+  if (performance.now() > red) say(v === 'muet' ? 'Voix coupée' : 'Voix remise', 'info', VOICE_NOTES[v], '');
+});
+sums();
+addEventListener('veille', () => setTimeout(() => { if (link && performance.now() > red) say('Garde l’écran allumé', 'info', 'Ton téléphone refuse de le faire seul, souvent à cause de l’économie de batterie', ''); }, 3000));
 $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = button(l, async () => {
   store('timbre', k); tones(); if (!aloud) return;
   b.classList.add('wait'); aloud.stop(); await aloud.load(k); b.classList.remove('wait');
@@ -632,7 +762,6 @@ function tones() { for (const b of $('timbres').querySelectorAll('button')) b.se
 tones();
 $('drop').addEventListener('click', () => { link?.drop(); show('carte'); });
 twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; link.leave(); quit('', true); });
-$('toMap').addEventListener('click', () => show('carte'));
 // Bouton retour du téléphone : ferme la fiche ou revient à la carte au lieu de quitter le trajet.
 addEventListener('popstate', () => {
   if (!link) return;
