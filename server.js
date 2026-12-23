@@ -25,7 +25,7 @@ const ZONE_M = 1500;
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 20_000, geo = maps } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 20_000, geo = maps } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -263,7 +263,9 @@ function sameOrigin(req) {
 const clean = (v, max) => [...text(v).replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 const place = m => inRange(m.lat, 90) && inRange(m.lon, 180) ? { lat: m.lat, lon: m.lon } : null;
 // Derrière un hébergeur, la dernière adresse de X-Forwarded-For est celle ajoutée par son proxy.
-const address = req => (process.env.TRUST_PROXY && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
+// Certains hébergeurs (Render) ont plusieurs relais : TRUST_PROXY peut nommer l'en-tête fiable.
+const PROXY = process.env.TRUST_PROXY;
+const address = req => (PROXY && req.headers[PROXY === '1' ? 'x-forwarded-for' : PROXY.toLowerCase()]?.split(',').pop().trim()) || req.socket.remoteAddress;
 const text = v => typeof v === 'string' ? v : '';
 // En IPv6 un seul abonné possède des milliards d'adresses : on compte par réseau /64.
 function network(ip) {

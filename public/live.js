@@ -55,7 +55,8 @@ export class Live {
     this.ws.send(JSON.stringify(m)); return true;
   }
   sound(b) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(b); }
-  locate() {
+  follow() {
+    if (this.geo != null) navigator.geolocation.clearWatch(this.geo);
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
       this.on.gps(true); this.fix = now;
@@ -64,8 +65,11 @@ export class Live {
       this.last = { t: 'pos', lat: c.latitude, lon: c.longitude, speed: c.speed ?? 0, heading: c.heading ?? null };
       if (this.id) this.send(this.last);
     }, e => { if (e.code !== 3) this.last = null; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
-    this.awake();
-    this.vis = () => document.visibilityState === 'visible' && this.awake();
+  }
+  locate() {
+    this.follow(); this.awake();
+    // Écran verrouillé, le téléphone coupe le GPS : on le relance au retour.
+    this.vis = () => { if (document.visibilityState === 'visible') { this.awake(); this.follow(); } };
     document.addEventListener('visibilitychange', this.vis);
     // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.

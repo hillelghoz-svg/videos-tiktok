@@ -148,3 +148,9 @@ test('alerte une seule fois, retour à 80 % de la limite', () => {
   assert.deepEqual(at(900), []); assert.deepEqual(at(700), ['back']);
   assert.deepEqual(at(700, 40000), ['lost']); assert.deepEqual(at(700), ['back']);
 });
+
+test('recherche : le secours français prend le relais, réponses bizarres ignorées', async () => {
+  const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async u => { seen.push(new URL(u).host); if (/photon/.test(u)) throw new Error('muet'); return { ok: true, json: async () => ({ features: [{ geometry: { coordinates: [7.4, 43.7] }, properties: { name: ['Gare'], postcode: ['06300'], city: ['Nice'] } }, { properties: {} }, null] }) }; };
+  try { const { search } = await import('../geo.js'); assert.deepEqual(await search('gare', 43.7, 7.2), [{ name: 'Gare', where: '06300, Nice', lat: 43.7, lon: 7.4 }]); assert.equal(seen.length, 2); } finally { globalThis.fetch = real; }
+});

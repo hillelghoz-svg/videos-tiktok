@@ -55,7 +55,7 @@ if (hash.length === CODE) $('code').value = hash;
 const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : { down: r.status !== 404 }).catch(() => ({ down: true })).then(h => {
   server = h?.app === 'convoi'; down = !!h?.down;
   $('try').hidden = !server && !down;
-  $('mode').textContent = down ? '' : server ? "Ton groupe voit ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
+  $('mode').textContent = down ? '' : server ? "Ton groupe voit ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
 let ready = probe().then(() => {
   let old; try { old = JSON.parse(sessionStorage.getItem('groupe')); } catch {}
@@ -69,9 +69,17 @@ $('create').addEventListener('click', () => enter('create'));
 $('try').addEventListener('click', () => enter('create', true));
 
 // Le navigateur n'autorise le son et la voix qu'après un appui, y compris après un rechargement en route.
-addEventListener('pointerdown', () => {
-  try { if (!sound) { sound = new AudioContext(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } if (sound.state !== 'running') sound.resume(); } catch {}
-});
+// Sur iPhone c'est le relâchement du doigt qui compte, et la voix se débloque à part.
+let voiced = false;
+function unlock() {
+  try { if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
+  talk ??= sound && new Talk(sound, b => talker === state?.me && link?.sound(b));
+  if (voiced) return;
+  try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
+}
+for (const ev of ['pointerup', 'keyup']) addEventListener(ev, unlock);
+// Sans cela, le bouton silencieux de l'iPhone coupe aussi le talkie et les alertes.
+function audioMode(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
 
 async function enter(what, simulate) {
   await ready;
@@ -269,15 +277,21 @@ function chime(type) {
     o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .17);
   });
 }
+let voice, voiceTimer, waiting = 0; // garder l'annonce en mémoire évite que certains navigateurs la coupent
 function speech(text, important) {
   try {
     if (text == null) return speechSynthesis.cancel();
     const v = load('voix', 'tout');
     if (v === 'muet' || (v === 'important' && !important)) return;
-    if (important) speechSynthesis.cancel(); // l'important passe devant ce qui attend
-    const u = new SpeechSynthesisUtterance(text.replace(/(\d) km/g, '$1 kilomètres').replace(/(\d) m\b/g, '$1 mètres'));
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
+    if (busy && !important && waiting > 2) return; // pas de file d'attente interminable
+    const u = voice = new SpeechSynthesisUtterance(text.replace(/(\d) km/g, '$1 kilomètres').replace(/(\d) m\b/g, '$1 mètres'));
     u.lang = 'fr-FR'; u.rate = 1.05;
-    speechSynthesis.speak(u);
+    waiting++; u.onend = u.onerror = () => { waiting = Math.max(0, waiting - 1); clearTimeout(voiceTimer); };
+    clearTimeout(voiceTimer);
+    const start = () => { speechSynthesis.speak(u); voiceTimer = setTimeout(() => { waiting = 0; speechSynthesis.cancel(); }, 12_000); };
+    // L'important passe devant ce qui attend ; il faut une courte pause après l'interruption.
+    if (busy && important) { waiting = 1; speechSynthesis.cancel(); setTimeout(start, 120); } else start();
   } catch {}
 }
 
@@ -295,6 +309,7 @@ async function startTalk() {
   if (demo) return void link.send({ t: 'talk', on: true });
   if (!sound || !navigator.mediaDevices) { endTalk(); return say('Micro indisponible', 'info'); }
   try {
+    audioMode('play-and-record');
     await talk.start();
     if (pressing && !link?.send({ t: 'talk', on: true })) { endTalk(); say('Pas de réseau', 'info'); }
   } catch (e) { console.warn('micro', e.name); endTalk(); say('Micro refusé', 'info', 'Autorise-le dans les réglages du navigateur'); }
@@ -302,15 +317,14 @@ async function startTalk() {
 function endTalk() {
   if (!pressing) return;
   pressing = false; $('talk').classList.remove('hold');
-  talk?.stop(); link?.send?.({ t: 'talk', on: false });
+  talk?.stop(); audioMode('playback'); link?.send?.({ t: 'talk', on: false });
 }
-addEventListener('pointerdown', () => { if (sound && !talk) talk = new Talk(sound, b => talker === state?.me && link?.sound(b)); });
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk').addEventListener(ev, endTalk);
 $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
 $('talk').addEventListener('keyup', endTalk); $('talk').addEventListener('blur', endTalk);
-document.addEventListener('visibilitychange', () => document.hidden && endTalk());
+document.addEventListener('visibilitychange', () => { if (document.hidden) endTalk(); else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
 
 /* Messages et signalements */
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };

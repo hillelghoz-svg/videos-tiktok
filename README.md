@@ -13,6 +13,6 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 
 Signalement « contrôle » : une zone de 3 km décalée au hasard, visible du groupe seulement. Avant une ouverture au public en France, vérifier les règles en vigueur (zones de danger, interdictions temporaires de diffusion).
 
-En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1`.
+En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
 Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS.
