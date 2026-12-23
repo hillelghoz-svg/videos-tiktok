@@ -990,7 +990,7 @@ async function saveFile(name, blob, b, was) {
 $('gpx').addEventListener('click', () => {
   const pts = trimmed(shown.pts, shown.m); if (pts.length < 2) return void ($('gpx').textContent = 'Trajet trop court');
   const x = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);
-  saveFile('trajet.gpx', new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GPS entre amis" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(publicTitle(shown))}</name><trkseg>${pts.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg></trk></gpx>`], { type: 'application/gpx+xml' }), $('gpx'), 'Enregistrer le tracé (GPX)');
+  saveFile('trajet.gpx', new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Rallypote" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(publicTitle(shown))}</name><trkseg>${pts.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg></trk></gpx>`], { type: 'application/gpx+xml' }), $('gpx'), 'Enregistrer le tracé (GPX)');
 });
 $('share').addEventListener('click', async () => {
   const f = new File([picture], 'virée.png', { type: 'image/png' }), done = t => { $('share').textContent = t; setTimeout(() => { $('share').textContent = "Partager l'affiche"; }, 2500); };

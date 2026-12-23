@@ -52,7 +52,7 @@ async function share() {
 }
 function calendar() {
   const f = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), q = s => String(s).replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GPS entre amis//FR', 'BEGIN:VEVENT', `UID:${now.id}@gps-entre-amis`, `DTSTAMP:${f(Date.now())}`, `DTSTART:${f(now.at)}`, `DTEND:${f(now.at + 4 * 3600_000)}`, `SUMMARY:${q(now.title)}`, `LOCATION:${q(now.place)}`, `DESCRIPTION:${q(link())}`, 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${q(now.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rallypote//FR', 'BEGIN:VEVENT', `UID:${now.id}@gps-entre-amis`, `DTSTAMP:${f(Date.now())}`, `DTSTART:${f(now.at)}`, `DTEND:${f(now.at + 4 * 3600_000)}`, `SUMMARY:${q(now.title)}`, `LOCATION:${q(now.place)}`, `DESCRIPTION:${q(link())}`, 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${q(now.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = el('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'sortie.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function openPlan(o) {
