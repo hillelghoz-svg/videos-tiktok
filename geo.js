@@ -84,7 +84,9 @@ export function turns(legs) {
 export async function route(a, b) {
   const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
   const near = Math.hypot(a.lat - b.lat, a.lon - b.lon) < 1.5; // tracé détaillé seulement pour les trajets courts
-  const j = await queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${near ? 'full' : 'simplified'}&geometries=geojson${near ? '&steps=true' : ''}`));
+  const load = () => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${near ? 'full' : 'simplified'}&geometries=geojson${near ? '&steps=true' : ''}`));
+  // Le service public a parfois un raté : un second essai suffit le plus souvent.
+  let j; try { j = await load(); } catch { await new Promise(r => setTimeout(r, 1200)); j = await load(); }
   const r = j.routes[0];
   let line = r.geometry.coordinates;
   if (line.length > 3000) { const k = Math.ceil(line.length / 3000); line = line.filter((_, i) => i % k === 0 || i === line.length - 1); }

@@ -32,7 +32,7 @@ function demoApi() {
 // me : ce que le téléphone sait de moi, même sans réseau.
 export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0 };
 if (!FACES[S.me.skin]) S.me.skin = 0;
-if (!localStorage.getItem('profil')) S.me.skin = Math.floor(Math.random() * FACES.length);
+if (!localStorage.getItem('profil')) { const free = FACES.map((_, i) => i).filter(i => ![5, 6, 7, 9].includes(i)); S.me.skin = free[Math.floor(Math.random() * free.length)]; } // pas le visage d'un ami de la démo
 let api = null, hooks = {}, simulated = false;
 export const myFace = () => ({ skin: S.me.skin, local: S.me.picture, photo: S.account?.photo });
 
