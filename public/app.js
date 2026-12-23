@@ -19,7 +19,7 @@ const VOICES = { tout: 'Toutes', important: 'Importantes', muet: 'Aucune' };
 const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, down = false, joined = false, pinged = 0, later, red = 0;
 let status = new Map(), known = new Set(), sound, alertTimer, trip = null, path = null, talk = null, talker = null;
-let told = new Set(), helped = new Set(), arrived = false, choosing = null, helping = null, warned = -1e9;
+let told = new Set(), helped = new Set(), arrived = false, choosing = null, helping = null, there = false, lastWord = 0, warned = -1e9;
 
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 // N'écrit que si le texte change, sinon les lecteurs d'écran relisent tout sans arrêt.
@@ -101,8 +101,8 @@ async function go(what, code, who, token, simulate = false) {
   if (link) return;
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
-  const on = { state: onState, event: onEvent, sound: b => talk?.play(b), refused, link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) setTalker(null); }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
-  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = false; warns = {}; warn(); path = null; trip = null; setTalker(null);
+  const on = { state: onState, event: onEvent, sound: b => talk?.play(b), refused, fix: p => trip?.add(p, Date.now()), link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalker(null); } }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
+  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = null; trip = null; setTalker(null);
   link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on);
@@ -140,8 +140,8 @@ function onState(s) {
   if (!demo && state?.code !== s.code) history.replaceState(null, '', '#' + s.code); // un rechargement revient dans ce groupe
   const old = state; state = s;
   trip ??= (!demo && Trip.resume(s.code)) || new Trip({ demo });
-  trip.d.code = s.code; trip.d.dest = s.dest?.name ?? trip.d.dest;
-  trip.add(me && live(me) ? me : null, s.clock ?? Date.now());
+  if (trip.d.code !== s.code) { trip.d.code = s.code; trip.save(); } trip.d.dest = s.dest?.name ?? trip.d.dest;
+  trip.add(demo && me ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
   trip.met(s.members.filter(p => p !== me).map(p => p.name));
   for (const p of s.members) if (!known.has(p.id)) { known.add(p.id); if (joined && p !== me) say(`${p.name} a rejoint le groupe`, 'back'); }
   joined = true;
@@ -157,12 +157,12 @@ function onState(s) {
   }
   if (!first) {
     if (s.meet && (s.meet.lat !== old.meet?.lat || s.meet.lon !== old.meet?.lon)) { arrived = false; say('Point de regroupement placé', 'info', me?.lat != null ? `à ${km(metres(me, s.meet))} de toi` : ''); }
-    if (s.dest && (s.dest.lat !== old.dest?.lat || s.dest.lon !== old.dest?.lon)) say(`Direction ${s.dest.name}`, 'info');
+    if (s.dest && (s.dest.lat !== old.dest?.lat || s.dest.lon !== old.dest?.lon)) there = false, say(`Direction ${s.dest.name}`, 'info');
     if (s.lead !== old.lead) say(s.lead === s.me ? 'Tu es le nouveau chef de file' : `${nameOf(s.lead)} est le nouveau chef de file`, 'info');
     if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`, true); }
   }
   for (const p of s.members) {
-    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); } } else if (!p.sos) helped.delete(p.id);
+    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; $('alert').hidden = true; } } else if (!p.sos) helped.delete(p.id);
   }
   if (me && live(me)) {
     for (const h of s.hazards ?? []) {
@@ -172,6 +172,7 @@ function onState(s) {
       if (d != null) { told.add(h.id); say(HAZARDS[h.k][1], 'danger', h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
     }
     if (s.meet && !arrived && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
+    if (s.dest && !there && !demo && metres(me, s.dest) < 150) { there = true; say('Tu es arrivé', 'back', s.dest.name); }
   }
   const pin = (id, p, ic, cls, label, tap) => ({ id, lat: p.lat, lon: p.lon, r: p.r, icon: ic, cls, label, tap });
   map.marks([
@@ -190,7 +191,10 @@ function onEvent(m) {
   if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds }; map.route(m.route?.line); if (state) paint(); }
   else if (m.t === 'said' && QUICK[m.k]) say(QUICK[m.k], 'info', nameOf(m.id), `${nameOf(m.id)} : ${QUICK[m.k]}`);
   else if (m.t === 'voted') say(m.ok ? `Arrêt ${STOPS[m.k]} validé` : `Pas d'arrêt ${STOPS[m.k]}`, m.ok ? 'back' : 'info', `${m.yes} oui, ${m.no} non`);
-  else if (m.t === 'talk') setTalker(m.id);
+  else if (m.t === 'talk') {
+    if (pressing && talker === state?.me && m.id !== talker && !demo) { endTalk(true); say('Parole rendue', 'info', 'Appuie à nouveau pour continuer', ''); }
+    setTalker(m.id);
+  } else if (m.t === 'voting') say('Un vote est déjà en cours', 'info');
   else if (m.t === 'busy') { endTalk(); say('Quelqu’un parle déjà', 'info'); }
   else if (m.t === 'demoReply') { setTalker(m.id); speech('Bien reçu, on te suit !', true); setTimeout(() => setTalker(null), 2500); }
 }
@@ -209,19 +213,20 @@ function paint() {
   document.querySelector('footer').classList.toggle('far', out.length > 0 || calls.length > 0);
   $('sum').firstChild.textContent = calls.length ? (calls.includes(me) ? 'Tu as demandé de l’aide' : `${calls[0].name} a besoin d'aide`) : !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : others.some(p => !live(p)) ? 'Il manque du monde' : 'Groupe au complet';
   // Arrivée : part de route restante x durée totale prévue.
-  const eta = p => { if (!path || !s.dest || p?.lat == null) return null; const r = remaining(path, p); return { ...r, at: Date.now() + r.left / path.len * path.seconds * 1000 }; };
+  const eta = p => { if (!path?.len || !s.dest || p?.lat == null) return null; const r = remaining(path, p); return { ...r, at: Date.now() + r.left / path.len * path.seconds * 1000 }; };
   const hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), my = eta(me);
-  const there = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
-  $('sum').lastChild.textContent = !others.length ? 'Partage le code' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${there}/${s.members.length} arrivés` : my ? `${s.dest.name} ${km(my.left)}, arrivée ${hour(my.at)}` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
+  const came = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
+  $('sum').lastChild.textContent = !others.length ? 'Partage le code' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${came}/${s.members.length} arrivés` : my ? `${s.dest.name} ${km(my.left)}, arrivée ${hour(my.at)}` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
   $('strip').replaceChildren(...others.map(p => { const li = el('li', status.get(p.id)); li.append(dot(p), `${p.name} ${dist(p)}`); return li; }));
   $('strip').hidden = !others.length;
 
-  const helps = s.members.filter(p => p.sos), h = helps.find(p => p === me) ?? helps[0], where = h?.sos.lat != null ? h.sos : null;
+  const helps = s.members.filter(p => p.sos), h = helps.find(p => p === me) ?? helps[0];
+  const other = helps.find(p => p !== me), where = other?.sos.lat != null ? other.sos : null; // si on est deux à appeler, l'autre reste visible
   $('sos').hidden = !h;
   if (h) {
     write($('sos').firstChild, h === me ? 'Le groupe est prévenu' : `${h.name} a besoin d'aide`);
-    write($('sos').children[1], h === me ? 'Danger immédiat ? Appelle le 112.' : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : ''));
-    $('sosSee').hidden = !where || h === me; $('call').hidden = false; $('sosEnd').hidden = h !== me && !leading;
+    write($('sos').children[1], h === me ? 'Danger immédiat ? Appelle le 112.' + (other ? ` ${other.name} a aussi besoin d'aide.` : '') : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : ''));
+    $('sosSee').hidden = !where; $('call').hidden = false; $('sosEnd').hidden = h !== me && !leading;
     $('sosSee').onclick = () => { map.look(where); paintView(); };
     helping = h.id;
   }
@@ -237,8 +242,8 @@ function paint() {
 
   if (!$('group').open) return;
   const all = s.members.map(eta).filter(e => e), last = Math.max(...all.map(e => e.at));
-  $('destText').textContent = !s.dest ? 'Aucune' : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, itinéraire en cours de calcul`;
-  $('meetText').textContent = s.meet ? `${there}/${s.members.length} arrivés` : 'Aucun';
+  $('destText').textContent = !s.dest ? 'Aucune' : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, ${s.noRoute ? 'itinéraire indisponible' : 'itinéraire en cours de calcul'}`;
+  $('meetText').textContent = s.meet ? `${came}/${s.members.length} arrivés` : 'Aucun';
   $('destSet').hidden = $('meetSet').hidden = !leading;
   $('destOff').hidden = !leading || !s.dest; $('meetOff').hidden = !leading || !s.meet;
   // On met à jour les lignes au lieu de les recréer, sinon un appui sur « Retirer » pourrait se perdre.
@@ -299,7 +304,8 @@ function speech(text, important) {
     clearTimeout(voiceTimer);
     const start = () => { speechSynthesis.speak(u); voiceTimer = setTimeout(() => { waiting = 0; speechSynthesis.cancel(); }, 12_000); };
     // L'important passe devant ce qui attend ; il faut une courte pause après l'interruption.
-    if (busy && important) { waiting = 1; speechSynthesis.cancel(); setTimeout(start, 120); } else start();
+    if (busy && important && performance.now() - lastWord > 5000) { // jamais par-dessus un appel à l'aide
+      waiting = 1; speechSynthesis.cancel(); setTimeout(start, 120); } else start();
   } catch {}
 }
 
@@ -321,10 +327,10 @@ async function startTalk() {
     if (await talk.start() && pressing && !link?.send({ t: 'talk', on: true })) { endTalk(); say('Pas de réseau', 'info'); }
   } catch (e) { console.warn('micro', e.name); if (!pressing) return; endTalk(); say('Micro refusé', 'info', 'Autorise-le dans les réglages du navigateur'); }
 }
-function endTalk() {
+function endTalk(quiet) {
   if (!pressing) return;
   pressing = false; $('talk').classList.remove('hold');
-  if (performance.now() - pressed < 400) say('Reste appuyé pour parler', 'info', '', '');
+  if (quiet !== true && performance.now() - pressed < 400) say('Reste appuyé pour parler', 'info', '', '');
   talk?.stop(); audioMode('playback'); link?.send?.({ t: 'talk', on: false });
 }
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
@@ -337,14 +343,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) endTa
 /* Messages et signalements */
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };
 $('quick').append(...Object.entries(QUICK).map(([k, l]) => button([icon(k), l], () => post({ t: 'say', k }, 'messages') && say('Envoyé au groupe', 'back', l, ''))));
-$('stops').append(...Object.entries(STOPS).map(([k, l]) => button([icon(k), l], () => post({ t: 'vote', k }, 'messages'))));
-$('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => state?.members.find(p => p.id === state.me)?.lat == null ? ($('hazards').close(), say('Il faut ta position pour signaler', 'info')) : post({ t: 'hazard', k }, 'hazards') && (warned = performance.now(), true) && say('Signalé au groupe', 'back', l[0], ''))));
-twice($('help'), "Appuie encore pour prévenir le groupe", () => post({ t: 'sos', on: true }, 'messages'));
+$('stops').append(...Object.entries(STOPS).map(([k, l]) => button([icon(k), l], () => state?.vote ? ($('messages').close(), say('Un vote est déjà en cours', 'info')) : post({ t: 'vote', k }, 'messages'))));
+const reported = k => {
+  $('hazards').close();
+  if (state?.members.find(p => p.id === state.me)?.lat == null) return say('Il faut ta position pour signaler', 'info');
+  if (performance.now() - warned < 3500) return say('Attends un instant avant un autre signalement', 'info');
+  if (post({ t: 'hazard', k })) { warned = performance.now(); say('Signalé au groupe', 'back', HAZARDS[k][0], ''); }
+};
+$('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => reported(k))));
+twice($('help'), "Appuie encore pour prévenir le groupe", () => { if (post({ t: 'sos', on: true }, 'messages') && !demo) say("Envoi de l'appel à l'aide…", 'far', '', ''); });
 twice($('sosEnd'), 'Sûr ?', () => link?.send({ t: 'sos', on: false, id: helping }));
 $('yes').addEventListener('click', () => link?.send({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => link?.send({ t: 'ballot', yes: false }));
 function askClear(h) {
   const b = button("Ce n'est plus là", () => { link?.send({ t: 'clear', id: h.id }); $('alert').hidden = true; });
-  say(HAZARDS[h.k][0], 'info', h.r ? 'zone approximative' : `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, ''); $('alert').append(b);
+  say(HAZARDS[h.k][0], 'info', h.r ? 'zone approximative' : `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, '');
+  if (!$('alert').classList.contains('far')) $('alert').append(b);
 }
 
 /* Destination et regroupement */
@@ -376,7 +389,7 @@ $('find').addEventListener('submit', async e => {
     const r = await fetch('api/search?' + p); if (!r.ok) throw 0;
     const list = await r.json();
     $('findNote').textContent = list.length ? '' : 'Rien trouvé. Essaie avec la ville.';
-    $('found').append(...list.map(a => { const li = el('li'); li.append(button([el('b', '', a.name), el('span', '', a.where)], () => post({ t: 'dest', lat: a.lat, lon: a.lon, name: a.name }, 'where'))); return li; }));
+    $('found').replaceChildren(...list.map(a => { const li = el('li'); li.append(button([el('b', '', a.name), el('span', '', a.where)], () => post({ t: 'dest', lat: a.lat, lon: a.lon, name: a.name }, 'where'))); return li; }));
   } catch { $('findNote').textContent = 'La recherche ne répond pas. Tu peux choisir sur la carte.'; }
 });
 
@@ -425,7 +438,7 @@ function listTrips() {
 $('history').addEventListener('click', () => { listTrips(); $('trips').showModal(); });
 async function openTrip(t, fresh) {
   shown = t; picture = null;
-  $('rt').textContent = fresh ? 'Trajet terminé' : title(t);
+  $('rt').textContent = t.lost ? 'Trajet terminé, mais pas enregistré : mémoire du téléphone pleine' : fresh ? 'Trajet terminé' : title(t);
   const lag = laggard(t);
   $('poster').alt = `${publicTitle(t)} : ${km(t.m)} en ${time(t.ms)}, dont ${time(t.ms - t.stopped)} en roulant.${lag ? ` Le retardataire : ${lag[0]}.` : ''}`;
   $('poster').removeAttribute('src'); $('share').disabled = true;

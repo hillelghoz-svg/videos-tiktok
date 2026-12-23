@@ -61,11 +61,12 @@ export class Demo {
   said(id, k) { if (this.cars.some(c => c.id === id)) this.on.event({ t: 'said', id, k }); }
   soon(s, f) { this.plan.push([this.t + s, f]); this.plan.sort((a, b) => a[0] - b[0]); }
   warn(by, k, far) {
+    if (!this.cars.some(c => c.id === by)) return;
     const p = this.point(this.cars[0].s + far);
     this.hazards.push({ id: 'd' + Math.random(), k, ...(k !== 'controle' && { by }), lat: p.lat + (k === 'controle' ? .004 : 0), lon: p.lon, ...(k === 'controle' && { r: 1500 }) });
   }
   poll(by, k) {
-    if (this.vote) return;
+    if (this.vote || !this.cars.some(c => c.id === by)) return;
     this.vote = { k, by, yes: [by], no: [], end: this.t + 30 };
     ['lea', 'ines', 'sam', 'max'].filter(id => id !== by && this.cars.some(c => c.id === id)).forEach((id, i) => this.soon(2 + i * 2, () => { this.vote?.[id === 'sam' ? 'no' : 'yes'].push(id); this.count(); }));
   }

@@ -169,3 +169,11 @@ run('retiré : la connexion ne peut plus agir ; la parole est rendue', {}, async
   b.send({ t: 'hazard', k: 'objet' }); await b.closed;
   assert.equal([...s.groups.values()][0].hazards.length, 0);
 });
+
+run('vote : un départ débloque le résultat ; tracé vide renvoyé au retour', {}, async s => {
+  const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob'), [c] = await join(s, g.code, 'Zoé');
+  a.send({ t: 'vote', k: 'cafe' }); await b.until(m => m.vote); c.send({ t: 'vote', k: 'manger' }); await c.until(m => m.t === 'voting');
+  b.send({ t: 'ballot', yes: true }); c.send({ t: 'leave' });
+  assert.equal((await a.until(m => m.t === 'voted')).yes, 2);
+  const [d] = await join(s, g.code, 'Léo'); assert.equal((await d.until(m => m.t === 'route')).route, null);
+});

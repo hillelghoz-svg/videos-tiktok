@@ -6,41 +6,55 @@ const STOP_MS = 3 * 60_000;
 
 export class Trip {
   constructor(d) { this.d = { start: Date.now(), ms: 0, m: 0, stops: 0, stopped: 0, pts: [], friends: [], far: {}, dest: null, ...d }; this.saved = 0; }
-  static resume(code) { const d = read('trajet'); return d?.code === code ? new Trip(d) : null; }
+  static resume(code) { const d = read('trajet'); return sound(d) && d.code === code ? new Trip(d) : null; }
   // `t` : horloge du trajet en ms (accélérée dans la démo).
   add(p, t) {
     const d = this.d;
-    if (this.t != null && t > this.t) d.ms += Math.min(t - this.t, 10 * 60_000);
-    this.t = t;
+    this.t ??= d.last; // après un rechargement, le temps passé entre-temps compte aussi
+    if (this.t != null && t > this.t) d.ms += t - this.t;
+    this.t = d.last = t;
     if (p?.lat == null) return;
     const last = this.at ?? (d.pts.length ? { lon: d.pts.at(-1)[0], lat: d.pts.at(-1)[1] } : null), step = last ? metres(last, p) : Infinity;
+    // Plus de 250 km/h : saut du GPS. S'il se confirme, on repart de là sans compter la distance.
+    if (last && this.when != null && step > 100 && step / Math.max(1, (t - this.when) / 1000) > 70) {
+      const near = this.jump && metres(this.jump, p) < 300; this.jump = p;
+      this.jumps = near ? this.jumps + 1 : 1;
+      if (this.jumps < 4) return;
+      this.at = { lat: p.lat, lon: p.lon }; this.when = t; this.moved = d.ms; this.jump = null; return;
+    }
+    this.jump = null;
+    if (step <= 15) this.when = t;
     if (step > 15) { // en dessous, c'est le GPS qui tremble
       if (last) {
-        if (step < 5000) d.m += step;
+        d.m += step;
         const idle = d.ms - (this.moved ?? d.ms);
-        if (idle >= STOP_MS) { d.stops++; d.stopped += idle; }
+        if (idle >= STOP_MS && step < 300) { // plus loin, c'est qu'on roulait sans GPS
+          d.stops++; d.stopped += idle; }
       }
-      this.moved = d.ms; this.at = { lat: p.lat, lon: p.lon };
+      this.moved = d.ms; this.when = t; this.at = { lat: p.lat, lon: p.lon };
       d.pts.push([+p.lon.toFixed(5), +p.lat.toFixed(5)]);
       if (d.pts.length > 1200) d.pts = d.pts.filter((_, i) => i % 2 === 0 || i === d.pts.length - 1);
     }
-    if (Date.now() - this.saved > 10_000 && !d.demo) { this.saved = Date.now(); write('trajet', d); }
+    if (Date.now() - this.saved > 10_000) this.save();
   }
+  save() { if (!this.d.demo) { this.saved = Date.now(); write('trajet', this.d); } }
   met(names) { this.d.friends = [...new Set([...this.d.friends, ...names])].slice(0, 20); }
   far(name) { this.d.far[name] = (this.d.far[name] ?? 0) + 1; }
   finish() { return keep(this.d); }
 }
+const sound = d => !!d && [d.m, d.ms, d.start, d.stops, d.stopped].every(Number.isFinite) && Array.isArray(d.pts) && Array.isArray(d.friends) && !!d.far;
 function keep(d) {
   write('trajet', null);
-  if (d.m < 300) return null; // pas vraiment roulé
-  const k = Math.ceil(d.pts.length / 300), { code, ...t } = d;
+  if (!sound(d) || d.m < 300) return null; // pas vraiment roulé
+  const k = Math.ceil(d.pts.length / 300), { code, last, ...t } = d;
   t.id = d.start; t.pts = d.pts.filter((_, i) => i % k === 0 || i === d.pts.length - 1);
-  write('trajets', [t, ...trips().filter(x => x.id !== t.id)].slice(0, 50));
-  return t;
+  // Mémoire du téléphone pleine : on garde moins d'anciens trajets plutôt que de perdre celui-ci.
+  const all = [t, ...trips().filter(x => x.id !== t.id)];
+  return { ...t, lost: ![50, 20, 5, 1].some(n => write('trajets', all.slice(0, n))) };
 }
 // Application fermée en pleine route : le trajet entamé rejoint l'historique.
 export const recover = code => { const d = read('trajet'); if (d && d.code !== code) keep(d); };
-export const trips = () => { const l = read('trajets', []); return Array.isArray(l) ? l : []; };
+export const trips = () => { const l = read('trajets', []); return Array.isArray(l) ? l.filter(sound) : []; };
 export const forget = id => write('trajets', trips().filter(t => t.id !== id));
 export function time(ms) { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
 export const title = t => t.dest ? `Direction ${t.dest}` : `Virée du ${new Date(t.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;

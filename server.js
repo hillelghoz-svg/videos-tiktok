@@ -74,14 +74,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
       group = g; me = m; m.ws = ws; m.left = null;
       send({ t: 'in', code: g.code, id: m.id, token: m.token });
-      if (g.route) send({ t: 'route', route: g.route });
+      send({ t: 'route', route: g.route }); // même vide : l'ancien tracé a pu être retiré pendant une coupure
+      if (g.talker) send({ t: 'talk', id: g.talker.id });
       broadcast(g);
     };
 
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
       clearTimeout(hello); clearInterval(refill); clearInterval(ping);
-      if (me?.ws === ws) { me.ws = null; me.left = Date.now(); hush(group, me.id); group.dirty = true; }
+      if (me?.ws === ws) { me.ws = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; }
     });
     ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
     // Talkie : un seul parle à la fois, le son est relayé en direct et jamais gardé.
@@ -92,7 +93,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
     function read(raw) {
       if (raw.length > 1024) return;
-      if (--budget < 0) return ws.close(4008, 'trop de messages');
+      if (--budget < 0) return budget < -200 && ws.close(4008, 'trop de messages'); // des appuis rapides sont ignorés, un abus est coupé
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
@@ -156,7 +157,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       } else if (m.t === 'clear') {
         const h = group.hazards.find(h => h.id === m.id);
         if (h) { group.hazards = group.hazards.filter(x => x !== h); group.dirty = true; }
-      } else if (m.t === 'vote' && STOPS.includes(m.k) && !group.vote) {
+      } else if (m.t === 'vote' && STOPS.includes(m.k)) {
+        if (group.vote) return send({ t: 'voting' });
         group.vote = { k: m.k, by: me.id, yes: [me.id], no: [], until: Date.now() + voteMs };
         count(group);
       } else if (m.t === 'ballot' && group.vote) {
@@ -223,6 +225,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!g.members.size) return end(g);
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.lead === id) g.lead = ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id;
+    if (g.vote) { for (const k of ['yes', 'no']) g.vote[k] = g.vote[k].filter(x => x !== id); return count(g); }
     broadcast(g);
   }
   function end(g) {
@@ -236,7 +239,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
-    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
+    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }
 

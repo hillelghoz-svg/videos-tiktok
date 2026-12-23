@@ -26,10 +26,12 @@ export class Live {
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true);
         if (this.last && Date.now() - this.fix < 60_000) this.send(this.last);
-        if (this.urgent) { this.send(this.urgent); this.urgent = null; }
+        if (this.urgent) this.send(this.urgent);
       } else if (m.t === 'state') {
         if (this.leaving) return;
         if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
+        // L'appel à l'aide n'est considéré comme parti que lorsque le serveur le montre.
+        if (this.urgent && !!m.members.find(p => p.id === this.id)?.sos === this.urgent.on) this.urgent = null;
         this.on.state({ ...m, me: this.id });
       }
       else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && this.id ? 'gone' : m.why); }
@@ -51,7 +53,8 @@ export class Live {
   keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {} }
   // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, repartira au retour du réseau.
   send(m) {
-    if (this.ws?.readyState !== 1) { if (m.t === 'sos') this.urgent = m; return false; }
+    if (m.t === 'sos' && (m.on || m.id === this.id)) this.urgent = m;
+    if (this.ws?.readyState !== 1) return false;
     this.ws.send(JSON.stringify(m)); return true;
   }
   sound(b) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(b); }
@@ -60,6 +63,7 @@ export class Live {
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
       this.on.gps(true); this.fix = now;
+      if (c.accuracy == null || c.accuracy < 100) this.on.fix({ lat: c.latitude, lon: c.longitude });
       if (now - (this.sent ?? 0) < 900) return;
       this.sent = now;
       this.last = { t: 'pos', lat: c.latitude, lon: c.longitude, speed: c.speed ?? 0, heading: c.heading ?? null };

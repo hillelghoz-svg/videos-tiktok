@@ -18,7 +18,7 @@ test('trajet : distance, temps total, pause et historique', () => {
   forget(d.id); assert.equal(trips().length, 0);
 });
 test('trajet interrompu retrouvé, trajet trop court ignoré', () => {
-  const t = new Trip({ code: 'Y', start: 5 }); t.add(at(0), 0); t.add(at(500), 1000); t.saved = 0; t.add(at(900), 2000);
+  const t = new Trip({ code: 'Y', start: 5 }); t.add(at(0), 0); t.add(at(500), 20_000); t.saved = 0; t.add(at(900), 40_000);
   recover('Y'); assert.equal(trips().length, 0); assert.ok(Trip.resume('Y')); recover(null); assert.equal(trips().length, 1);
   assert.equal(new Trip({}).finish(), null); assert.equal(time(65 * 60_000), '1 h 05');
 });
@@ -34,4 +34,14 @@ test('affiche : ni adresse, ni départ, ni arrivée exacts', () => {
   assert.ok([5, 6].includes(pts.indexOf(t[0])) && [94, 95].includes(pts.indexOf(t.at(-1)))); assert.deepEqual(trimmed([], 500), []);
   const n = dest => publicTitle({ dest, start: 0 });
   assert.match(n('12 Rue des Lilas'), /^Virée/); assert.match(n('Rue des Lilas'), /^Virée/); assert.match(n(null), /^Virée/); assert.equal(n('Monaco'), 'Direction Monaco');
+});
+
+test('hors réseau : distance gardée, pas de fausse pause ; saut du GPS ignoré ; mémoire abîmée ou pleine', () => {
+  const t = new Trip({}); t.add(at(0), 0); t.add(at(100), 5000); t.add(at(6100), 245_000);
+  assert.equal(Math.round(t.d.m / 100), 61); assert.equal(t.d.stops, 0);
+  t.add(at(9500), 246_000); t.add(at(6110), 247_000); t.add(at(6200), 252_000);
+  assert.equal(Math.round(t.d.m / 100), 62);
+  mem.set('trajet', '{"code":"Q"}'); assert.equal(Trip.resume('Q'), null); recover('Z');
+  const set = localStorage.setItem; localStorage.setItem = () => { throw new Error('plein'); };
+  assert.equal(t.finish().lost, true); localStorage.setItem = set;
 });
