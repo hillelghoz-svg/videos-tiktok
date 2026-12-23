@@ -30,7 +30,7 @@ const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une g
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = process.env.DATABASE_URL, db, ia = copilot() } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = process.env.DATABASE_URL, db, ia = copilot() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes

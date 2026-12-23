@@ -508,5 +508,8 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 .boot #start>*:not(h1,#err){display:none}
 .solo :is(.pills,#talk,#chat,#report,#helpToo,.among,#list){display:none}
 .solo #p-convoi>*:not(h2,#soloBox){display:none}#drive:not(.solo) #soloBox{display:none}
-#soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try,#rejoin){display:none}
+#soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try){display:none}
 .page #mycar{background:#1b2142d9;padding:0 14px}.page #mycar summary::after{content:"Changer";transform:none;border:0;width:auto;height:auto;margin:0 0 0 auto;color:var(--soft);font-size:15px;font-weight:500}.page #mycar[open] summary::after{content:"Fermer"}
+#drive.busy :is(#tools,#speed){display:none}
+#goto span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#helpToo,#help{padding-inline:20px;font-size:17px}

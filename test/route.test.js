@@ -6,7 +6,7 @@ import { startServer } from '../server.js';
 // Route vers le nord puis vers l'est.
 const r = track([[7, 43], [7, 43.01], [7.02, 43.01]]);
 test('à l’arrêt, la voiture est posée sur la route et dans son sens', () => {
-  const p = onRoad(r, { lat: 43.005, lon: 7.0001, speed: 0, heading: 212 });
+  const p = onRoad(r, { lat: 43.005, lon: 7.0001, speed: 0, heading: null });
   assert.ok(Math.abs(p.heading) < 1 || p.heading > 359); assert.ok(Math.abs(p.lon - 7) < 1e-6);
   assert.ok(Math.abs(onRoad(r, { lat: 43.01, lon: 7.01, speed: 0 }).heading - 90) < 1);
   assert.ok(Math.abs(onRoad(r, { lat: 43.01, lon: 7.02, speed: 0 }).heading - 90) < 1, 'au bout de la route');
@@ -14,6 +14,7 @@ test('à l’arrêt, la voiture est posée sur la route et dans son sens', () =>
 test('hors de la route ou à contresens, le GPS garde la main', () => {
   const loin = { lat: 43.005, lon: 7.01, speed: 0, heading: 10 }; assert.equal(onRoad(r, loin), loin);
   const demi = { lat: 43.005, lon: 7, speed: 12, heading: 180 }; assert.equal(onRoad(r, demi), demi);
+  const range = { lat: 43.005, lon: 7, speed: 0, heading: 180 }; assert.equal(onRoad(r, range), range, 'arrêté après un demi-tour');
   const sans = { lat: null }; assert.equal(onRoad(r, sans), sans); assert.equal(onRoad(null, demi), demi);
 });
 test('on ne change de prénom et de véhicule que seul dans son groupe', async () => {

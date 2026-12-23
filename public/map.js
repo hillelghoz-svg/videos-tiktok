@@ -58,7 +58,7 @@ export function sunny(lat, lon, now = Date.now()) {
   const hour = ((now / 36e5) % 24 + lon / 15 + eq / 60 - 12) * 15 * rad;
   return Math.sin(lat * rad) * Math.sin(tilt) + Math.cos(lat * rad) * Math.cos(tilt) * Math.cos(hour) > -.0145;
 }
-const turn = (a, b) => ((b - a + 540) % 360) - 180;
+const turn = (a, b) => ((((b - a + 540) % 360) + 360) % 360) - 180;
 
 export class CarMap {
   constructor(box, { demo, onFree, prefs = {} }) {
@@ -74,6 +74,7 @@ export class CarMap {
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
     const pause = () => { this.hold = performance.now() + 400; };
     for (const ev of ['mousedown', 'touchstart', 'touchmove', 'wheel']) this.map.getCanvasContainer().addEventListener(ev, pause, { passive: true });
+    this.map.getCanvasContainer().addEventListener('wheel', () => { if (this.mode !== 'free') { this.mode = 'free'; onFree(); } }, { passive: true });
     let prev = performance.now();
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
@@ -128,6 +129,7 @@ export class CarMap {
       if (p.lat == null) continue;
       seen.add(p.id);
       let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`;
+      if (c && p.mine && c.ride !== p.car + p.color) { c.m.remove(); this.cars.delete(p.id); c = null; }
       if (c && !p.mine && c.look !== look) { c.look = look; c.el.firstChild.replaceChildren(p.face()); }
       if (!c) {
         const el = document.createElement('div');
@@ -137,7 +139,7 @@ export class CarMap {
           el.style.setProperty('--c', p.color);
           el.firstChild.append(p.face()); el.lastChild.textContent = p.name;
         }
-        c = { look, lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
+        c = { look, ride: p.car + p.color, lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
         el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.mine ? 'Toi' : p.name);
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);

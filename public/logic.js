@@ -33,7 +33,7 @@ export function spot(t, at) {
 // Où dessiner ma voiture : posée sur la route et dans son sens, sauf si je roule clairement ailleurs.
 export function onRoad(t, me) {
   const r = t && me?.lat != null ? remaining(t, me) : null; if (!r || r.off > 60) return me;
-  const s = spot(t, r.at), moving = me.speed > 2 && me.heading != null, turn = moving ? Math.abs(((me.heading - s.heading + 540) % 360) - 180) : 0;
+  const s = spot(t, r.at), turn = me.heading == null ? 0 : Math.abs(((((me.heading - s.heading + 540) % 360) + 360) % 360) - 180);
   if (turn > 70) return me;
   return { ...me, heading: s.heading, ...(r.off < 35 && { lat: s.lat, lon: s.lon }) };
 }

@@ -62,7 +62,7 @@ function push(change) { // modifications du profil : gardées ici d'abord, puis 
   Object.assign(S.me, change); const { name, skin, picture, shown } = S.me; keep('profil', { name, skin, picture, shown }); hooks.changed?.(); paintProfile();
   if (simulated || !S.key) return;
   const send = 'picture' in change ? (change.picture ? { picture } : { skin }) : change;
-  pushing = pushing.then(async () => { await ensure(); S.account = (await call('me', send)).me; hooks.synced?.(); }).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error));
+  pushing = pushing.then(async () => { await ensure(); S.account = (await call('me', send)).me; paintProfile(); hooks.synced?.(); }).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error));
 }
 export function rename(name) { if (name && name !== S.me.name) push({ name }); }
 const note = (id, t) => { $(id).textContent = t ?? ''; };
