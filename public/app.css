@@ -515,3 +515,4 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 #helpToo,#help{padding-inline:20px;font-size:17px}
 #pilotForm .search{display:flex;gap:10px;margin-top:8px}#pilotForm input{flex:1;min-width:0}#pilotForm button{flex:none}
 #moving p{margin:0;color:var(--soft,#c9cde6);line-height:1.45}#moving a.main{display:grid;place-items:center;min-height:54px;border-radius:14px;text-decoration:none;font-weight:700;text-align:center}
+#brand{position:absolute;z-index:2;top:max(22px,calc(env(safe-area-inset-top) + 10px));left:50%;transform:translateX(-50%);width:min(62vw,270px);height:auto;pointer-events:none}@media(min-width:640px){#brand{left:32px;transform:none}}@media(max-height:560px){#brand{width:170px;top:12px;left:16px;transform:none}}@media(max-height:700px) and (max-width:639px){#start h1{color:transparent;text-shadow:none}}

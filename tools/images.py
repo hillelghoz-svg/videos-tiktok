@@ -76,6 +76,6 @@ def decoupe(out):
         r=Image.fromarray(np.dstack([c,al*255]).astype('uint8'),'RGBA'); bx=Image.fromarray(((al>.1)*255).astype('uint8')).getbbox(); r=r.crop(bx)
         big=max(r.size); size=300 if n[0]=='v' else 220 if n[0]=='t' else 192; w=round(big*1.04); q=Image.new('RGBA',(w,w) if n[0]!='v' else (r.width+8,r.height+8)); q.paste(r,((q.width-r.width)//2,(q.height-r.height)//2)); q.thumbnail((size,size),Image.LANCZOS); q.save(out/f'{n}.webp',quality=86,method=6)
     m=Image.open('o/app.png').convert('RGB'); (out/'app.png').unlink(missing_ok=True)
-    for s,n in [(192,'app-192'),(512,'app-512'),(512,'app-mask')]: m.resize((s,s),Image.LANCZOS).quantize(256).save(out/f'{n}.png',optimize=True)
+    pass # les icônes viennent de tools/logo.cjs
 
 if __name__ == '__main__': dessine(sys.argv[2], sys.argv[3:]) if sys.argv[1] == 'dessine' else decoupe(sys.argv[2])
