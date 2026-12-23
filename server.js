@@ -2,7 +2,7 @@
 // Tout reste en mémoire : aucune position n'est écrite sur le disque.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -55,6 +55,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
 
   wss.on('connection', (ws, req) => {
     const who = network(address(req));
+    if (process.env.DIAG) console.log('diag', PROXY in req.headers, ['cf-connecting-ip', 'true-client-ip', 'x-forwarded-for'].map(h => (req.headers[h] ?? '-').split(',').map(v => createHash('sha256').update(SALT + v.trim()).digest('hex').slice(0, 5)).join('+')).join(' '));
     sockets.set(who, (sockets.get(who) ?? 0) + 1);
     ws.on('close', () => { const n = sockets.get(who) - 1; n ? sockets.set(who, n) : sockets.delete(who); });
     ws.on('error', () => {});
@@ -278,6 +279,7 @@ const place = m => inRange(m.lat, 85) && inRange(m.lon, 180) ? { lat: m.lat, lon
 // Derrière un hébergeur, la dernière adresse de X-Forwarded-For est celle ajoutée par son proxy.
 // Certains hébergeurs (Render) ont plusieurs relais : TRUST_PROXY peut nommer l'en-tête fiable.
 const PROXY = process.env.TRUST_PROXY;
+const SALT = randomUUID(); // diagnostic : empreintes illisibles, jamais les adresses
 const address = req => (PROXY && req.headers[PROXY === '1' ? 'x-forwarded-for' : PROXY.toLowerCase()]?.split(',').pop().trim()) || req.socket.remoteAddress;
 const text = v => typeof v === 'string' ? v : '';
 // En IPv6 un seul abonné possède des milliards d'adresses : on compte par réseau /64.
