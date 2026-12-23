@@ -181,6 +181,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.chat = [...group.chat.slice(-49), line]; tell(group, { t: 'chat', ...line });
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
+        // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
+        if (group.members.size === 1) { if (clean(m.name, 16)) me.name = clean(m.name, 16); if (VEHICLES.includes(m.car)) me.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) me.color = m.color; }
         group.dirty = true; link(me, m.key);
       } else if (m.t === 'sos') {
         // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.

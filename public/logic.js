@@ -22,7 +22,20 @@ export function remaining(t, p) {
     const u = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(px - u * dx, py - u * dy) * M;
     if (d < best) { best = d; pos = t.at[i - 1] + u * (t.at[i] - t.at[i - 1]); }
   }
-  return { left: t.len - pos + best, off: best };
+  return { left: t.len - pos + best, off: best, at: pos };
+}
+// Point de la route à `at` mètres du départ, et sens de la route à cet endroit.
+export function spot(t, at) {
+  const point = d => { let i = 1; while (i < t.at.length - 1 && t.at[i] < d) i++; const a = t.pts[i - 1], b = t.pts[i], u = Math.max(0, Math.min(1, (d - t.at[i - 1]) / (t.at[i] - t.at[i - 1] || 1))); return { lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u }; };
+  const p = point(at), a = point(Math.max(0, Math.min(at, t.len - 12))), b = point(Math.min(t.len, Math.min(at, t.len - 12) + 12));
+  return { ...p, heading: (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360 };
+}
+// Où dessiner ma voiture : posée sur la route et dans son sens, sauf si je roule clairement ailleurs.
+export function onRoad(t, me) {
+  const r = t && me?.lat != null ? remaining(t, me) : null; if (!r || r.off > 60) return me;
+  const s = spot(t, r.at), moving = me.speed > 2 && me.heading != null, turn = moving ? Math.abs(((me.heading - s.heading + 540) % 360) - 180) : 0;
+  if (turn > 70) return me;
+  return { ...me, heading: s.heading, ...(r.off < 35 && { lat: s.lat, lon: s.lon }) };
 }
 // Un danger est « devant » s'il est à portée et dans la direction où l'on roule.
 export function ahead(me, h) {

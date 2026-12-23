@@ -18,7 +18,7 @@
 </head>
 <body>
 
-<main id="home">
+<main id="home" class="boot">
   <img id="scene" src="img/decor.webp?v=1" alt="" fetchpriority="high">
   <form id="start" autocomplete="off">
     <h1>Roulez groupés,<br>sans perdre personne</h1>
@@ -108,6 +108,7 @@
 
   <section class="page" id="p-convoi" aria-labelledby="t-convoi" hidden>
     <h2 id="t-convoi" tabindex="-1">Ton groupe</h2>
+    <div id="soloBox"></div>
     <div id="bigcode"></div>
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
@@ -124,7 +125,7 @@
 
   <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
     <h2 id="t-amis" tabindex="-1">Amis</h2>
-    <h3>Dans le groupe</h3>
+    <h3 class="among">Dans le groupe</h3>
     <ul id="list"></ul>
     <h3>Prochaines sorties</h3>
     <div class="outings"></div>

@@ -328,7 +328,7 @@ h2{font-weight:750}
 /* Véhicules : image blanche multipliée par la couleur choisie */
 .veh{display:block;background:var(--m) center/contain no-repeat,var(--c,#fff);background-blend-mode:multiply;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 .v-auto{--m:url(img/v-auto.webp?v=1)}.v-van{--m:url(img/v-van.webp?v=1)}.v-moto{--m:url(img/v-moto.webp?v=1)}.v-scoot{--m:url(img/v-scoot.webp?v=1)}
-.t-auto{--m:url(img/t-auto.webp?v=1)}.t-van{--m:url(img/t-van.webp?v=1)}.t-moto{--m:url(img/t-moto.webp?v=1)}.t-scoot{--m:url(img/t-scoot.webp?v=1)}
+.t-auto{--m:url(img/t-auto.webp?v=2)}.t-van{--m:url(img/t-van.webp?v=2)}.t-moto{--m:url(img/t-moto.webp?v=1)}.t-scoot{--m:url(img/t-scoot.webp?v=1)}
 #cars .veh{width:min(92%,96px);height:68px;margin:auto}#cars [aria-checked=false] .veh{--c:#dfe4f5}
 .car.me{width:84px;height:84px;display:grid;place-items:center}.car.me .veh{width:72px;height:72px;position:relative}
 .car.me i{position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 60%,transparent),color-mix(in srgb,var(--c) 22%,transparent) 62%,transparent)}
@@ -501,3 +501,12 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 @media(max-width:350px){#talk{width:50px;padding:0;display:grid}#talk span{display:none}.acts,.acts button{gap:6px}#eta>div:last-child b{font-size:20px}#eta b{font-size:13.5px}}
 @media(orientation:landscape) and (max-height:520px){footer{top:auto;overflow:visible;background:none}#panel{background:#171d3af2;border-radius:0 22px 0 0;padding-block:8px}#strip{display:flex}#strip[hidden]{display:none}header{left:max(12px,env(safe-area-inset-left));max-width:calc(min(380px,50%) - 20px)}#tools{bottom:14px}}
 .ico .i{color:#fff!important}
+
+/* Voiture à l'échelle de la carte */
+.car.me{width:46px;height:46px}.car.me .veh{width:40px;height:40px}.car.me i{inset:0}
+/* Seul au volant : rien que la carte et la recherche */
+.boot #start>*:not(h1,#err){display:none}
+.solo :is(.pills,#talk,#chat,#report,#helpToo,.among,#list){display:none}
+.solo #p-convoi>*:not(h2,#soloBox){display:none}#drive:not(.solo) #soloBox{display:none}
+#soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try,#rejoin){display:none}
+.page #mycar{background:#1b2142d9;padding:0 14px}.page #mycar summary::after{content:"Changer";transform:none;border:0;width:auto;height:auto;margin:0 0 0 auto;color:var(--soft);font-size:15px;font-weight:500}.page #mycar[open] summary::after{content:"Fermer"}

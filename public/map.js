@@ -5,6 +5,7 @@ const ROAD = { 3: ['#e8a552', 3], 2: ['#6f7ba8', 2.4], 1: ['#515c86', 1.7], 0: [
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
 const PLACES = [['Nice', 7.2684, 43.7009], ['Villefranche-sur-Mer', 7.3085, 43.7062], ['Saint-Jean-Cap-Ferrat', 7.3327, 43.69], ['Beaulieu-sur-Mer', 7.3315, 43.7098], ['Èze', 7.3621, 43.7289], ['La Turbie', 7.4011, 43.7453], ["Cap-d'Ail", 7.3969, 43.7255], ['Monaco', 7.4246, 43.7385], ['La Trinité', 7.3134, 43.7431]];
 
+const TALL = ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 8]];
 const empty = { type: 'FeatureCollection', features: [] };
 const overlays = { r: { type: 'geojson', data: empty }, zones: { type: 'geojson', data: empty } };
 const overlayLayers = [
@@ -42,7 +43,7 @@ const worldStyle = () => {
       road('r0', ['minor', 'service'], 0), road('r1', ['tertiary'], 1), road('r2', ['primary', 'secondary'], 2), road('r3', ['motorway', 'trunk'], 3),
       { id: 'names', type: 'symbol', source: 'o', 'source-layer': 'transportation_name', minzoom: 14, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13 }, paint: text },
       ...overlayLayers,
-      { id: 'blocks', type: 'fill-extrusion', source: 'o', 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-extrusion-color': '#2f3860', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 8]], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .72 } },
+      { id: 'blocks', type: 'fill-extrusion', source: 'o', 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-extrusion-color': '#2f3860', 'fill-extrusion-height': TALL, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .72 } },
       { id: 'places', type: 'symbol', source: 'o', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-max-width': 8 }, paint: text },
     ],
   };
@@ -67,7 +68,7 @@ export class CarMap {
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
-    this.map.on('style.load', () => { this.paint(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
+    this.map.on('style.load', () => { this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -77,6 +78,10 @@ export class CarMap {
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
   }
+  // En relief ou à plat : réglage du menu, appliqué même si le téléphone réduit les animations (fréquent en économie de batterie).
+  pitch() { return this.prefs.flat ? 0 : 54; }
+  relief() { if (this.map.getLayer('blocks')) this.map.setPaintProperty('blocks', 'fill-extrusion-height', this.prefs.flat ? 0 : TALL); }
+  tune(prefs) { this.prefs = prefs; this.relief(); this.show('me'); }
   theme(day) { if (day !== this.day) { this.day = day; this.paint(); } }
   paint() {
     this.map.getContainer().classList.toggle('day', this.day);
@@ -160,12 +165,12 @@ export class CarMap {
     const w = this.map.getContainer().clientWidth, h = this.map.getContainer().clientHeight, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
     const foot = document.querySelector('footer').offsetHeight, head = document.querySelector('header').offsetHeight;
     if (this.mode === 'me' && me) {
-      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.still || this.prefs.north ? 0 : me.h, pitch: this.still || this.prefs.flat ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.prefs.north ? 0 : me.h, pitch: this.pitch(), padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'friend') {
       const c = this.cars.get(this.friend);
       if (!c || (me?.to.speed > 3 && performance.now() - this.since > 20_000)) { this.mode = 'me'; this.onMode?.(); return; }
       const now = this.map.getCenter(), k2 = Math.min(1, dt * 6);
-      this.map.jumpTo({ center: [now.lng + (c.lon - now.lng) * k2, now.lat + (c.lat - now.lat) * k2], zoom: Math.max(14, this.map.getZoom()), bearing: 0, pitch: 0, padding: { top: Math.min(head, h * .3), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+      this.map.jumpTo({ center: [now.lng + (c.lon - now.lng) * k2, now.lat + (c.lat - now.lat) * k2], zoom: Math.max(14, this.map.getZoom()), bearing: 0, pitch: this.pitch(), padding: { top: Math.min(head, h * .3), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'all' && this.cars.size && performance.now() > (this.next ?? 0)) {
       this.next = performance.now() + 1500;
       const b = new maplibregl.LngLatBounds();
