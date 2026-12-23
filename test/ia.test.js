@@ -26,3 +26,9 @@ test('copilote : question posée au serveur, clé jamais renvoyée', async () =>
   assert.deepEqual(await copilot({ key: '' }).answer({ q: 'x' }), { why: 'off' });
 });
 test('copilote : mot de réveil mal entendu', () => { for (const t of ['Copilote raconte une blague', 'dis copilot raconte une blague', 'OK co-pilote, raconte une blague', 'compilote raconte une blague']) assert.equal(wake(t), 'raconte une blague', t); assert.equal(wake('on est bientôt là'), null); });
+
+test('IA : le service se devine à la clé', async () => {
+  const seen = [], ask = async (url, o) => { seen.push([url, JSON.parse(o.body)]); return { ok: true, json: async () => ({ choices: [{ message: { content: '{"dire":"Salut","faire":"none"}' } }] }) }; };
+  assert.equal((await copilot({ key: 'gsk_x', ask }).answer({ q: 'salut' })).said, 'Salut'); await copilot({ key: 'autre', ask }).answer({ q: 'salut' });
+  assert.match(seen[0][0], /groq/); assert.equal(seen[0][1].max_tokens, 700); assert.match(seen[1][0], /mistral/); assert.equal(seen[1][1].max_tokens, 200);
+});

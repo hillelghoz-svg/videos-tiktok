@@ -24,9 +24,12 @@ export function tidy(raw) {
   if (!said && act === 'none') return null;
   return { said, act, ...(act !== 'none' && k && { k }), ...(['go', 'where'].includes(act) && { place }) };
 }
-export function copilot({ key = process.env.IA_CLE, url = process.env.IA_URL || 'https://api.mistral.ai/v1/chat/completions', model = process.env.IA_MODELE || 'mistral-small-latest', perDay = 1500, ask = fetch } = {}) {
+// Le service se devine à la clé : celles de Groq commencent par « gsk_ », sinon Mistral. IA_URL et IA_MODELE permettent d'en choisir un autre.
+const GROQ = { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b', extra: { max_tokens: 700, reasoning_effort: 'low' } }; // ce modèle réfléchit avant de répondre : il lui faut de la marge
+const MISTRAL = { url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest', extra: {} };
+export function copilot({ key = process.env.IA_CLE?.trim(), url = process.env.IA_URL, model = process.env.IA_MODELE, perDay = 1500, ask = fetch } = {}) {
   let day = 0, used = 0;
-  const on = !!key;
+  const on = !!key, by = key?.startsWith('gsk_') ? GROQ : MISTRAL, extra = url ? {} : by.extra; url ||= by.url; model ||= by.model;
   return {
     on,
     async answer(b) {
@@ -36,7 +39,7 @@ export function copilot({ key = process.env.IA_CLE, url = process.env.IA_URL || 
       if (++used > perDay) return { why: 'slow' };
       const past = (Array.isArray(b.past) ? b.past : []).slice(-3).flatMap(p => [{ role: 'user', content: line(p?.q, 300) }, { role: 'assistant', content: JSON.stringify({ dire: line(p?.a, 320), faire: 'none' }) }]).filter(m => m.content);
       const trip = [b.dest && `destination : ${line(b.dest, 80)}`, b.left && `reste : ${line(b.left, 40)}`, b.hour && `heure : ${line(b.hour, 40)}`, Number.isInteger(b.n) && `personnes dans le groupe : ${b.n}`].filter(Boolean).join(' ; ');
-      const r = await ask(url, { method: 'POST', signal: AbortSignal.timeout(9000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
+      const r = await ask(url, { method: 'POST', signal: AbortSignal.timeout(9000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, ...extra, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
       if (!r.ok) { console.error('ia', r.status); return { why: r.status === 429 ? 'slow' : r.status === 401 ? 'cle' : 'panne' }; }
       return tidy((await r.json()).choices?.[0]?.message?.content) ?? { why: 'panne' };
     },
