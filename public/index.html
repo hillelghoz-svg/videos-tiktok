@@ -3,39 +3,53 @@
 <head>
 <meta charset="utf-8">
 <title>GPS entre amis</title>
-<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Style néon années 80, violet, rose et cyan. Autres noms : convoi, carte de groupe, suivi en direct.">
+<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Style affiche de jeu vidéo : palmiers, coucher de soleil, contours noirs. Autres noms : convoi, carte de groupe, suivi en direct.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14092b">
+<meta name="theme-color" content="#0c0a12">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;700&display=swap">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
 <main id="home">
-  <svg id="scene" viewBox="0 0 400 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <svg id="scene" viewBox="0 0 400 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#14092b"/><stop offset=".55" stop-color="#5a1a7a"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient>
-      <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffd873"/><stop offset="1" stop-color="#ff5b8a"/></linearGradient>
-      <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#7a2a9c"/><stop offset="1" stop-color="#1c0d3d"/></linearGradient>
-      <linearGradient id="road" x2="0" y2="1"><stop stop-color="#3a1a5e"/><stop offset="1" stop-color="#180b33"/></linearGradient>
-      <clipPath id="disc"><circle cx="150" cy="262" r="92"/></clipPath><clipPath id="up"><rect width="400" height="300"/></clipPath>
+      <linearGradient id="g1" x2="0" y2="1"><stop stop-color="#3c1d6e"/><stop offset=".5" stop-color="#ff4f8b"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+      <linearGradient id="g2" x2="0" y2="1"><stop stop-color="#ffd23f"/><stop offset="1" stop-color="#ff7a3d"/></linearGradient>
+      <linearGradient id="g3" x2="0" y2="1"><stop stop-color="#0fb5ae"/><stop offset="1" stop-color="#8ff0d0"/></linearGradient>
+      <linearGradient id="g4" x2="1" y2="1"><stop stop-color="#ff5a9e"/><stop offset="1" stop-color="#d42a78"/></linearGradient>
+      <linearGradient id="g5" x2="1" y2="1"><stop stop-color="#5ee0ff"/><stop offset=".5" stop-color="#8b4fd0"/><stop offset="1" stop-color="#ff8a4d"/></linearGradient>
+      <clipPath id="a"><path d="M0 0h252l-34 206L0 178z"/></clipPath><clipPath id="b"><path d="M262 0h138v226l-172-19z"/></clipPath><clipPath id="c"><path d="M0 188l400 48v184H0z"/></clipPath>
     </defs>
-    <rect width="400" height="300" fill="url(#sky)"/>
-    <g id="stars" fill="#fff"></g>
-    <circle cx="150" cy="262" r="92" fill="url(#sun)" clip-path="url(#up)"/>
-    <g fill="#c93a92" clip-path="url(#disc)"><rect x="50" y="262" width="200" height="4"/><rect x="50" y="275" width="200" height="6"/><rect x="50" y="289" width="200" height="8"/></g>
-    <path d="M0 300V276l38-14 40 20 36-10 60 28z" fill="#7b2a8e"/>
-    <rect y="300" width="400" height="220" fill="url(#sea)"/>
-    <g fill="#ffb36b" opacity=".85"><rect x="92" y="306" width="116" height="3" rx="1.5"/><rect x="108" y="318" width="76" height="3" rx="1.5"/><rect x="98" y="333" width="96" height="3" rx="1.5"/><rect x="122" y="350" width="48" height="3" rx="1.5"/></g>
-    <path d="M400 150l-46 34-26 50-40 22-18 44h-26l-14 40 40 30 130 150z" fill="#3b1560"/>
-    <path d="M400 214l-34 30-22 48-44 30 18 50 82 148z" fill="#26104a"/>
-    <path d="M286 302C330 318 338 336 290 356S150 398 120 440s-20 60-30 80h270c0-40-8-70-6-96 4-46 64-60 40-92-14-18-58-30-108-30z" fill="url(#road)"/>
-    <path d="M286 302C330 318 338 336 290 356S150 398 120 440s-20 60-30 80" fill="none" stroke="#35e0ee" stroke-width="3"/>
-    <path d="M286 302c50 0 94 12 108 30 24 32-36 46-40 92-2 26 6 56 6 96" fill="none" stroke="#ff3d9a" stroke-width="3"/>
-    <path d="M300 304c44 10 60 24 40 42-24 22-86 40-104 86-10 26-10 60-10 88" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.5" stroke-dasharray="9 11"/>
-    <g id="cars"></g>
+    <rect width="400" height="420" fill="#0c0a12"/>
+    <g clip-path="url(#a)">
+      <rect width="260" height="210" fill="url(#g3)"/><circle cx="176" cy="66" r="34" fill="#fff3c4"/>
+      <path d="M0 58h70v-8h38v8h30v8H0zM150 104h110v8H130v-4h20z" fill="#fff" opacity=".6"/>
+      <g stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><path d="M-4 210V92h42V70h40v140z" fill="#ff9a5c"/><path d="M38 70h40v140H58V84z" fill="#d9603c"/><path d="M78 210v-96h54v96z" fill="#ffe0a3"/><path d="M108 114h24v96h-24z" fill="#e0a860"/><path d="M132 210v-56h50v56z" fill="#ff6fa8"/><path d="M160 154h22v56h-22z" fill="#c93a7c"/></g>
+      <path d="M6 104h22v9H6zm0 20h22v9H6zm0 20h22v9H6zM86 126h16v12H86zm0 24h16v12H86zM139 164h14v10h-14z" fill="#0c0a12" opacity=".75"/>
+      <g transform="translate(212 204) scale(1.15)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(168 200) scale(0.62)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g>
+    </g>
+    <g clip-path="url(#b)">
+      <rect x="220" width="190" height="240" fill="url(#g4)"/><path d="M220 60L410 0v40L220 110zM220 150l190-70v30l-190 80z" fill="#ff8fbf" opacity=".55"/>
+      <g stroke="#0c0a12" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M252 240c2-34 22-46 48-52h54c28 6 46 22 50 60z" fill="#2a2440"/><path d="M354 188c28 6 46 22 50 60h-46c6-20 6-40-4-60z" fill="#15111f"/>
+        <path d="M276 128c-4-50 24-82 62-82 40 0 62 30 60 70-1 34-14 60-32 74h-58c-20-10-30-34-32-62z" fill="#ffd23f"/><path d="M362 50c26 10 38 34 36 66-1 34-14 60-32 74h-22c24-30 34-92 18-140z" fill="#f08a2c"/>
+        <path d="M280 104c22-16 66-16 88-2 4 18 0 38-10 48-22 8-48 8-70 2-8-12-12-32-8-48z" fill="url(#g5)"/><path d="M296 172c12 6 32 6 46 2" fill="none"/>
+      </g>
+      <path d="M292 110c10-6 22-8 34-8l-22 42c-8-4-12-20-12-34z" fill="#fff" opacity=".5"/><path d="M300 62c8-6 16-8 26-9" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8" fill="none"/>
+    </g>
+    <g clip-path="url(#c)">
+      <rect y="180" width="400" height="130" fill="url(#g1)"/><circle cx="206" cy="284" r="50" fill="url(#g2)"/>
+      <path d="M0 300l40-26 46 10 40 18v20H0zM400 262l-52 10-40 26-30 6v20h122z" fill="#5a1c66"/>
+      <path d="M126 302h156v12H126z" fill="#17a7b8"/>
+      <path d="M0 312h400v110H0z" fill="#c98a4b"/><path d="M190 308h28l190 114H-10z" fill="#3a3148"/><path d="M190 308L-10 422h16L193 308zM218 308l190 114h-16L215 308z" fill="#fff"/>
+      <path d="M202 312h4l2 12h-8zM199 332h10l3 18h-16z" fill="#ffd23f"/>
+      <g transform="translate(46 340) scale(1.05)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(108 320) scale(0.5)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(352 340) scale(1.05)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g><g transform="translate(296 320) scale(0.5)" fill="#0c0a12"><path d="M-3 0C0-40-2-70 8-104l6 2C6-68 8-38 7 0z"/><path d="M11-103c-14-14-34-14-46 2 16-6 28-4 44 2-18 0-32 10-34 28 10-14 20-20 36-24-6 10-8 22-2 34 2-14 4-24 6-32 6 8 14 16 26 18-6-10-12-18-20-24 14 0 26 6 34 18 0-18-14-28-30-28 12-6 24-6 38 0-10-14-30-14-42 0 2-12 10-20 20-24-16-2-26 10-30 30z"/></g>
+      <g transform="translate(300 366)" stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><path d="M-38 24h14v12h-14zM24 24h14v12H24z" fill="#0c0a12"/><path d="M-26-8l9-18h34l9 18z" fill="#2b2140"/><path d="M-42 2q2-10 14-10h56q12 0 14 10v20q0 6-6 6h-72q-6 0-6-6z" fill="#17c3b2"/><path d="M-36 4h20v7h-20zM16 4h20v7H16z" fill="#ff3b4e"/></g>
+      <g transform="translate(150 372) scale(1.5)" stroke="#0c0a12" stroke-width="3" stroke-linejoin="round"><ellipse cy="31" rx="50" ry="6" fill="#0c0a12" stroke="none" opacity=".5"/><path d="M-42 20h16v14h-16zM26 20h16v14H26z" fill="#0c0a12"/><path d="M-28-10l10-19h36l10 19z" fill="#2b2140"/><path d="M-12-24h10l-8 12h-10z" fill="#8f7fd0" stroke="none"/><path d="M-46 0q2-11 16-11h60q14 0 16 11v20q0 6-6 6h-80q-6 0-6-6z" fill="#ff4f9e"/><path d="M-46 13h92v7q0 6-6 6h-80q-6 0-6-6z" fill="#b82a6c"/><path d="M-40 1h26v7h-26zM14 1h26v7H14z" fill="#ff3b4e"/><path d="M-10 9h20v9h-20z" fill="#fff" stroke-width="2"/><path d="M-30-7h60" stroke="#ffc1dc" stroke-width="2.500"/><path d="M-34-13h68" stroke="#0c0a12" stroke-width="4"/></g>
+    </g>
   </svg>
   <form id="start" autocomplete="off">
     <h1>Roulez groupés, sans perdre personne</h1>

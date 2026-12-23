@@ -4,15 +4,13 @@ import { Demo, SPEEDUP } from './demo.js';
 import { CarMap } from './map.js';
 
 const $ = id => document.getElementById(id);
-const COLORS = ['#ffc24d', '#ff7ac0', '#7df0b0', '#a99bff', '#ff9166', '#7cc8ff', '#e6f06a', '#f0a0ff'];
+const COLORS = ['#ffd23f', '#ff6fae', '#5be08f', '#b39bff', '#ff8a4d', '#6cc4ff', '#dcec5a', '#f3a6ff'];
 const LIMITS = [500, 1000, 2000, 5000];
 const REFUSED = { code: "Ce code n'existe pas. Vérifie les six caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, joined = false, pinged = 0;
 let status = new Map(), colors = new Map(), sound, alertTimer;
 
 /* Accueil */
-$('stars').innerHTML = Array.from({ length: 34 }, (_, i) => `<circle cx="${i * 97 % 400}" cy="${i * 53 % 165}" r="${i % 3 ? .8 : 1.4}" opacity="${.4 + i % 5 / 8}"/>`).join('');
-$('cars').innerHTML = [[262, 480, 1.5, '#ffc24d'], [306, 425, 1.05, '#ff7ac0'], [262, 393, .75, '#35e0ee'], [330, 362, .55, '#7df0b0']].map(([x, y, s, c]) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="11" rx="21" ry="5" fill="#0a0418" opacity=".6"/><path d="M-11-9Q0-13 11-9l5 9H-16z" fill="#1c0d3d"/><path d="M-19 0Q-18-4-14-4h28q4 0 5 4v8q0 3-3 3h-32q-3 0-3-3z" fill="${c}"/><path d="M-17 1h10v4h-10zM7 1h10v4H7z" fill="#ff2d55"/><path d="M-6 2H6v5H-6z" fill="#fff" opacity=".85"/></g>`).join('');
 try { $('name').value = localStorage.getItem('prenom') ?? ''; } catch {}
 const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 $('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
@@ -110,7 +108,7 @@ function paint() {
   if (!$('group').open) return;
   $('list').replaceChildren(...s.members.map(p => {
     const li = el('li', status.get(p.id)), d = el('span', 'dot', [...p.name][0].toUpperCase()), n = el('span', '', p.name);
-    d.style.setProperty('--c', p === me ? '#35e0ee' : colors.get(p.id));
+    d.style.setProperty('--c', p === me ? '#17c3b2' : colors.get(p.id));
     if (p.id === s.lead) n.append(el('small', '', 'chef de file'));
     li.append(d, n, el('b', '', p === me ? 'toi' : dist(p))); return li;
   }));
