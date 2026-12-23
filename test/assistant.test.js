@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { understand as u, wake } from '../public/assistant.js';
+import { understand as u, wake, refuses } from '../public/assistant.js';
 import { script, PHRASES, NAMES } from '../public/voice.js';
 test('assistant : destinations', () => {
   for (const [t, place] of [['Emmène-nous à la gare de Nice', 'gare de Nice'], ['Mets à jour le GPS sur Monaco', 'Monaco'], ['Change la destination pour l’aéroport de Nice', 'aéroport de Nice'], ['On va à Vintimille', 'Vintimille'], ['Direction 12 rue de la Paix à Paris', '12 rue de la Paix à Paris'], ['Cherche une station-service', 'une station-service'], ['nouvelle destination Le Mans', 'Le Mans'], ['Je veux aller chez Decathlon', 'Decathlon'], ['Mets le GPS à jour vers Antibes s’il te plaît'.replace('’', "'"), 'Antibes']]) assert.deepEqual(u(t), { do: 'go', place }, t);
@@ -15,6 +15,11 @@ test('assistant : questions et actions', () => {
 test('assistant : phrases pièges', () => {
   for (const [t, d] of [["Est-ce qu'il y a un accident devant ?", 'unknown'], ['Y a-t-il des bouchons', 'unknown'], ['Il y a plus de bouchon', 'unknown'], ["C'est quoi un radar", 'unknown'], ['Dis au groupe que ça va pas', 'unknown'], ['Dis au groupe de ne pas m’attendre', 'unknown'], ['Je suis crevé', 'unknown'], ['Oui, préviens le groupe', 'yes'], ["Oui, j'ai besoin d'aide", 'sos'], ['ok merci', 'yes'], ['On a crevé', 'sos'], ['Il y a un accident', 'hazard'], ['Attention, des travaux', 'hazard']]) assert.equal(u(t).do, d, t);
   for (const [t, place] of [["Emmène-moi à l'hôtel des Travaux", 'hôtel des Travaux'], ['Ok emmène-nous à Nice', 'Nice'], ['Non, plutôt Cannes', 'Cannes'], ['5 avenue de la Distance', '5 avenue de la Distance'], ['Prends la direction de Menton', 'Menton'], ['Emmène-nous à Antibes s’il te plaît', 'Antibes']]) assert.equal(u(t).place, place, t);
+});
+test('assistant : un refus n’envoie jamais l’appel à l’aide', () => {
+  for (const t of ["Non, je n'ai pas besoin d'aide", 'OK annule', 'Oui annule', "D'accord, annule", 'Non non', 'Laisse tomber', "Je n'ai pas besoin d'aide", 'Oui enfin non']) { assert.ok(refuses(t), t); assert.notEqual(u(t).do, 'sos', t); }
+  for (const t of ['Oui', 'Oui, préviens le groupe', "Oui, j'ai besoin d'aide", 'Vas-y', 'ok']) assert.ok(!refuses(t), t);
+  assert.deepEqual(u('Non, plutôt chez moi'), { do: 'go', slot: 'maison' }); assert.equal(u('Emmène-moi aux urgences').do, 'go'); assert.equal(u('Cherche un magasin de pneus').do, 'go'); assert.equal(u('Il y a un accident pas loin').do, 'hazard'); assert.notEqual(u('2 kilomètres avant la route barrée').do, 'go');
 });
 test('assistant : mot de réveil', () => {
   assert.equal(wake('Dis copilote, emmène-nous à Nice'), 'emmène-nous à Nice'); assert.equal(wake('ok co-pilote'), ''); assert.equal(wake('le pilote est là'), null);

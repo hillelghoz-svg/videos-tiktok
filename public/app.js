@@ -6,8 +6,8 @@ import { Talk } from './talk.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
 import { icon, car } from './icons.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
-import { S, start as social, avatar, myFace, rename, ensure, addFriend, groupLine, groupReset, openProfile, openChat } from './social.js';
-import { Ears, understand } from './assistant.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, openProfile, openChat } from './social.js';
+import { Ears, understand, refuses } from './assistant.js';
 
 const $ = id => document.getElementById(id);
 const CODE = 8;
@@ -37,6 +37,7 @@ function twice(b, sure, act) {
   const text = b.textContent; let t;
   const reset = () => { clearTimeout(t); b.classList.remove('sure'); b.textContent = text; };
   b.addEventListener('click', () => { if (b.classList.contains('sure')) { reset(); act(); } else { b.classList.add('sure'); b.textContent = sure; t = setTimeout(reset, 4000); } });
+  return reset;
 }
 const colorOf = p => COLORS[p.color] ?? COLORS[0];
 const dot = p => avatar({ ...p, tint: colorOf(p), ...(p.id && p.id === state?.me && myFace()) });
@@ -196,7 +197,10 @@ function onState(s) {
       if (d != null) { told.add(h.id); say(HAZARDS[h.k][1], 'danger', h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
     }
     if (s.meet && !arrived && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
-    if (s.dest && !there && !demo && metres(me, s.dest) < 150) { there = true; say('Tu es arrivé', 'back', s.dest.name); }
+    // Arrivé : près du but, et plus de route à faire (la rue d'à côté peut demander un détour).
+    const gap = s.dest && !demo ? metres(me, s.dest) : null, road = gap != null && path ? remaining(path, me) : null;
+    if (there && gap > 300) there = false;
+    if (gap != null && !there && gap < 150 && (!road || gap < 40 || (road.off < 60 && road.left - road.off < 60))) { there = true; say('Tu es arrivé', 'back', s.dest.name); }
   }
   const pin = (id, p, ic, cls, label, tap) => ({ id, lat: p.lat, lon: p.lon, r: p.r, icon: ic, cls, label, tap });
   map.marks([
@@ -208,6 +212,7 @@ function onState(s) {
   clearTimeout(later);
   const draw = () => { pinged = performance.now(); if (state) paint(); };
   first || performance.now() - pinged > 450 ? draw() : later = setTimeout(draw, 450);
+  if (first && !demo && S.key && S.account && me && me.uid !== S.account.code) faceChanged(); // compte arrivé pendant l'entrée
   if (first && s.members.length === 1) show('convoi');
   if (first && load('mainslibres', '') === '1') hands(true);
   detour(me); guide(me); rest(me);
@@ -257,7 +262,7 @@ function act(label, f) { if (!$('alert').classList.contains('far')) $('alert').a
 // Le chef a quitté la route : on demande un nouvel itinéraire, une seule fois tant qu'il n'y est pas revenu.
 let strayed = 0;
 function detour(me) {
-  if (demo || !path || !me || state.lead !== me.id) return;
+  if (demo || there || !path || !me || state.lead !== me.id) return;
   const off = remaining(path, me).off;
   if (off < 150) strayed = 0;
   else if (strayed < 0) { if (off > 250 && Date.now() + strayed > 45_000) { strayed = -Date.now(); link.send({ t: 'reroute' }); } } // pas encore de nouvel itinéraire : on redemande sans le redire
@@ -561,6 +566,7 @@ const ears = new Ears({
 async function obey(c, raw = '') {
   if (!state) return;
   const s = state, me = myself(), was = pending; pending = null;
+  if (was && c.do !== 'go' && refuses(raw)) return reply(PHRASES.annule); // dans le doute, on n'envoie rien
   if (was && (c.do === 'yes' || (c.do === 'sos' && was.sos) || (c.yes && c.do !== 'go') || /^\s*(oui|ouais|vas-y|confirme)\b/i.test(raw) && c.do !== 'go')) return was();
   if (c.do === 'no' || (was && ['unknown', 'none'].includes(c.do))) return reply(PHRASES.annule);
   if (c.do === 'go') {
@@ -681,7 +687,8 @@ $('alert').addEventListener('click', e => { if (!e.target.closest('button')) $('
 /* Fiche d'une personne du convoi */
 let person = null;
 const them = () => state?.members.find(p => p.id === person);
-function openPerson(id) { if (id === state?.me) return openProfile(); person = id; const p = them(); if (!p) return; write($('personNote'), ''); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
+let unarm;
+function openPerson(id) { if (id === state?.me) return openProfile(); person = id; unarm(); if (!demo && S.key) loadFriends().then(() => { if ($('person').open) paintPerson(); }).catch(() => {}); const p = them(); if (!p) return; write($('personNote'), ''); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
 function paintPerson() {
   const p = them(); if (!p) return void $('person').close();
   const f = p.uid && S.friends.find(x => x.code === p.uid);
@@ -690,7 +697,7 @@ function paintPerson() {
 $('personSee').addEventListener('click', () => { $('person').close(); find(person); });
 $('personWrite').addEventListener('click', () => { const p = them(); $('person').close(); openChat(S.friends.find(x => x.code === p?.uid) ?? { code: 'DEMO' + p?.id, name: p?.name, skin: p?.skin }); });
 $('personAdd').addEventListener('click', async () => { const p = them(); if (!p) return; $('personAdd').disabled = true; write($('personNote'), await addFriend(p.uid)); $('personAdd').disabled = false; if (them()) paintPerson(); });
-twice($('personOut'), 'Appuie encore pour exclure', () => { post({ t: 'kick', id: person }); $('person').close(); });
+unarm = twice($('personOut'), 'Appuie encore pour exclure', () => { post({ t: 'kick', id: person }); $('person').close(); });
 
 /* Fiches */
 const CROSS = 'M6 6l12 12M18 6L6 18';

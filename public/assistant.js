@@ -10,6 +10,9 @@ const STOPS = { essence: /essence|station|carburant|plein|recharge/, cafe: /cafe
 const SAY = { attendez: /attendez|attends|m attendre/, devant: /passez devant|passe devant|allez devant/, merci: /merci/, ok: /tout va bien|ca va/, pause: /pause/, essence: /essence/ };
 const pickOf = (o, t) => Object.keys(o).find(k => o[k].test(t));
 const TO = "(?:a la|a l|au|aux|a|vers|chez|jusqu a|jusqu au|pour|sur|en direction de|direction|dans)";
+// Un refus, même au milieu d'une phrase qui commence par « oui » ou « ok ».
+export const refuses = said => /\b(non|pas|annule[rsz]?|laisse tomber|erreur|surtout pas|arrete|stop)\b/.test(flat(said));
+const home = p => (/^(la |a la )?maison$|^chez (moi|nous)$|^(moi|nous)$/.test(p) ? 'maison' : /^(le |mon |au )?(travail|boulot|bureau)$/.test(p) ? 'travail' : null);
 const GO = [
   new RegExp(`\\b(?:emmenes?|amenes?|conduis|conduisez|guides?|ramenes?|diriges?)(?: (?:moi|nous))?(?: ${TO})?\\s+(.+)`),
   new RegExp(`\\b(?:change[rz]?|modifie[rz]?|mets?|mettre|mettez|met)\\b.*\\b(?:destination|gps|itineraire|route|cap|direction|adresse)(?: a jour)?(?: ${TO})?\\s+(.+)`),
@@ -24,22 +27,23 @@ export function understand(said) {
   const lead = /^(oui|ouais|ok|d accord|non)\b[\s,]*(.+)$/.exec(t);
   if (lead) {
     const rest = text.slice(text.length - lead[2].length), rather = /^plutot (?:a |au |aux |vers )?(.+)$/.exec(lead[2]);
-    if (rather) return { do: 'go', place: rest.slice(rest.length - rather[1].length) };
+    if (rather) { const slot = home(rather[1]); return slot ? { do: 'go', slot } : { do: 'go', place: rest.slice(rest.length - rather[1].length) }; }
+    if (lead[1] !== 'non' && /^(annule|laisse tomber|stop|non)\b/.test(lead[2]) && !/destination|itineraire|gps/.test(t)) return { do: 'no' };
     const c = understand(rest); if ((lead[1] === 'non' ? ['go'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'hazard', 'status']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
     if (lead[1] !== 'non') return { do: 'yes' };
   }
   // Une adresse dite telle quelle.
-  if (/^\d+ (bis |ter )?.*\b(rue|avenue|boulevard|chemin|place|impasse|allee|route|quai|cours)\b/.test(t)) return { do: 'go', place: text };
+  if (/^\d+ (?!minute|heure|seconde|kilometre|metre|km\b)(bis |ter )?.*\b(rue|avenue|boulevard|chemin|place|impasse|allee|route|quai|cours)\b/.test(t)) return { do: 'go', place: text };
   const moving = /\b(emmene|amene|conduis|ramene|destination|itineraire|on va|cherche|trouve)/.test(t), asking = /^(est ce|y a t il|il y a t il|c est quoi|combien|pourquoi)|\?/.test(t) || /\?\s*$/.test(said), not = /\b(pas|plus|aucun|aucune|jamais)\b/.test(t);
   if (/^(oui|ouais|ok|d accord|vas y|confirme)\b/.test(t) && t.length < 22) return { do: 'yes' };
   if (/^(non|annule|laisse tomber|stop|tais toi|rien|c est bon)\b/.test(t) && t.length < 22 && !/destination|itineraire|gps/.test(t)) return { do: 'no' };
-  if (/besoin d aide|au secours|\bsos\b|en panne|crevaison|pneu|(on|j) (a|ai) creve|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
+  if (!moving && !/\b(pas|plus|aucun)\b.*(besoin|aide|panne|urgence)/.test(t) && /besoin d aide|au secours|\bsos\b|en panne|crevaison|pneu|(on|j) (a|ai) creve|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
   if (/(annule|retire|supprime|enleve|arrete).*(destination|itineraire|gps|guidage|navigation)/.test(t)) return { do: 'clear' };
   if (/(combien de temps|quand (est ce qu |est ce que )?(on|j|nous|tu).*arriv|heure.*arriv|arriv.*heure|dans combien|combien de k|quelle distance|distance|il reste combien|reste t il|on arrive quand|bientot arriv)/.test(t) && !/\b(sam|ou est)\b/.test(t)) return { do: 'eta' };
   if (/quelle heure|l heure/.test(t)) return { do: 'time' };
   if (/qui (a |est |manque)|tout le monde|au complet|perdu quelqu/.test(t)) return { do: 'status' };
   const kind = pickOf(THINGS, t);
-  if (kind && !moving && !asking && !not && /signal|il y a|attention|previens|un |une |des /.test(t) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
+  if (kind && !moving && !asking && !(not && !/pas loin/.test(t)) && /signal|il y a|attention|previens|un |une |des /.test(t) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
   const where = /\bou (?:est|en est|se trouve|sont|es)\s+(.+)/.exec(t);
   if (where) return { do: 'where', name: text.slice(where.index + where[0].length - where[1].length) };
   const stop = pickOf(STOPS, t);
@@ -54,8 +58,7 @@ export function understand(said) {
     // Même longueur que le texte d'origine : on y reprend l'adresse avec ses accents.
     let place = text.slice(m.index + m[0].length - m[1].length).replace(/\s*(s['’]il (?:te|vous) pla[iî]t|stp|merci)$/i, '').trim();
     const p = flat(place);
-    if (/^(la )?maison$|^chez (moi|nous)$|^(moi|nous)$/.test(p)) return { do: 'go', slot: 'maison' };
-    if (/^(le |mon |au )?(travail|boulot|bureau)$/.test(p)) return { do: 'go', slot: 'travail' };
+    const slot = home(p); if (slot) return { do: 'go', slot };
     place = place.replace(/^(?:(?:à|a|au|aux|vers)\s+|l['’]\s*)/i, '');
     if (p.length > 1) return { do: 'go', place };
   }

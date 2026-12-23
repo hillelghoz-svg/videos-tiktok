@@ -187,7 +187,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
       } else if (m.t === 'reroute' && me.id === group.lead && group.route) {
-        if (!group.again) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
+        if (!group.again || group.fails >= 3) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
       } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && me.pos && Date.now() - (me.warned ?? 0) > 3000) {
         me.warned = Date.now();
         const h = { id: randomUUID().slice(0, 8), k: m.k, by: me.id, lat: me.pos.lat, lon: me.pos.lon, until: Date.now() + HAZARDS[m.k] * 60_000 };

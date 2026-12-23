@@ -298,3 +298,4 @@ progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height
 .paged header{z-index:3}@media(orientation:landscape) and (max-height:520px){footer{z-index:4}}
 .paged #alert{top:max(10px,env(safe-area-inset-top));bottom:auto;cursor:pointer}
 @media(orientation:landscape) and (max-height:520px){.paged #alert{top:10px;bottom:auto}}
+.paged.calling #alert,.paged.busy #alert{position:static;width:100%}

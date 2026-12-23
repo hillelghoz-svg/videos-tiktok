@@ -27,7 +27,7 @@ async function connect(url) {
   return { all: async (q, v = []) => db.prepare(q.replace(/\$(\d+)/g, '?$1')).all(...v), close: () => db.close() };
 }
 const hash = k => createHash('sha256').update(k).digest('hex');
-const clean = (v, max) => [...(typeof v === 'string' ? v : '').replace(/(?!\u200d)[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+const clean = (v, max) => [...(typeof v === 'string' ? v : '').replace(/(?!\u200d)[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\u200d|\u200d(?!\p{Extended_Pictographic})/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 export const SKINS = 12;
 // Une photo est un petit JPEG carré déjà réduit par le téléphone (donc sans lieu ni date de prise de vue).
 function picture(v) {
@@ -125,7 +125,7 @@ export async function openStore(url, db) {
       const o = await one('SELECT id FROM accounts WHERE code = $1', [code]), text = clean(body, 500);
       if (!text || !o || (await link(id, o.id))?.state !== 'ok') return null;
       const n = { id: randomUUID(), at: Date.now() };
-      if (Number((await one('SELECT COUNT(*) AS n FROM notes WHERE src = $1 AND at > $2', [id, n.at - DAY])).n) >= MAX_NOTES) return null;
+      if (Number((await one('SELECT COUNT(*) AS n FROM notes WHERE src = $1 AND at > $2', [id, n.at - DAY])).n) >= MAX_NOTES) return 'slow';
       await db.all('INSERT INTO notes (id, src, dst, body, at) VALUES ($1, $2, $3, $4, $5)', [n.id, id, o.id, text, n.at]);
       return { ...n, mine: true, text };
     },

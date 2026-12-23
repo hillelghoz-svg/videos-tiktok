@@ -38,7 +38,7 @@ export function accounts(store, tooMany, gone = () => {}) {
       }
       if (path === '/api/talk') {
         if (m === 'GET') { const l = await s.talk(id, url.searchParams.get('with') ?? '', Math.min(1e15, Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0)))); return l ? json(200, l) : json(403, { why: 'friend' }); }
-        if (m === 'POST') { if (tooMany('#' + id, 30)) return json(429, { why: 'slow' }); const b = await body(req, 4000), n = await s.write(id, String(b.with), b.text); return n ? json(200, n) : json(403, { why: 'friend' }); }
+        if (m === 'POST') { if (tooMany('#' + id, 30)) return json(429, { why: 'slow' }); const b = await body(req, 4000), n = await s.write(id, String(b.with), b.text); return n === 'slow' ? json(429, { why: 'slow' }) : n ? json(200, n) : json(403, { why: 'friend' }); }
       }
       json(404, {});
     } catch (e) { if (!e.code || e.code > 499 || typeof e.code === 'string') console.error('compte', e.message); if (!res.headersSent) json(typeof e.code === 'number' ? e.code : 500, { why: 'error' }); }
