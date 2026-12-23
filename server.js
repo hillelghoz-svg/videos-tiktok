@@ -17,7 +17,7 @@ const CODE_LENGTH = 8;
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -90,8 +90,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, tickMs = 1000, j
         const code = text(m.code).toUpperCase(), g = groups.get(code), known = g ?? former.get(code);
         const back = known && [...known.members.values()].find(p => p.token === m.token);
         if (back) return enter(known, back);
-        if (tooMany(who, joinsPerMinute)) return send({ t: 'no', why: 'slow' });
-        if (!g) return send({ t: 'no', why: 'code' });
+        // Seuls les codes faux comptent, mais une fois freiné, même un bon code est refusé.
+        if ((tries.get(who)?.until > Date.now() ? tries.get(who).n : 0) >= joinsPerMinute) return send({ t: 'no', why: 'slow' });
+        if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
         if (g.members.size >= MAX_MEMBERS) return send({ t: 'no', why: 'full' });
         return enter(g, person(g, m.name));
       }
@@ -153,6 +154,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, tickMs = 1000, j
     for (const g of groups.values()) {
       if (now - g.born > groupMs) { end(g); continue; }
       for (const p of [...g.members.values()]) if (!p.ws && now - p.left > absentMs) remove(g, p.id);
+      const lead = g.members.get(g.lead), next = [...g.members.values()].find(p => p.ws);
+      if (lead && !lead.ws && now - lead.left > handoverMs && next) { g.lead = next.id; g.dirty = true; } // chef injoignable
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (groups.has(g.code) && (g.dirty || all)) broadcast(g);
     }

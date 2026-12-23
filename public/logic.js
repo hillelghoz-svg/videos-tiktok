@@ -15,6 +15,8 @@ export const live = p => p.online && p.lat != null && p.age < STALE_MS;
 // de la limite, sinon quelqu'un pile à la limite déclencherait des alertes en boucle.
 export function watch(status, state) {
   const lead = state.members.find(p => p.id === state.lead), out = [];
+  const sameLead = status.lead === state.lead, sameLimit = status.limit === state.limit;
+  status.lead = state.lead; status.limit = state.limit;
   for (const p of state.members) {
     const was = status.get(p.id);
     let now = was ?? 'ok', d = null;
@@ -23,9 +25,11 @@ export function watch(status, state) {
     else if (p.id === state.lead) now = 'ok';
     else if (lead && live(lead)) {
       d = metres(p, lead);
-      now = d > state.limit ? 'far' : was === 'far' && d > state.limit * .8 ? 'far' : 'ok';
+      now = d > state.limit ? 'far' : was === 'far' && sameLimit && d > state.limit * .8 ? 'far' : 'ok';
     } else if (was === 'lost') now = 'ok';
-    if (now !== (was ?? 'ok')) out.push({ id: p.id, name: p.name, type: now === 'ok' ? 'back' : now, d });
+    // Changement de chef : personne n'a « rattrapé » personne, on n'annonce rien.
+    if (now === 'ok' && was === 'far' && !sameLead) { status.set(p.id, now); continue; }
+    if (now !== (was ?? 'ok')) out.push({ id: p.id, name: p.name, type: now === 'ok' ? 'back' : now, was, d });
     status.set(p.id, now);
   }
   for (const id of status.keys()) if (!state.members.some(p => p.id === id)) status.delete(id);

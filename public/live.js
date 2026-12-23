@@ -4,9 +4,18 @@ export class Live {
   create(name) { this.hello = { t: 'create', name }; this.open(); this.locate(); }
   join(code, name, token) { this.hello = { t: 'join', code, name, token }; this.open(); this.locate(); }
   open() {
-    const ws = this.ws = new WebSocket(new URL('live', location.href.replace(/^http/, 'ws')));
+    const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
+    const ws = this.ws = new WebSocket(url);
+    this.heard = Date.now();
+    // Le serveur parle toutes les 5 s : un long silence veut dire que le réseau est mort sans prévenir.
+    this.guard ??= setInterval(() => {
+      if (this.over || Date.now() - this.heard < 12_000 || this.ws.readyState > 1) return;
+      const dead = this.ws; dead.onmessage = dead.onopen = dead.onclose = null; dead.close();
+      this.lost();
+    }, 2000);
     ws.onopen = () => ws.send(JSON.stringify(this.hello));
     ws.onmessage = e => {
+      this.heard = Date.now();
       const m = JSON.parse(e.data);
       if (m.t === 'in') {
         this.wait = 1000; this.id = m.id;
@@ -20,36 +29,40 @@ export class Live {
         if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
         this.on.state({ ...m, me: this.id });
       }
-      else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why); }
+      else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && this.id ? 'gone' : m.why); }
     };
     ws.onclose = e => {
       if (this.over) return;
       const why = { 4000: 'elsewhere', 4001: 'removed', 4002: 'ended' }[e.code];
       if (why) { this.stop(); return this.on.refused(why); }
-      if (this.leaving && ++this.leaving > 12) return this.stop();
-      if (!this.leaving) this.on.link(false);
-      this.timer = setTimeout(() => this.open(), this.wait);
-      this.wait = Math.min(this.wait * 1.7, 15_000);
+      this.lost();
     };
+  }
+  lost() {
+    if (this.leaving && ++this.leaving > 12) return this.stop();
+    if (!this.leaving) this.on.link(false);
+    this.timer = setTimeout(() => this.open(), this.wait);
+    this.wait = Math.min(this.wait * 1.7, 15_000);
   }
   keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {} }
   send(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
   locate() {
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
-      this.on.gps(true);
+      this.on.gps(true); this.fix = now;
       if (now - (this.sent ?? 0) < 900) return;
       this.sent = now;
       this.last = { t: 'pos', lat: c.latitude, lon: c.longitude, speed: c.speed ?? 0, heading: c.heading ?? null };
       if (this.id) this.send(this.last);
-    }, e => this.on.gps(false, e.code === 1), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
+    }, e => { if (e.code !== 3) this.last = null; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
     this.awake();
     this.vis = () => document.visibilityState === 'visible' && this.awake();
     document.addEventListener('visibilitychange', this.vis);
-    // À l'arrêt le GPS peut se taire : on répète la dernière position pour rester « en ligne ».
-    this.beat = setInterval(() => { if (this.last && this.id && Date.now() - this.sent > 8000 && document.visibilityState === 'visible') { this.sent = Date.now(); this.send(this.last); } }, 4000);
+    // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
+    // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
+    this.beat = setInterval(() => { if (this.last && this.id && Date.now() - this.sent > 8000 && Date.now() - this.fix < 60_000 && document.visibilityState === 'visible') { this.sent = Date.now(); this.send(this.last); } }, 4000);
   }
-  async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); } catch {} }
+  async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch {} }
   limit(m) { this.send({ t: 'limit', limit: m }); }
   kick(id) { this.send({ t: 'kick', id }); }
   leave() {
@@ -60,6 +73,7 @@ export class Live {
   }
   stop() {
     this.over = true;
+    clearInterval(this.guard);
     clearTimeout(this.timer);
     this.quiet();
     this.ws?.close();

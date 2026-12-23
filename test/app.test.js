@@ -89,6 +89,16 @@ run('créations et connexions limitées', { createsPerMinute: 2, socketsPerIp: 3
   const d = client(s.port); assert.equal(await new Promise(r => d.ws.on('close', r)), 4008);
   await c.closed; // muet trop longtemps
 });
+run('un bon code ne compte pas dans la limite ; chef injoignable remplacé', { joinsPerMinute: 1, handoverMs: 100 }, async s => {
+  const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob'); assert.equal((await join(s, g.code, 'Zoé'))[1].t, 'in');
+  a.ws.terminate();
+  await b.until(m => m.t === 'state' && m.lead === me.id && m.members.length === 3);
+});
+test('changer la limite ou le chef n’annonce pas de faux retour', () => {
+  const st = new Map(), at = (lead, limit) => watch(st, { lead, limit, members: [{ id: 'a', name: 'A', lat: 43, lon: 7, age: 0, online: true }, { id: 'b', name: 'B', lat: 43 + 1700 / 111195, lon: 7, age: 0, online: true }] });
+  assert.equal(at('a', 1000)[0].type, 'far'); at('a', 2000); assert.equal(st.get('b'), 'ok');
+  at('a', 1000); assert.deepEqual(at('b', 1000).map(e => [e.id, e.type]), [['a', 'far']]);
+});
 test('distances', () => {
   assert.ok(Math.abs(metres({ lat: 43.7, lon: 7.27 }, { lat: 43.738, lon: 7.424 }) - 13080) < 100);
   assert.deepEqual([km(84), km(998), km(1640), km(12400)], ['80 m', '1,0 km', '1,6 km', '12 km']);

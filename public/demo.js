@@ -36,7 +36,7 @@ export class Demo {
       if (c === sam && this.stopped) v = 0;
       c.v = v; c.s = Math.max(0, Math.min(this.len, c.s + v * SPEEDUP * dt));
     }
-    if (sam && this.stopped && me.s - sam.s > this.max * 1.35 + 300) this.stopped = false;
+    if (sam && this.stopped && metres(this.point(sam.s), this.point(this.cars.find(c => c.id === this.lead)?.s ?? me.s)) > this.max * 1.15 + 100) this.stopped = false;
     const members = this.cars.filter(c => c.from <= this.t).map(c => {
       const a = this.point(c.s - 14), b = this.point(c.s + 14), p = this.point(c.s);
       const heading = (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;

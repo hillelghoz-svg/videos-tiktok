@@ -45,6 +45,9 @@ export class CarMap {
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
+    // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
+    const pause = () => { this.hold = performance.now() + 400; };
+    for (const ev of ['mousedown', 'touchstart', 'touchmove', 'wheel']) this.map.getCanvasContainer().addEventListener(ev, pause, { passive: true });
     let prev = performance.now();
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
