@@ -141,7 +141,7 @@ function onState(s) {
   const old = state; state = s;
   trip ??= (!demo && Trip.resume(s.code)) || new Trip({ demo });
   if (trip.d.code !== s.code) { trip.d.code = s.code; trip.save(); } trip.d.dest = s.dest?.name ?? trip.d.dest;
-  trip.add(demo && me ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
+  trip.add((demo || first) && me && live(me) ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
   trip.met(s.members.filter(p => p !== me).map(p => p.name));
   for (const p of s.members) if (!known.has(p.id)) { known.add(p.id); if (joined && p !== me) say(`${p.name} a rejoint le groupe`, 'back'); }
   joined = true;
@@ -338,7 +338,8 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk')
 $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
 $('talk').addEventListener('keyup', endTalk); $('talk').addEventListener('blur', endTalk);
-document.addEventListener('visibilitychange', () => { if (document.hidden) endTalk(); else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
+addEventListener('pagehide', () => trip?.save());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { endTalk(); trip?.save(); } else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
 
 /* Messages et signalements */
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };
