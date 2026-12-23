@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GPS entre amis</title>
+<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Style néon années 80, violet, rose et cyan. Autres noms : convoi, carte de groupe, suivi en direct.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14092b">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Figtree:wght@500;700&display=swap">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<main id="home">
+  <svg id="scene" viewBox="0 0 400 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#14092b"/><stop offset=".55" stop-color="#5a1a7a"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient>
+      <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffd873"/><stop offset="1" stop-color="#ff5b8a"/></linearGradient>
+      <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#7a2a9c"/><stop offset="1" stop-color="#1c0d3d"/></linearGradient>
+      <linearGradient id="road" x2="0" y2="1"><stop stop-color="#3a1a5e"/><stop offset="1" stop-color="#180b33"/></linearGradient>
+      <clipPath id="disc"><circle cx="150" cy="262" r="92"/></clipPath><clipPath id="up"><rect width="400" height="300"/></clipPath>
+    </defs>
+    <rect width="400" height="300" fill="url(#sky)"/>
+    <g id="stars" fill="#fff"></g>
+    <circle cx="150" cy="262" r="92" fill="url(#sun)" clip-path="url(#up)"/>
+    <g fill="#c93a92" clip-path="url(#disc)"><rect x="50" y="262" width="200" height="4"/><rect x="50" y="275" width="200" height="6"/><rect x="50" y="289" width="200" height="8"/></g>
+    <path d="M0 300V276l38-14 40 20 36-10 60 28z" fill="#7b2a8e"/>
+    <rect y="300" width="400" height="220" fill="url(#sea)"/>
+    <g fill="#ffb36b" opacity=".85"><rect x="92" y="306" width="116" height="3" rx="1.5"/><rect x="108" y="318" width="76" height="3" rx="1.5"/><rect x="98" y="333" width="96" height="3" rx="1.5"/><rect x="122" y="350" width="48" height="3" rx="1.5"/></g>
+    <path d="M400 150l-46 34-26 50-40 22-18 44h-26l-14 40 40 30 130 150z" fill="#3b1560"/>
+    <path d="M400 214l-34 30-22 48-44 30 18 50 82 148z" fill="#26104a"/>
+    <path d="M286 302C330 318 338 336 290 356S150 398 120 440s-20 60-30 80h270c0-40-8-70-6-96 4-46 64-60 40-92-14-18-58-30-108-30z" fill="url(#road)"/>
+    <path d="M286 302C330 318 338 336 290 356S150 398 120 440s-20 60-30 80" fill="none" stroke="#35e0ee" stroke-width="3"/>
+    <path d="M286 302c50 0 94 12 108 30 24 32-36 46-40 92-2 26 6 56 6 96" fill="none" stroke="#ff3d9a" stroke-width="3"/>
+    <path d="M300 304c44 10 60 24 40 42-24 22-86 40-104 86-10 26-10 60-10 88" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.5" stroke-dasharray="9 11"/>
+    <g id="cars"></g>
+  </svg>
+  <form id="start" autocomplete="off">
+    <h1>Roulez groupés, sans perdre personne</h1>
+    <label for="name">Ton prénom</label>
+    <input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name">
+    <button id="create" class="main" type="submit">Créer un groupe</button>
+    <div class="join">
+      <label for="code" class="sr">Code du groupe</label>
+      <input id="code" maxlength="7" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
+      <button id="join" type="button">Rejoindre</button>
+    </div>
+    <p id="err" role="alert"></p>
+    <p id="mode"></p>
+    <button id="try" type="button" class="link" hidden>Essayer avec des amis simulés</button>
+  </form>
+</main>
+
+<section id="drive" hidden>
+  <div id="map"></div>
+  <header>
+    <button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button>
+    <div id="alert" role="status" hidden></div>
+    <div id="warn" role="status" hidden></div>
+  </header>
+  <div id="tools">
+    <button id="zin" type="button" aria-label="Zoomer"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zout" type="button" aria-label="Dézoomer"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="view" type="button"><svg viewBox="0 0 24 24"><path id="viewIcon"/></svg><span id="viewText"></span></button>
+  </div>
+  <footer>
+    <div id="speed"><b>0</b><span>km/h</span></div>
+    <div id="sum"><b></b><span></span></div>
+    <button id="open" type="button"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg>Groupe</button>
+    <ul id="strip"></ul>
+    <p id="credit"></p>
+  </footer>
+</section>
+
+<dialog id="group" aria-labelledby="gt">
+  <div class="top"><h2 id="gt">Ton groupe</h2><button id="close" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="bigcode"></div>
+  <button id="invite" class="main" type="button">Copier le code</button>
+  <ul id="list"></ul>
+  <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
+  <p id="limitNote"></p>
+  <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
+  <button id="leave" type="button">Quitter le groupe</button>
+</dialog>
+
+<script src="vendor/maplibre-gl.js" defer></script>
+<script src="app.js" type="module"></script>
+</body>
+</html>

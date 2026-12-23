@@ -1,0 +1,17 @@
+{
+  "name": "convoi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rouler à plusieurs sans se perdre (nom provisoire)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

@@ -1,1 +1,15 @@
-# videos-tiktok
+# GPS entre amis (nom provisoire)
+
+Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en direct, une alerte quand quelqu'un décroche du chef de file.
+
+    npm install
+    npm start      # http://localhost:3000
+    npm test
+
+- `server.js` : fichiers + positions en direct. Tout est en mémoire, aucune position n'est enregistrée.
+- `public/` : l'application. Sans serveur, elle passe seule en démo (amis simulés Nice → Monaco).
+- `tools/` : fabrication de la carte de démo (Overture Maps / OpenStreetMap).
+
+En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1`.
+
+Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS.
