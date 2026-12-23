@@ -70,12 +70,23 @@ export async function search(q, lat, lon, typing) {
   for (const r of [...away.filter(r => r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5))) out.push(r);
   return out.slice(0, typing ? 6 : 8).map(({ score, ...r }) => r);
 }
+// Virages à annoncer : [sorte, mètres depuis le départ, rue]. Les simples changements de nom de rue sont ignorés.
+export function turns(legs) {
+  const out = []; let at = 0;
+  for (const s of legs?.[0]?.steps ?? []) {
+    const { type, modifier: m = '', exit } = s.maneuver ?? {}, side = /right/.test(m) ? 'd' : /left/.test(m) ? 'g' : '';
+    const k = /^(roundabout|rotary)$/.test(type) ? 'r' + Math.max(1, Math.min(8, exit || 1)) : type === 'arrive' ? 'fin' : m === 'uturn' ? 'u' : !side || /^(depart|exit|merge|new name|notification)/.test(type ?? '') ? null : /^(fork|off ramp|on ramp)$/.test(type) || /slight/.test(m) ? 'l' + side : side;
+    if (k) out.push([k, Math.round(at), String(s.name || s.ref || '').slice(0, 60)]);
+    at += s.distance || 0;
+  }
+  return out.slice(0, 400);
+}
 export async function route(a, b) {
   const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
   const near = Math.hypot(a.lat - b.lat, a.lon - b.lon) < 1.5; // tracé détaillé seulement pour les trajets courts
-  const j = await queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${near ? 'full' : 'simplified'}&geometries=geojson`));
+  const j = await queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${near ? 'full' : 'simplified'}&geometries=geojson${near ? '&steps=true' : ''}`));
   const r = j.routes[0];
   let line = r.geometry.coordinates;
   if (line.length > 3000) { const k = Math.ceil(line.length / 3000); line = line.filter((_, i) => i % k === 0 || i === line.length - 1); }
-  return { line: line.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]), metres: r.distance, seconds: r.duration };
+  return { line: line.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]), metres: r.distance, seconds: r.duration, steps: turns(r.legs) };
 }

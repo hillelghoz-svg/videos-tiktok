@@ -1,5 +1,5 @@
 /* global maplibregl */
-import { icon, car } from './icons.js';
+import { icon } from './icons.js';
 // Carte : fond, voitures, caméra.
 const ROAD = { 3: ['#ffb347', 3], 2: ['#d9cfe6', 2.4], 1: ['#8d84a3', 1.6], 0: ['#4d4763', 1] };
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
@@ -54,7 +54,7 @@ const turn = (a, b) => ((b - a + 540) % 360) - 180;
 
 export class CarMap {
   constructor(box, { demo, onFree }) {
-    this.pins = new Map(); this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
+    this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
@@ -92,6 +92,8 @@ export class CarMap {
     }
     for (const [id, m] of this.pins) if (!seen.has(id)) { m.remove(); this.pins.delete(id); }
   }
+  // Suit un ami ; en roulant, la carte revient sur toi au bout de vingt secondes.
+  follow(id) { this.mode = 'friend'; this.friend = id; this.since = performance.now(); this.hold = 0; this.map.stop(); }
   look(p) { this.mode = 'free'; this.map.stop(); this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); this.map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(13.5, this.map.getZoom()), bearing: 0, pitch: 0, duration: this.still ? 0 : 700 }); }
   center() { const c = this.map.getCenter(); return { lat: c.lat, lon: ((c.lng + 540) % 360) - 180 }; }
   update(people) {
@@ -99,16 +101,17 @@ export class CarMap {
     for (const p of people) {
       if (p.lat == null) continue;
       seen.add(p.id);
-      let c = this.cars.get(p.id);
+      let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`;
+      if (c && !p.mine && c.look !== look) { c.look = look; c.el.firstChild.replaceChildren(p.face()); }
       if (!c) {
         const el = document.createElement('div');
         if (p.mine) { el.innerHTML = `<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" class="halo"/><g stroke="#0c0a12" stroke-width="3" stroke-linejoin="round">${TOP[p.car] ?? TOP.auto}</g></svg>`; el.style.setProperty('--c', p.color); }
         else {
           el.innerHTML = '<span class="dot"></span><em></em>';
           el.style.setProperty('--c', p.color);
-          el.firstChild.append(car(p.car)); el.lastChild.textContent = p.name;
+          el.firstChild.append(p.face()); el.lastChild.textContent = p.name;
         }
-        c = { lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
+        c = { look, lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
         el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.mine ? 'Toi' : p.name);
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);
@@ -120,6 +123,8 @@ export class CarMap {
     }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.m.remove(); this.cars.delete(id); }
   }
+  // Avatar changé : on refait la pastille au prochain passage.
+  fresh(id) { this.cars.get(id)?.m.remove(); this.cars.delete(id); }
   tick(dt) {
     const k = 1 - Math.exp(-dt * 5);
     let me = null;
@@ -135,6 +140,11 @@ export class CarMap {
     const foot = document.querySelector('footer').offsetHeight, head = document.querySelector('header').offsetHeight;
     if (this.mode === 'me' && me) {
       this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? 14.8, bearing: this.still ? 0 : me.h, pitch: this.still ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+    } else if (this.mode === 'friend') {
+      const c = this.cars.get(this.friend);
+      if (!c || (me?.to.speed > 3 && performance.now() - this.since > 20_000)) { this.mode = 'me'; this.onMode?.(); return; }
+      const now = this.map.getCenter(), k2 = Math.min(1, dt * 6);
+      this.map.jumpTo({ center: [now.lng + (c.lon - now.lng) * k2, now.lat + (c.lat - now.lat) * k2], zoom: Math.max(14, this.map.getZoom()), bearing: 0, pitch: 0, padding: { top: Math.min(head, h * .3), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'all' && this.cars.size && performance.now() > (this.next ?? 0)) {
       this.next = performance.now() + 1500;
       const b = new maplibregl.LngLatBounds();

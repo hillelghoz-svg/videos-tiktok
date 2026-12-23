@@ -6,7 +6,9 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
     npm start      # http://localhost:3000
     npm test
 
-- `server.js` : fichiers + positions en direct. Tout est en mémoire, aucune position n'est enregistrée.
+- `server.js` : fichiers + positions en direct, gardées en mémoire seulement.
+- `store.js`, `accounts.js` : comptes (prénom, personnage ou photo, amis, messages, total de kilomètres). Postgres si `DATABASE_URL` existe, sinon SQLite en mémoire, effacé à chaque redémarrage. Pas de mot de passe : une clé secrète reste sur le téléphone, le serveur n'en garde que l'empreinte. Messages effacés après 90 jours. La photo n'est donnée qu'aux amis et au convoi ; le classement ne montre que prénom, personnage et kilomètres.
+- `public/faces.js` : les douze personnages. `public/social.js` : profil, amis, messages, classement.
 - `geo.js` : recherche d'adresses (Géoplateforme de l'IGN pour la France et les propositions pendant la frappe, Nominatim pour le reste du monde, seulement après « Chercher ») et itinéraire (OSRM). Ce sont des serveurs publics : pour beaucoup d'utilisateurs, régler `GEOPF_URL`, `NOMINATIM_URL` et `OSRM_URL` vers d'autres.
 - `public/voice.js`, `public/voix/` : voix de synthèse enregistrées à l'avance avec Supertonic 3 (Supertone, licence OpenRAIL-M) par `tools/voix.py`, à relancer si `PHRASES` ou `NAMES` changent (et augmenter le `?v=`).
 - `public/assistant.js` : copilote vocal. Le navigateur transforme la voix en texte, puis une liste de règles reconnaît la demande. Aucun service payant.
@@ -19,4 +21,4 @@ Signalement « contrôle » : une zone de 3 km de large posée sur une grille fi
 
 En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
-Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS.
+Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT).

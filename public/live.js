@@ -1,4 +1,5 @@
 // Vrai groupe : positions GPS du téléphone, envoyées au serveur.
+import { metres } from './logic.js';
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
   create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
@@ -50,7 +51,8 @@ export class Live {
     this.timer = setTimeout(() => this.open(), this.wait);
     this.wait = Math.min(this.wait * 1.7, 15_000);
   }
-  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {} }
+  // Le second exemplaire sert à revenir si l'onglet a été fermé par erreur.
+  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem('dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, at: Date.now() })); } catch {} }
   // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, repartira au retour du réseau.
   send(m) {
     if (m.t === 'sos' && (m.on || m.id === this.id)) this.urgent = m;
@@ -66,7 +68,10 @@ export class Live {
       if (c.accuracy == null || c.accuracy < 100) this.on.fix({ lat: c.latitude, lon: c.longitude });
       if (now - (this.sent ?? 0) < 900) return;
       this.sent = now;
-      this.last = { t: 'pos', lat: c.latitude, lon: c.longitude, speed: c.speed ?? 0, heading: c.heading ?? null };
+      // Certains téléphones ne donnent pas la vitesse : on la déduit de deux points.
+      const here = { lat: c.latitude, lon: c.longitude }, dt = (now - (this.was?.at ?? 0)) / 1000, v = c.speed ?? (dt < 10 && metres(this.was, here) > 5 ? Math.min(60, metres(this.was, here) / dt) : 0);
+      this.was = { ...here, at: now };
+      this.last = { t: 'pos', ...here, speed: v, heading: c.heading ?? null };
       if (this.id) this.send(this.last);
     }, e => { if (e.code !== 3) this.last = null; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
   }
@@ -98,6 +103,6 @@ export class Live {
     navigator.geolocation.clearWatch(this.geo);
     document.removeEventListener('visibilitychange', this.vis);
     this.lock?.release?.().catch(() => {});
-    try { sessionStorage.removeItem('groupe'); } catch {}
+    try { sessionStorage.removeItem('groupe'); localStorage.removeItem('dernier'); } catch {}
   }
 }

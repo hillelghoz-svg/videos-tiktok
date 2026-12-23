@@ -1,0 +1,195 @@
+// Compte, amis, messages et classement. Sans serveur (démo), tout est simulé sur le téléphone.
+import { face, drawn, FACES } from './faces.js';
+import { km } from './logic.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'button'; b.append(...[kids].flat()); b.addEventListener('click', act); return b; };
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+export const avatar = (p, cls = 'dot') => { const d = el('span', cls); d.append(face(p)); if (p.tint) d.style.setProperty('--c', p.tint); return d; };
+const FAIL = { off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
+
+function demoApi() {
+  const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1;
+  const people = [['Sofiane', 3, 1840e3], ['Maëlle', 4, 1212e3], ['Léa', 6, 986e3], ['Karim', 2, 754e3], ['Max', 5, 611e3], ['Inès', 9, 402e3], ['Tom', 11, 95e3]];
+  return async (path, body) => {
+    const [p, q] = path.split('?'), code = new URLSearchParams(q).get('with') ?? body?.with ?? body?.code;
+    if (p === 'ranking') { const top = [...people.map(([name, skin, metres]) => ({ name, skin, metres })), { name: S.me.name || 'Toi', skin: S.me.skin, metres: 126e3, me: true }].sort((a, b) => b.metres - a.metres); return { total: top.length, rank: top.findIndex(r => r.me) + 1, metres: 126e3, top }; }
+    if (p === 'friends') return body ? { why: 'code', ok: true } : [{ code: 'LEADEMO', name: 'Léa', skin: 6, state: 'ok', fresh, metres: 986e3 }, { code: 'MAXDEMO', name: 'Max', skin: 5, state: 'ok', fresh: 0, metres: 611e3 }];
+    if (p === 'talk') { const l = talk[code] ??= []; if (body) { const n = { id: Math.random() + '', mine: true, text: body.text, at: Date.now() }; l.push(n); setTimeout(() => l.push({ id: Math.random() + '', mine: false, text: 'Reçu ! (réponse simulée)', at: Date.now() }), 2500); return n; } if (code === 'LEADEMO') fresh = 0; return l.filter(n => n.at > +(new URLSearchParams(q).get('after') ?? 0)); }
+    if (p === 'me') return { me: { code: 'DEMO', shown: true }, fresh: { notes: fresh, asks: 0 } };
+    return {};
+  };
+}
+// me : ce que le téléphone sait de moi, même sans réseau.
+export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0 };
+if (!FACES[S.me.skin]) S.me.skin = 0;
+if (!localStorage.getItem('profil')) S.me.skin = Math.floor(Math.random() * FACES.length);
+let api = null, hooks = {}, simulated = false;
+export const myFace = () => ({ skin: S.me.skin, local: S.me.picture });
+
+async function call(path, body, method = body ? 'POST' : 'GET') {
+  const r = await fetch('api/' + path, { method, cache: 'no-store', headers: S.key ? { authorization: 'Bearer ' + S.key } : {}, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  throw Object.assign(new Error(j.why ?? 'error'), { status: r.status, why: j.why ?? 'error' });
+}
+// Crée le compte au premier besoin. Si la base a été remise à zéro, on le recrée avec le profil gardé ici.
+let making = null;
+export function ensure() {
+  if (simulated) return Promise.resolve();
+  return making ??= (async () => {
+    if (S.key && S.account) return;
+    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; S.key = null; } }
+    const r = await call('account', { name: S.me.name, skin: S.me.skin });
+    S.key = r.key; S.account = r.me; keep('compte', S.key);
+    if (S.me.picture) S.account = (await call('me', { picture: S.me.picture })).me;
+    if (S.me.shown === false) S.account = (await call('me', { shown: false })).me;
+  })().finally(() => { making = null; });
+}
+const ask = async (path, body, method) => { if (simulated) return api(path, body); await ensure(); return call(path, body, method); };
+let pushing = Promise.resolve();
+function push(change) { // modifications du profil : gardées ici d'abord, puis envoyées si le compte existe
+  Object.assign(S.me, change); const { name, skin, picture, shown } = S.me; keep('profil', { name, skin, picture, shown }); hooks.changed?.(); paintProfile();
+  if (simulated || !S.key) return;
+  const send = 'picture' in change ? (change.picture ? { picture } : { skin }) : change;
+  pushing = pushing.then(async () => { await ensure(); S.account = (await call('me', send)).me; hooks.synced?.(); }).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error));
+}
+export function rename(name) { if (name && name !== S.me.name) push({ name }); }
+const note = (id, t) => { $(id).textContent = t ?? ''; };
+const when = t => new Date(t).toLocaleString('fr-FR', { ...(Date.now() - t > 72e6 && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' });
+const open = id => { if (!$(id).open) $(id).showModal(); };
+
+function badge() {
+  const n = S.fresh.notes + S.fresh.asks;
+  for (const b of document.querySelectorAll('.badge')) { const v = b.dataset.of === 'group' ? S.groupFresh : n; b.hidden = !v; b.textContent = v > 9 ? '9+' : v; b.setAttribute('aria-label', `${v} non lu${v > 1 ? 's' : ''}`); }
+}
+
+/* Profil */
+let shownFace = null;
+export function openProfile() { paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error)); }
+function paintProfile() {
+  $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? ''}`;
+  // On ne redessine que si l'avatar change : refaire le bouton pendant un appui ferait perdre cet appui.
+  if (look !== shownFace) { shownFace = look; for (const b of document.querySelectorAll('.me-face')) b.replaceChildren(avatar(myFace())); }
+  for (const b of $('skins').children) b.setAttribute('aria-pressed', !S.me.picture && +b.value === S.me.skin);
+  $('photoOff').hidden = !S.me.picture;
+  $('mycode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '…';
+  const on = S.me.shown !== false; $('shown').setAttribute('aria-checked', on); $('shown').textContent = on ? 'Oui' : 'Non';
+  $('account').hidden = simulated;
+}
+// Réduit la photo sur le téléphone : carré de 160 points. Le lieu et la date contenus dans l'original disparaissent.
+async function shrink(file) {
+  const url = URL.createObjectURL(file), i = new Image();
+  try { await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = url; }); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const n = Math.min(i.naturalWidth, i.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 160;
+  const x = c.getContext('2d'); x.fillStyle = '#262033'; x.fillRect(0, 0, 160, 160); x.imageSmoothingQuality = 'high';
+  x.drawImage(i, (i.naturalWidth - n) / 2, (i.naturalHeight - n) / 2, n, n, 0, 0, 160, 160);
+  return c.toDataURL('image/jpeg', .82);
+}
+
+/* Classement */
+export async function openRanking() {
+  open('ranking'); $('rows').replaceChildren(); note('rankNote', 'Chargement…');
+  try {
+    const r = await ask('ranking');
+    $('myrank').replaceChildren(el('b', '', r.rank ? `${r.rank}${r.rank === 1 ? 'er' : 'e'}` : '–'), el('span', '', r.rank ? `sur ${r.total}, avec ${km(r.metres)}` : S.me.shown === false ? 'Tu as choisi de ne pas apparaître.' : `${km(r.metres)} parcourus. Roule avec l'application pour entrer dans le classement.`));
+    $('rows').replaceChildren(...r.top.map((p, i) => { const li = el('li', p.me ? 'me' : ''); li.append(el('b', 'rank', i + 1), avatar({ ...p, ...(p.me && myFace()) }), el('span', '', p.name), el('b', '', km(p.metres))); return li; }));
+    note('rankNote', (simulated ? 'Démo : classement inventé. ' : '') + 'Kilomètres comptés pendant les trajets avec l’application. Seuls le prénom, le personnage et les kilomètres sont visibles, jamais ta photo ni tes trajets.');
+  } catch (e) { note('rankNote', FAIL[e.why] ?? FAIL.error); }
+}
+
+/* Amis */
+export async function loadFriends() { S.friends = await ask('friends'); return S.friends; }
+export async function openFriends() { open('friends'); note('friendNote'); await paintFriends(); }
+async function paintFriends() {
+  try {
+    await loadFriends(); $('friendCode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '';
+    const order = f => (f.state === 'asked' ? 0 : f.fresh ? 1 : f.state === 'ok' ? 2 : 3);
+    $('friendList').replaceChildren(...[...S.friends].sort((a, b) => order(a) - order(b) || (b.last ?? 0) - (a.last ?? 0)).map(f => {
+      const li = el('li'), t = el('span', '', f.name), say = f.state === 'asked' ? 'veut être ton ami' : f.state === 'sent' ? 'demande envoyée' : f.metres != null ? km(f.metres) + ' au compteur' : 'ami';
+      t.append(el('small', '', say));
+      if (f.state === 'asked') li.append(avatar(f), t, button('Accepter', () => answer(f, 'yes'), 'yes'), button('Refuser', () => answer(f, 'no')));
+      else if (f.state === 'sent') li.append(avatar(f), t, button('Annuler', () => answer(f, 'no')));
+      else { const b = button([avatar(f), t], () => openChat(f), 'who'); if (f.fresh) b.append(el('i', 'count', f.fresh)); li.append(b); }
+      return li;
+    }));
+    if (!S.friends.length) $('friendList').append(el('li', 'none', 'Aucun ami pour l’instant. Donne-lui ton code, ou écris le sien.'));
+    refresh();
+  } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); }
+}
+async function answer(f, what) { try { await ask('friends', { code: f.code, what }); } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); } paintFriends(); }
+const ASKED = { sent: 'Demande envoyée. Vous pourrez vous écrire dès qu’elle est acceptée.', ok: 'Vous êtes amis !', code: 'Aucun compte avec ce code. Vérifie les sept caractères.', self: 'C’est ton propre code.', full: 'Ta liste d’amis est pleine.' };
+export async function addFriend(code) { try { const r = await ask('friends', { code }); await loadFriends().catch(() => {}); return simulated ? 'Dans la démo, on ne peut pas ajouter d’amis.' : ASKED[r.why] ?? FAIL.error; } catch (e) { return FAIL[e.why] ?? FAIL.error; } }
+
+/* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
+let chat = null, poll;
+export function openChat(f) {
+  chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
+  $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated;
+  $('lines').replaceChildren(); note('chatNote', f ? '' : 'Effacé à la fin du trajet.');
+  open('chatbox'); clearTimeout(poll);
+  if (f) load(); else { S.group.forEach(line); S.groupFresh = 0; badge(); }
+}
+function line(n) {
+  const li = el('li', n.mine ? 'mine' : ''); if (chat.group && !n.mine) li.append(el('b', '', n.name)); li.append(el('p', '', n.text), el('time', '', when(n.at)));
+  const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; box.append(li); if (low || n.mine) box.scrollTop = box.scrollHeight;
+}
+async function load() {
+  const c = chat;
+  try {
+    const l = await ask(`talk?with=${encodeURIComponent(c.code)}${c.last ? '&after=' + (c.last - 1) : ''}`);
+    if (c !== chat) return;
+    for (const n of l) { if (c.ids.has(n.id)) continue; c.ids.add(n.id); c.last = Math.max(c.last, n.at); line(n); }
+    if (!c.ids.size) note('chatNote', 'Écris le premier message.'); else note('chatNote', '');
+  } catch (e) { if (c !== chat) return; note('chatNote', e.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[e.why] ?? FAIL.error); if (e.why === 'friend') return; }
+  if (c === chat && $('chatbox').open) poll = setTimeout(load, document.hidden ? 20_000 : 4000);
+}
+export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
+export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
+
+export async function refresh() {
+  if (!simulated && !S.key) return;
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; S.fresh = r.fresh; badge(); } catch {}
+}
+export function start(h, isDemo) {
+  hooks = h; simulated = isDemo; if (simulated) api = demoApi();
+  paintProfile(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 25_000);
+}
+
+/* Boutons */
+$('skins').append(...FACES.map(([label], i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
+$('photo').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
+$('photoOff').addEventListener('click', () => push({ picture: null }));
+$('shown').addEventListener('click', () => push({ shown: S.me.shown === false }));
+const copy = async (b, t) => { const was = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch { b.textContent = t; } setTimeout(() => { b.textContent = was; }, 2500); };
+$('copyCode').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? '')); $('copyCode2').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? ''));
+$('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key));
+$('restore').addEventListener('submit', async e => {
+  e.preventDefault(); const k = $('oldKey').value.trim(), was = S.key; if (!k) return;
+  S.key = k;
+  try { const r = await call('me'); keep('compte', k); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
+});
+let sure;
+$('eraseMe').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore : tout sera effacé'; clearTimeout(sure); sure = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Supprimer mon compte'; }, 4000); return; }
+  clearTimeout(sure); b.classList.remove('sure'); b.textContent = 'Supprimer mon compte';
+  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('compte', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
+});
+$('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
+$('unfriend').addEventListener('click', async e => {
+  const b = e.currentTarget; if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sûr ?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Retirer'; }, 4000); return; }
+  b.classList.remove('sure'); b.textContent = 'Retirer';
+  const code = chat?.code; $('chatbox').close(); await answer({ code }, 'no');
+});
+$('write').addEventListener('submit', async e => {
+  e.preventDefault(); const t = $('text').value.trim(), c = chat; if (!t) return;
+  $('text').value = '';
+  if (c.group) { if (!hooks.group(t)) { $('text').value = t; note('chatNote', 'Pas de réseau, rien n’est parti.'); } return; }
+  try { const n = await ask('talk', { with: c.code, text: t }); if (c === chat && !c.ids.has(n.id)) { c.ids.add(n.id); c.last = Math.max(c.last, n.at); line(n); note('chatNote', ''); } } catch (x) { if (c === chat) { $('text').value = t; note('chatNote', x.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[x.why] ?? 'Pas parti. Vérifie ta connexion.'); } }
+});
+$('chatbox').addEventListener('close', () => { chat = null; clearTimeout(poll); if ($('friends').open) paintFriends(); else refresh(); });
+for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => ({ profile: openProfile, ranking: openRanking, friends: openFriends, group: () => openChat(null) })[b.dataset.open]());

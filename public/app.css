@@ -90,7 +90,7 @@ button,input,#bigcode,#alert,#warn{border-radius:6px}
 footer{border-radius:0;border-top:4px solid var(--rose);background:#15121f}
 #speed{border:4px solid var(--sun)}
 #strip li{border-radius:6px;font-weight:700}
-.dot{border-radius:50%}.car .dot{border:3px solid #0c0a12;box-shadow:0 0 0 3px #fff}
+.dot{border-radius:50%;overflow:hidden}.car .dot{border:3px solid #0c0a12;box-shadow:0 0 0 3px #fff}
 .car em{border-radius:4px;background:#0c0a12}
 .car.far .dot{border-color:#0c0a12;box-shadow:0 0 0 5px var(--red)}.car.me svg{filter:none}
 #alert{font:400 clamp(24px,7.500vw,32px)/1.150 var(--num);background:#0c0a12;color:var(--sun);border-left:0;box-shadow:0 0 0 3px var(--sun),0 8px 24px #000a}
@@ -220,3 +220,37 @@ footer.far #panel{border-color:var(--red)}
 @media(max-height:620px) and (orientation:portrait){#panel{gap:8px;padding-top:8px}#speed{width:60px;height:60px}#speed b{font-size:24px}#speed span{font-size:12px}.acts button{min-height:56px}#tabs button{min-height:52px}#eta b{font-size:24px}#eta.long b{font-size:20px}}
 @media(max-width:350px){#tabs button{font-size:13px}.now{gap:8px}#eta b{font-size:22px}#eta span{font-size:14px}.acts button{font-size:14px}}
 @media(orientation:landscape) and (max-height:520px){footer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;background:#15121f;border-right:4px solid var(--rose);overflow-y:auto}#panel{border:0;box-shadow:none;padding-block:8px;gap:8px}#strip{display:none}#tabs button{min-height:52px}#credit{left:calc(min(380px,50%) + 8px);bottom:4px}.page{left:min(380px,50%);bottom:0}.paged #alert,#ears,.paged #ears{left:calc(min(380px,50%) + 12px);bottom:12px}}
+
+
+/* Profil, amis, messages, classement, virages */
+.face{width:100%;height:100%;display:block;object-fit:cover;fill:initial;stroke:initial;stroke-width:initial}
+button svg.face{width:100%;height:100%;stroke:none;fill:none}
+.dot{border:2px solid var(--c,#8a80a3);background:#262033;width:38px;height:38px}
+.car .dot{border:4px solid var(--c);width:46px;height:46px;margin:-2px;background:#262033}.car.far .dot{border-color:var(--red)}
+.car.me .dot{border:0}
+.big{display:block;width:128px;height:128px;border-radius:50%;overflow:hidden;border:4px solid var(--sun);box-shadow:0 0 0 4px #0c0a12;margin:auto}
+#profile>#myface{display:block}
+.who-row{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center}.me-face{display:block}.who-row .me-face{padding:0;width:54px;height:54px;border:0;background:none;border-radius:50%}.who-row .dot{width:54px;height:54px;border:3px solid var(--sun)}
+.profile-row{display:flex;align-items:center;gap:14px;text-align:left;min-height:72px}.profile-row small{display:block;font-weight:500;color:var(--soft);font-size:15px}.profile-row .dot{width:48px;height:48px}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trio button{padding:0 6px;font-size:15px}
+.duo-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.duo-row button{padding:6px 10px}
+button:has(>.badge){position:relative}.count{font:700 13px/22px Barlow,sans-serif;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--red);color:#0c0a12;display:inline-block;text-align:center}.badge{position:absolute;top:-6px;right:-4px}#tabs .badge{top:0;right:8px}
+#skins{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#skins button{padding:0;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid #0c0a12;box-shadow:0 0 0 1px #ffffff40}#skins [aria-pressed=true]{box-shadow:0 0 0 4px var(--sun)}
+#account{display:grid;gap:12px}.inline{display:grid;grid-template-columns:1fr auto;gap:8px}#eraseMe{background:none;color:#ff9d9d}#eraseMe.sure{color:#0c0a12}
+#mycode,#friendCode{font:400 20px var(--num);letter-spacing:.1em;color:var(--sun)!important}
+#shown[aria-checked=true]{background:var(--sun);border-color:var(--sun);color:#0c0a12}
+#myrank{background:#0c0a12;border-radius:6px;padding:14px 16px;display:flex;gap:14px;align-items:center}#myrank:empty{display:none}#myrank b{font:400 40px/1 var(--num);color:var(--sun)}
+#rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}#rows li{display:grid;grid-template-columns:34px auto 1fr auto;gap:12px;align-items:center;padding:8px 10px;background:var(--plum);border-radius:6px}#rows li>span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#rows b{font:400 18px var(--num);white-space:nowrap}#rows .me{background:var(--sun);color:#0c0a12}#rows li:nth-child(-n+3) .rank{font-size:26px}
+#friendList{list-style:none;margin:0;padding:0;display:grid;gap:8px}#friendList li{display:flex;flex-wrap:wrap;align-items:center;gap:10px}#friendList li>span:nth-child(2){flex:1 1 120px;font-weight:700}#friendList small{display:block;font-weight:500;color:var(--soft);font-size:15px}#friendList .who{flex:1;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px}#friendList .who>span:nth-child(2){flex:1}#friendList .yes{background:var(--sun);border-color:var(--sun);color:#0c0a12}
+#chatbox{height:92%}#chatbox .top{gap:10px;justify-content:flex-start}#chatbox h2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#unfriend{font-size:14px;min-height:44px;padding:0 12px;background:none;color:var(--soft)}
+#lines{list-style:none;margin:0;padding:0;flex:1 1 0;min-height:100px;overflow:auto;display:flex;flex-direction:column;gap:8px}#lines li{align-self:flex-start;max-width:84%;background:var(--plum);border-radius:14px 14px 14px 3px;padding:8px 14px}#lines .mine{align-self:flex-end;background:#ff8fc0;color:#0c0a12;border-radius:14px 14px 3px 14px}#lines p{margin:0;font-size:18px;overflow-wrap:anywhere}#lines time{font-size:13px;opacity:.8}#lines b{font-size:14px;color:var(--sun)}
+#list .add{padding:0;width:44px;min-height:44px;display:grid;place-items:center;flex:none;color:var(--cyan)}
+#qr svg{width:min(100%,280px);height:auto;margin:auto;border-radius:6px}
+#strip li{padding:0;background:none}#strip button{display:flex;align-items:center;gap:8px;min-height:44px;padding:3px 12px 3px 4px;font-size:18px;border:0}#strip .far button{background:var(--red);color:#0c0a12}
+#turn{display:grid;grid-template-columns:auto auto 1fr;gap:12px;align-items:center;width:100%;background:#0c0a12;box-shadow:0 0 0 3px var(--sun),0 6px 20px #000a;border-radius:6px;padding:8px 14px}#turnIcon .i{width:46px;height:46px;color:var(--sun);stroke-width:2.800}#turnFar{font:400 28px/1.1 var(--num);white-space:nowrap}#turnName{font-weight:700;font-size:17px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.paged #turn{display:none}
+#helpToo{background:#d81e3a;border:0}
+@media(max-height:700px) and (orientation:portrait),(max-height:520px){#drive.busy #turn{display:none}}
+@media(orientation:landscape) and (max-height:520px){.who-row{grid-column:1!important}#start .trio{grid-column:1/-1}#start #cars{grid-row:auto}}
+.who-row #name{grid-column:2}#pill b{display:none}
+@media(max-height:620px) and (orientation:portrait){#scene{min-height:96px!important;flex-basis:96px!important}}

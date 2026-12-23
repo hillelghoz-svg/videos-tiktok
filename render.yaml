@@ -1,4 +1,12 @@
 # Hébergement gratuit sur https://render.com : New > Blueprint, puis choisir ce dépôt.
+databases:
+  - name: gps-entre-amis-base
+    plan: free
+    region: frankfurt
+    databaseName: gps_entre_amis_base
+    user: gps_entre_amis_base_user
+    postgresMajorVersion: "17"
+    ipAllowList: []
 services:
   - type: web
     name: gps-entre-amis
@@ -14,3 +22,7 @@ services:
         value: 22.24.0
       - key: TRUST_PROXY
         value: cf-connecting-ip
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gps-entre-amis-base
+          property: connectionString

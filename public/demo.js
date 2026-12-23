@@ -16,7 +16,7 @@ export class Demo {
   start(who, lead, code) {
     this.hazards = []; this.plan = [[12, () => this.said('lea', 'devant')], [48, () => this.warn('ines', 'controle', 2600)], [75, () => this.poll('max', 'cafe')], [105, () => this.warn('lea', 'objet', 900)]];
     this.code = code; this.lead = lead; this.max = 1000; this.t = 0;
-    this.cars = [{ id: 'moi', ...who, s: 500, gap: 0, from: 0 }, ...FRIENDS.map(([id, n, gap, car, color], i) => ({ id, name: n, car, color, gap, s: 500 + gap, from: lead === 'max' ? 0 : 1.5 + i * 1.3 }))];
+    this.cars = [{ id: 'moi', ...who, s: 500, gap: 0, from: 0 }, ...FRIENDS.map(([id, n, gap, car, color], i) => ({ id, name: n, car, color, skin: { lea: 6, max: 5, ines: 9, sam: 7 }[id], gap, s: 500 + gap, from: lead === 'max' ? 0 : 1.5 + i * 1.3 }))];
     this.on.link(true); this.on.gps(true);
     let prev = performance.now();
     this.timer = setInterval(() => { const n = performance.now(); this.step(Math.min(.5, (n - prev) / 1000)); prev = n; }, 100);
@@ -46,7 +46,7 @@ export class Demo {
     const members = this.cars.filter(c => c.from <= this.t).map(c => {
       const a = this.point(c.s - 14), b = this.point(c.s + 14), p = this.point(c.s);
       const heading = (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
-      return { id: c.id, name: c.name, car: c.car, color: c.color, ...(c.sos && { sos: c.sos }), lon: p.lon, lat: p.lat, speed: c.v, heading, age: 0, online: true };
+      return { id: c.id, name: c.name, car: c.car, color: c.color, skin: c.skin, ...(c.sos && { sos: c.sos }), lon: p.lon, lat: p.lat, speed: c.v, heading, age: 0, online: true };
     });
     this.on.state({ code: this.code, me: 'moi', lead: this.lead, limit: this.max, meet: this.meet ?? null, dest: this.dest ?? null, hazards: this.hazards, vote: this.vote ? { ...this.vote, left: (this.vote.end - this.t) * 1000 } : null, clock: this.t * 1000 * SPEEDUP, members });
   }
@@ -84,6 +84,7 @@ export class Demo {
     else if (m.t === 'say') this.soon(2.500, () => this.said('lea', 'ok'));
     else if (m.t === 'sos') { const c = this.cars.find(c => c.id === (m.id ?? 'moi')); if (c) c.sos = m.on ? this.point(c.s) : null; if (m.on) this.soon(3, () => this.said('max', 'ok')); }
     else if (m.t === 'meet' && lead) this.meet = m.lat == null ? null : { lat: m.lat, lon: m.lon };
+    else if (m.t === 'dest') { this.dest = null; this.on.event({ t: 'route', route: null }); }
     else if (m.t === 'hazard') this.warn('moi', m.k, 0);
     else if (m.t === 'clear') this.hazards = this.hazards.filter(h => h.id !== m.id);
     else if (m.t === 'vote') this.poll('moi', m.k);

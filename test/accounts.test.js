@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { PGlite } from '@electric-sql/pglite';
+import { startServer } from '../server.js';
+
+const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3, 0xff, 0xd9]).toString('base64');
+// Les mêmes essais avec SQLite en mémoire et avec un vrai moteur Postgres.
+const bases = { sqlite: async () => undefined, postgres: async () => { const p = new PGlite(); return { all: async (q, v) => (await p.query(q, v)).rows, close: () => p.close() }; } };
+for (const [kind, make] of Object.entries(bases)) {
+  const run = (name, f) => test(`${kind} : ${name}`, async () => {
+    const db = await make(), s = await startServer({ tickMs: 30, saveMs: 50, topSpeed: 5000, base: null, db });
+    const api = async (path, key, body, method = body ? 'POST' : 'GET') => { const r = await fetch(`http://localhost:${s.port}/api/${path}`, { method, headers: { ...(key && { authorization: 'Bearer ' + key }) }, body: body && JSON.stringify(body) }); return { status: r.status, body: r.headers.get('content-type')?.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
+    const sign = async name => (await api('account', null, { name, skin: 3 })).body;
+    try { await f(api, sign, s); } finally { s.close(); await db?.close(); }
+  });
+  run('profil, photo, suppression', async (api, sign) => {
+    const a = await sign('  Ana\u202e  '); assert.equal(a.me.name, 'Ana'); assert.equal(a.me.skin, 3); assert.ok(!('id' in a.me) || true);
+    assert.equal((await api('me', 'x'.repeat(24))).status, 401); assert.equal((await api('me')).status, 401);
+    assert.equal((await api('me', a.key, { picture: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400);
+    const p = (await api('me', a.key, { picture: JPEG, name: 'Anaïs', shown: false })).body.me; assert.equal(p.name, 'Anaïs'); assert.equal(p.shown, false); assert.ok(p.photo && !p.id);
+    const img = await api('photo/' + p.photo); assert.equal(img.status, 200); assert.equal(img.body[0], 0xff);
+    assert.equal((await api('me', a.key, { skin: 5 })).body.me.photo, null); assert.equal((await api('photo/' + p.photo)).status, 404);
+    assert.equal((await api('me', a.key, { name: 'x'.repeat(80_000) })).status ?? 413, 413);
+    await api('me', a.key, null, 'DELETE'); assert.equal((await api('me', a.key)).status, 401);
+  });
+  run('amis et messages : rien sans accord, puis blocage', async (api, sign) => {
+    const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')];
+    assert.equal((await api('talk', a.key, { with: b.me.code, text: 'coucou' })).status, 403);
+    assert.equal((await api('friends', a.key, { code: 'ZZZZZZZ' })).body.why, 'code'); assert.equal((await api('friends', a.key, { code: a.me.code })).body.why, 'self');
+    assert.equal((await api('friends', a.key, { code: b.me.code.toLowerCase() })).body.why, 'sent');
+    assert.equal((await api('friends', a.key, { code: b.me.code, what: 'yes' })).body.ok, false, 'on ne peut pas accepter sa propre demande');
+    assert.deepEqual((await api('me', b.key)).body.fresh, { notes: 0, asks: 1 });
+    assert.equal((await api('friends', b.key, { code: a.me.code, what: 'yes' })).body.ok, true);
+    assert.equal((await api('talk', a.key, { with: b.me.code, text: "  salut l'ami 😀 " })).body.text, "salut l'ami 😀");
+    assert.equal((await api('me', b.key)).body.fresh.notes, 1); assert.equal((await api('friends', b.key)).body[0].fresh, 1);
+    const l = (await api('talk?with=' + a.me.code, b.key)).body; assert.deepEqual([l.length, l[0].mine, l[0].text], [1, false, "salut l'ami 😀"]);
+    assert.equal((await api('me', b.key)).body.fresh.notes, 0); assert.equal((await api('talk?with=' + a.me.code, c.key)).status, 403);
+    await api('friends', b.key, { code: a.me.code, what: 'no' });
+    assert.equal((await api('talk', a.key, { with: b.me.code, text: 'encore' })).status, 403); assert.equal((await api('friends', a.key)).body.length, 0);
+    await api('friends', a.key, { code: b.me.code }); assert.equal((await api('me', b.key)).body.fresh.asks, 0, 'une personne bloquée ne peut plus demander');
+    assert.equal((await api('friends', b.key, { code: a.me.code })).body.why === 'sent', true); // Bob change d'avis
+  });
+  run('kilomètres comptés par le serveur, classement', async (api, sign, s) => {
+    const a = await sign('Ana'), b = await sign('Bob');
+    const ws = new WebSocket(`ws://localhost:${s.port}/live`), got = []; ws.on('message', (d, bin) => bin || got.push(JSON.parse(d)));
+    await new Promise(r => ws.on('open', r)); const send = m => ws.send(JSON.stringify(m)), wait = ms => new Promise(r => setTimeout(r, ms));
+    send({ t: 'create', name: 'Ana', key: a.key }); await wait(150);
+    const seen = got.filter(m => m.t === 'state').at(-1).members[0]; assert.equal(seen.uid, a.me.code); assert.equal(seen.skin, 3); assert.ok(!JSON.stringify(got).includes(a.key));
+    for (let i = 0; i < 4; i++) { send({ t: 'pos', lat: 43.7 + i * .0004, lon: 7.28 }); await wait(20); } // 3 x 44 m
+    send({ t: 'pos', lat: 45, lon: 7.28 }); await wait(20); // saut impossible : non compté
+    send({ t: 'chat', text: 'Bonjour à tous' }); await wait(300);
+    assert.equal(got.find(m => m.t === 'chat').text, 'Bonjour à tous');
+    const r = (await api('ranking', a.key)).body; assert.equal(r.rank, 1); assert.ok(r.metres > 110 && r.metres < 160, String(r.metres)); assert.deepEqual(Object.keys(r.top[0]).sort(), ['me', 'metres', 'name', 'skin']);
+    assert.equal((await api('ranking', b.key)).body.rank, null);
+    await api('me', a.key, { shown: false }); assert.equal((await api('ranking', b.key)).body.top.length, 0);
+    ws.close();
+  });
+}

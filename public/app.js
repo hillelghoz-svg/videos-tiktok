@@ -3,9 +3,10 @@ import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap } from './map.js';
 import { Talk } from './talk.js';
-import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard } from './trip.js';
+import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
 import { icon, car } from './icons.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, groupLine, groupReset } from './social.js';
 import { Ears, understand } from './assistant.js';
 
 const $ = id => document.getElementById(id);
@@ -36,10 +37,11 @@ function twice(b, sure, act) {
   b.addEventListener('click', () => { if (b.classList.contains('sure')) { reset(); act(); } else { b.classList.add('sure'); b.textContent = sure; t = setTimeout(reset, 4000); } });
 }
 const colorOf = p => COLORS[p.color] ?? COLORS[0];
-function dot(p) { const d = el('span', 'dot', [...p.name][0].toUpperCase()); d.style.setProperty('--c', colorOf(p)); return d; }
+const dot = p => avatar({ ...p, tint: colorOf(p), ...(p.id && p.id === state?.me && myFace()) });
 
 /* Accueil */
 $('name').value = load('prenom', '');
+$('name').addEventListener('change', () => rename($('name').value.trim()));
 let mine = { car: load('vehicule', 'auto'), color: Number(load('couleur', Math.floor(Math.random() * COLORS.length))) };
 if (!VEHICLES[mine.car]) mine.car = 'auto';
 if (!COLORS[mine.color]) mine.color = 0;
@@ -58,17 +60,22 @@ if (hash.length === CODE) { // invité par un lien : rejoindre devient le bouton
   $('join').classList.add('main'); $('create').classList.remove('main');
 }
 
+let socialized = false;
+function faceChanged() { if (!state) return; if (!demo) link?.send({ t: 'face', key: S.key ?? undefined, skin: S.me.skin }); map?.fresh(state.me); $('strip').replaceChildren(); $('list').replaceChildren(); paint(); }
 // 404 : page d'essai sans serveur, donc démo. Autre échec : le serveur existe mais ne répond pas.
 const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : { down: r.status !== 404 }).catch(() => ({ down: true })).then(h => {
   server = h?.app === 'convoi'; down = !!h?.down;
   $('try').hidden = !server && !down;
-  $('mode').textContent = down ? '' : server ? "Ton groupe voit ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
+  if (!h?.down && !socialized) { socialized = true; social({ changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); }
+  $('mode').textContent = down ? '' : server ? "Ton groupe voit ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
 let ready = probe().then(() => {
   let old; try { old = JSON.parse(sessionStorage.getItem('groupe')); } catch {}
   const resume = server && old?.code && (hash.length !== CODE || hash === old.code);
   recover(resume ? old.code : null); countTrips();
-  if (resume) go('join', old.code, { name: old.name, car: old.car, color: old.color }, old.token); // page rechargée en route
+  let last; try { last = JSON.parse(localStorage.getItem('dernier')); } catch {}
+  if (!resume && server && last?.code && Date.now() - last.at < 12 * 3600_000) { $('rejoin').hidden = false; $('rejoin').onclick = () => { $('rejoin').hidden = true; go('join', last.code, { name: load('prenom', '') || 'Toi', ...mine, skin: S.me.skin, ...(S.key && { key: S.key }) }, last.token); }; }
+  if (resume) go('join', old.code, { name: old.name, car: old.car, color: old.color, skin: S.me.skin, ...(S.key && { key: S.key }) }, old.token); // page rechargée en route
 });
 
 $('start').addEventListener('submit', e => { e.preventDefault(); enter($('code').value ? 'join' : 'create'); });
@@ -97,19 +104,22 @@ async function enter(what, simulate) {
   $('err').textContent = '';
   if (!name && !simulate) { $('err').textContent = "Écris ton prénom pour que tes amis te reconnaissent."; return $('name').focus(); }
   if (what === 'join' && code.length !== CODE) { $('err').textContent = 'Le code fait huit caractères.'; return $('code').focus(); }
-  store('prenom', name);
-  go(what, code, { name: name || 'Toi', ...mine }, null, simulate || !server);
+  store('prenom', name); if (name) rename(name);
+  // Le compte sert aux kilomètres et aux amis ; s'il ne répond pas, on part quand même.
+  if (!simulate && server) await Promise.race([ensure().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  if (link) return;
+  go(what, code, { name: name || 'Toi', ...mine, skin: S.me.skin, ...(!simulate && S.key && { key: S.key }) }, null, simulate || !server);
 }
 async function go(what, code, who, token, simulate = false) {
   if (link) return;
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
   const on = { state: onState, event: onEvent, sound: b => talk?.play(b), refused, fix: p => trip?.add(p, Date.now()), link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalkers([]); } }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
-  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = null; trip = null; strayed = 0; setTalkers([]); show('carte');
+  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = null; trip = null; strayed = 0; groupReset(); setTalkers([]); show('carte');
   link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on);
-    $('home').hidden = true; $('drive').hidden = false;
+    $('home').hidden = true; $('drive').hidden = false; history.pushState(null, '', location.href); wheel = Date.now();
     map = new CarMap($('map'), { demo, onFree: paintView });
   } catch (e) { console.error(e); quit("La carte n'a pas pu s'ouvrir sur cet appareil."); return; }
   $('online').textContent = $('sum').firstChild.textContent = 'Connexion…'; $('codeTop').textContent = $('bigcode').textContent = $('clock').textContent = $('sum').lastChild.textContent = ''; $('strip').replaceChildren();
@@ -119,7 +129,7 @@ async function go(what, code, who, token, simulate = false) {
   what === 'create' ? link.create(who) : link.join(code, who, token);
 }
 function refused(why) { quit(REFUSED[why] ?? 'Impossible de rejoindre ce groupe.'); }
-function quit(msg = '') {
+function quit(msg = '', left = false) {
   clearTimeout(later); red = 0; endTalk(); speech(null);
   if (!demo && location.hash) history.replaceState(null, '', location.pathname);
   const done = trip?.finish();
@@ -130,7 +140,7 @@ function quit(msg = '') {
   $('list').replaceChildren(); for (const i of ['alert', 'sos', 'vote']) $(i).hidden = true;
   $('drive').hidden = true; $('home').hidden = false; $('err').textContent = msg;
   countTrips();
-  if (done) openTrip(done, true);
+  if (done) openTrip(done, true); else if (left) $('err').textContent = 'Trajet terminé. Moins de 300 m parcourus : il n’est pas enregistré.';
 }
 
 /* En route */
@@ -184,18 +194,21 @@ function onState(s) {
     ...(s.hazards ?? []).filter(h => HAZARDS[h.k]).map(h => pin(h.id, h, h.k, 'danger', HAZARDS[h.k][0], () => askClear(h))),
     ...s.members.filter(p => p.sos?.lat != null).map(p => pin('sos' + p.id, p.sos, 'sos', 'help', `${p.name} a besoin d'aide`, () => map.look(p.sos))),
   ]);
-  map.update(s.members.map(p => ({ ...p, mine: p === me, color: colorOf(p), status: status.get(p.id), talking: talkers.includes(p.id) })));
+  map.update(s.members.map(p => ({ ...p, mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: status.get(p.id), talking: talkers.includes(p.id) })));
   clearTimeout(later);
   const draw = () => { pinged = performance.now(); if (state) paint(); };
   first || performance.now() - pinged > 450 ? draw() : later = setTimeout(draw, 450);
   if (first && s.members.length === 1) show('convoi');
   if (first && load('mainslibres', '') === '1') hands(true);
-  detour(me);
+  detour(me); guide(me); rest(me);
 }
 function onEvent(m) {
   if (!map) return;
-  if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds }; map.route(m.route?.line); if (state) paint(); }
-  else if (m.t === 'said' && QUICK[m.k]) say(QUICK[m.k], 'info', nameOf(m.id), `${nameOf(m.id)} : ${QUICK[m.k]}`);
+  if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds };
+    if (path) path.steps = (m.route.steps ?? []).map(([k, at, name]) => ({ k, name, at: at * path.len / (m.route.metres || path.len), told: 0 })); map.route(m.route?.line); if (state) paint(); }
+  else if (m.t === 'said' && QUICK[m.k]) say(QUICK[m.k], 'info', nameOf(m.id), `${nameOf(m.id)} : ${QUICK[m.k]}`), ['ok', 'merci'].includes(m.k) || act('Répondre OK', () => post({ t: 'say', k: 'ok' }));
+  else if (m.t === 'chats') groupReset(m.list, link.id);
+  else if (m.t === 'chat') { const mine = m.by === state?.me; if (!groupLine(m, mine) && !mine) say(m.name, 'info', m.text, `${m.name} a envoyé un message`); }
   else if (m.t === 'voted') say(m.ok ? `Arrêt ${STOPS[m.k]} validé` : `Pas d'arrêt ${STOPS[m.k]}`, m.ok ? 'back' : 'info', `${m.yes} oui, ${m.no} non`);
   else if (m.t === 'talk') {
     const on = m.on.map(x => x[0]);
@@ -209,6 +222,28 @@ function onEvent(m) {
 const eta = p => { if (!path?.len || !state?.dest || p?.lat == null) return null; const r = remaining(path, p); return { ...r, at: Date.now() + r.left / path.len * path.seconds * 1000 }; };
 const hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${m / 60 | 0} h ${String(m % 60).padStart(2, '0')}`; };
+// Prochain virage : annoncé une première fois à l'avance, puis juste avant.
+function guide(me) {
+  const here = path?.steps?.length && me?.lat != null && live(me) ? remaining(path, me) : null, at = here && path.len - (here.left - here.off);
+  const s = here && here.off < 120 ? path.steps.find(x => x.at > at - 5) : null;
+  $('turn').hidden = !s; if (!s) return;
+  const d = Math.max(0, s.at - at), v = me.speed ?? 0, key = 'v-' + s.k;
+  if ($('turnIcon').dataset.k !== s.k) { $('turnIcon').dataset.k = s.k; $('turnIcon').replaceChildren(icon(s.k[0] === 'r' ? 'v-r' : key)); }
+  write($('turnFar'), d < 30 ? 'Maintenant' : km(d)); write($('turnName'), s.k[0] === 'r' ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.k === 'fin' ? state.dest?.name ?? '' : s.name);
+  if (v < 1.5) return;
+  const early = Math.max(200, Math.min(1500, v * 24)), soon = Math.max(35, v * 6);
+  if (d < soon && s.told < 2) { s.told = 2; speech(PHRASES[key], 'turn'); }
+  else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(`À ${km(d)}, ${PHRASES[key]}`, 'turn', [...script(`x est à ${km(Math.max(10, d))} de toi`).slice(1).map(k => 'a' + k.slice(1)), key]); }
+}
+// Deux heures de conduite sans arrêt de dix minutes : on propose une pause.
+let wheel = Date.now(), slow = 0;
+function rest(me) {
+  const now = Date.now(); if (demo || !me) return;
+  if ((me.speed ?? 0) > 2) slow = 0; else { slow ||= now; if (now - slow > 600_000) wheel = now; }
+  if (now - wheel > 7_200_000 && performance.now() > red) { wheel = now; say('Deux heures de route', 'info', 'On fait une pause ?', PHRASES['dit-pause']); act('Proposer un arrêt', () => $('messages').showModal()); }
+}
+// Ajoute un gros bouton à l'annonce affichée.
+function act(label, f) { if (!$('alert').classList.contains('far')) $('alert').append(button(label, () => { $('alert').hidden = true; f(); })); }
 // Le chef a quitté la route : on demande un nouvel itinéraire, une seule fois tant qu'il n'y est pas revenu.
 let strayed = 0;
 function detour(me) {
@@ -224,8 +259,8 @@ function paint() {
   const dist = p => !live(p) ? (p.lat == null ? 'en attente' : 'hors ligne') : me?.lat == null ? '' : km(metres(me, p));
   $('online').textContent = `${s.members.filter(p => p === me || live(p)).length}/${s.members.length} en ligne`;
   $('codeTop').textContent = s.code;
-  $('bigcode').textContent = s.code.slice(0, 4) + ' ' + s.code.slice(4);
-  $('clock').textContent = `${time(trip.d.ms)} · ${km(trip.d.m)}`;
+  $('bigcode').textContent = s.code.slice(0, 4) + ' ' + s.code.slice(4); if (!$('qr').hidden) drawQr();
+  $('clock').textContent = `Trajet ${time(trip.d.ms)} · ${km(trip.d.m)}`;
   $('speed').firstChild.textContent = Math.round((me?.speed ?? 0) * 3.6);
   const out = s.members.filter(p => status.get(p.id) === 'far');
   const calls = s.members.filter(p => p.sos);
@@ -237,7 +272,11 @@ function paint() {
   else write($('goto').lastChild, s.dest ? (s.noRoute ? 'Itinéraire indisponible' : 'Calcul de l’itinéraire…') : leading ? 'Où va-t-on ?' : 'Pas encore de destination');
   const came = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
   $('sum').lastChild.textContent = !others.length ? 'Partage le code avec tes amis' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${came}/${s.members.length} arrivés` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
-  $('strip').replaceChildren(...others.map(p => { const li = el('li', status.get(p.id)); li.append(dot(p), `${p.name} ${dist(p)}`); return li; }));
+  // Ordre sur la route : seulement si tout le monde suit l'itinéraire.
+  const spots = path && s.members.every(live) ? s.members.map(p => ({ id: p.id, ...remaining(path, p) })) : [];
+  const line = spots.length > 1 && spots.every(x => x.off < 200) ? spots.sort((a, b) => a.left - b.left).map(x => x.id) : [];
+  const place = p => (line.length ? line.indexOf(p.id) + 1 : 0), rankOf = p => (place(p) ? `${place(p)}${place(p) === 1 ? 'er' : 'e'}` : '');
+  $('strip').replaceChildren(...others.map(p => { const li = el('li', status.get(p.id)); li.append(button([dot(p), `${place(p) ? place(p) + '. ' : ''}${p.name} ${dist(p)}`], () => find(p.id))); return li; }));
   $('strip').hidden = !others.length;
 
   const helps = s.members.filter(p => p.sos), h = helps.find(p => p === me) ?? helps[0];
@@ -275,13 +314,14 @@ function paint() {
       const n = el('span', '', p.name), k = el('button', 'kick', 'Retirer');
       n.append(el('small', '', 'chef de file'), el('em')); k.type = 'button'; k.setAttribute('aria-label', `Retirer ${p.name}`);
       twice(k, 'Sûr ?', () => link?.send({ t: 'kick', id: p.id }));
-      const go = button([dot(p), n, el('b')], () => find(p.id), 'who'); li.append(go, k); $('list').append(li);
+      const go = button([dot(p), n, el('b')], () => find(p.id), 'who'); const add = button(icon('ajout'), async () => { add.disabled = true; say(p.name, 'info', await addFriend(p.uid), ''); add.disabled = false; if (state) paint(); }, 'add'); add.setAttribute('aria-label', `Ajouter ${p.name} à mes amis`); li.append(go, add, k); $('list').append(li);
     }
     rows.delete(p.id);
     li.className = status.get(p.id) ?? '';
     li.querySelector('small').hidden = p.id !== s.lead;
     li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
-    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : p !== me && !live(p) ? '' : e ? `arrive vers ${hour(e.at)}` : '';
+    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : p !== me && !live(p) ? '' : [place(p) === 1 ? 'en tête' : rankOf(p), e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
+    li.querySelector('.add').hidden = demo || p === me || !p.uid || S.friends.some(f => f.code === p.uid && f.state !== 'asked');
     li.querySelector('.kick').hidden = !leading || p === me;
   }
   for (const li of rows.values()) li.remove();
@@ -313,13 +353,14 @@ function chime(type) {
 }
 const timbre = () => (TIMBRES[load('timbre', 'f1')] ? load('timbre', 'f1') : 'f1');
 let voice, voiceTimer; // garder l'annonce en mémoire évite que certains navigateurs la coupent
-function speech(text, important) {
+function speech(text, important, parts) {
   try {
     if (text == null) { aloud?.stop(); return speechSynthesis.cancel(); }
     const v = load('voix', 'tout');
     if (!text || v === 'muet' || (v === 'important' && !important)) return;
+    if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
-    const keys = Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text);
+    const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
     if (keys && aloud?.ready && sound.state === 'running') {
       if (!important && aloud.until - sound.currentTime > 6) return; // pas de file d'attente interminable
       return void aloud.play(keys, first).catch(e => console.warn('voix', e));
@@ -383,6 +424,7 @@ const reported = k => {
 };
 $('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => reported(k))));
 twice($('help'), "Appuie encore pour prévenir le groupe", () => { if (post({ t: 'sos', on: true }, 'messages') && !demo) say("Envoi de l'appel à l'aide…", 'far', '', ''); });
+twice($('helpToo'), 'Appuie encore pour prévenir le groupe', () => { post({ t: 'sos', on: true }); show('carte'); });
 twice($('sosEnd'), 'Sûr ?', () => link?.send({ t: 'sos', on: false, id: helping }));
 $('yes').addEventListener('click', () => link?.send({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => link?.send({ t: 'ballot', yes: false }));
 function askClear(h) {
@@ -555,6 +597,7 @@ for (const e of [document.querySelector('footer'), $('tabs'), document.querySele
 /* Onglets : la carte est la fenêtre principale, les autres s'ouvrent par-dessus. */
 function show(to) {
   if (to !== 'lieux' && !choosing) { slotting = null; clearSearch(); }
+  if (tab !== to) { ears.open || hideEars(); }
   const moved = tab !== to; tab = to;
   $('drive').classList.toggle('paged', to !== 'carte');
   for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'p-' + to;
@@ -564,7 +607,7 @@ function show(to) {
   if (state) paint();
 }
 for (const b of $('tabs').children) b.addEventListener('click', () => { if (tab === 'carte' && b.dataset.tab === 'carte') { map?.show('me'); paintView(); } show(b.dataset.tab); });
-function find(id) { const p = state?.members.find(p => p.id === id); if (p?.lat == null) return say('Position inconnue pour le moment', 'info', '', ''); show('carte'); if (id === state.me) map.show('me'); else map.look(p); paintView(); }
+function find(id) { const p = state?.members.find(p => p.id === id); if (p?.lat == null) return say('Position inconnue pour le moment', 'info', '', ''); show('carte'); if (id === state.me) map.show('me'); else if (live(p)) map.follow(id); else map.look(p); paintView(); }
 
 /* Fiches */
 const CROSS = 'M6 6l12 12M18 6L6 18';
@@ -588,13 +631,32 @@ $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = butto
 function tones() { for (const b of $('timbres').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === timbre()); }
 tones();
 $('drop').addEventListener('click', () => { link?.drop(); show('carte'); });
-twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; link.leave(); quit(); });
+twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; link.leave(); quit('', true); });
+$('toMap').addEventListener('click', () => show('carte'));
+// Bouton retour du téléphone : ferme la fiche ou revient à la carte au lieu de quitter le trajet.
+addEventListener('popstate', () => {
+  if (!link) return;
+  history.pushState(null, '', location.href);
+  const top = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (top) top.close(); else if (choosing) { pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else say('Pour quitter, ouvre Menu', 'info', 'puis Terminer le trajet', '');
+});
 $('invite').addEventListener('click', async () => {
   if (!state) return;
   const url = new URL('.', location.href).href + '#' + state.code, done = t => { $('invite').textContent = t; setTimeout(label, 2000); };
   if (!demo && navigator.share) { try { await navigator.share({ title: 'Rejoins mon groupe', text: `Code : ${state.code}`, url }); } catch {} return; }
   try { await navigator.clipboard.writeText(demo ? state.code : url); done('Copié'); } catch { done('Appuie longuement sur le code pour le copier'); }
 });
+$('qrShow').addEventListener('click', async () => {
+  const on = $('qr').hidden; $('qr').hidden = !on; $('qrShow').setAttribute('aria-expanded', on); $('qrShow').textContent = on ? 'Cacher le QR code' : 'Montrer le QR code';
+  if (on && state) drawQr();
+});
+let qrOf = '';
+async function drawQr() {
+  const text = new URL('.', location.href).href + (demo ? '' : '#' + state.code); if (qrOf === text) return;
+  const { default: qrcode } = await import('./vendor/qrcode.mjs'), q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+  $('qr').innerHTML = `<svg viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="QR code pour rejoindre le convoi" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#0c0a12" d="${d}"/></svg>`; qrOf = text;
+}
 function label() { $('invite').textContent = demo ? 'Copier le code' : 'Inviter des amis'; }
 
 /* Historique et affiche */
@@ -618,6 +680,16 @@ async function openTrip(t, fresh) {
   if (shown !== t || !picture) return;
   const r = new FileReader(); r.onload = () => { $('poster').src = r.result; $('share').disabled = false; }; r.readAsDataURL(picture);
 }
+async function saveFile(name, blob, b, was) {
+  const done = t => { b.textContent = t; setTimeout(() => { b.textContent = was; }, 2500); };
+  if (window.claude?.use) { try { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); done('Enregistré'); } } catch {} return; }
+  const a = el('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); done('Enregistré');
+}
+$('gpx').addEventListener('click', () => {
+  const pts = trimmed(shown.pts, shown.m); if (pts.length < 2) return void ($('gpx').textContent = 'Trajet trop court');
+  const x = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);
+  saveFile('trajet.gpx', new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GPS entre amis" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(publicTitle(shown))}</name><trkseg>${pts.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg></trk></gpx>`], { type: 'application/gpx+xml' }), $('gpx'), 'Enregistrer le tracé (GPX)');
+});
 $('share').addEventListener('click', async () => {
   const f = new File([picture], 'virée.png', { type: 'image/png' }), done = t => { $('share').textContent = t; setTimeout(() => { $('share').textContent = "Partager l'affiche"; }, 2500); };
   try {
