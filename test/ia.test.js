@@ -32,3 +32,12 @@ test('IA : le service se devine à la clé', async () => {
   assert.equal((await copilot({ key: 'gsk_x', ask }).answer({ q: 'salut' })).said, 'Salut'); await copilot({ key: 'autre', ask }).answer({ q: 'salut' });
   assert.match(seen[0][0], /groq/); assert.equal(seen[0][1].max_tokens, 700); assert.match(seen[1][0], /mistral/); assert.equal(seen[1][1].max_tokens, 200);
 });
+
+test('IA : un modèle épuisé laisse la place au suivant', async () => {
+  const seen = []; let full = ['openai/gpt-oss-120b'];
+  const ask = async (_, o) => { const m = JSON.parse(o.body).model; seen.push(m); return full.includes(m) ? { ok: false, status: 429, headers: new Headers({ 'retry-after': '120' }) } : { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"dire":"Salut","faire":"none"}' } }] }) }; };
+  const c = copilot({ key: 'gsk_x', ask });
+  assert.equal((await c.answer({ q: 'un' })).said, 'Salut'); assert.equal((await c.answer({ q: 'deux' })).said, 'Salut');
+  assert.deepEqual(seen, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']); // l'épuisé n'est pas redemandé
+  full = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']; assert.equal((await c.answer({ q: 'trois' })).why, 'slow');
+});

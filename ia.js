@@ -25,11 +25,12 @@ export function tidy(raw) {
   return { said, act, ...(act !== 'none' && k && { k }), ...(['go', 'where'].includes(act) && { place }) };
 }
 // Le service se devine à la clé : celles de Groq commencent par « gsk_ », sinon Mistral. IA_URL et IA_MODELE permettent d'en choisir un autre.
-const GROQ = { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b', extra: { max_tokens: 700, reasoning_effort: 'low' } }; // ce modèle réfléchit avant de répondre : il lui faut de la marge
-const MISTRAL = { url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest', extra: {} };
+// L'offre gratuite de Groq compte ses limites par modèle : quand l'un est épuisé, on passe au suivant.
+const GROQ = { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b', extra: m => ({ max_tokens: 700, reasoning_effort: m.startsWith('qwen') ? 'none' : 'low' }) }; // ces modèles réfléchissent avant de répondre : il leur faut de la marge
+const MISTRAL = { url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest', extra: () => ({}) };
 export function copilot({ key = process.env.IA_CLE?.trim(), url = process.env.IA_URL, model = process.env.IA_MODELE, perDay = 1500, ask = fetch } = {}) {
   let day = 0, used = 0;
-  const on = !!key, by = key?.startsWith('gsk_') ? GROQ : MISTRAL, extra = url ? {} : by.extra; url ||= by.url; model ||= by.model;
+  const on = !!key, by = key?.startsWith('gsk_') ? GROQ : MISTRAL, extra = url ? () => ({}) : by.extra, spent = new Map(); url ||= by.url; const models = (model || by.model).split(',');
   return {
     on,
     async answer(b) {
@@ -39,7 +40,13 @@ export function copilot({ key = process.env.IA_CLE?.trim(), url = process.env.IA
       if (++used > perDay) return { why: 'slow' };
       const past = (Array.isArray(b.past) ? b.past : []).slice(-3).flatMap(p => [{ role: 'user', content: line(p?.q, 300) }, { role: 'assistant', content: JSON.stringify({ dire: line(p?.a, 320), faire: 'none' }) }]).filter(m => m.content);
       const trip = [b.dest && `destination : ${line(b.dest, 80)}`, b.left && `reste : ${line(b.left, 40)}`, b.hour && `heure : ${line(b.hour, 40)}`, Number.isInteger(b.n) && `personnes dans le groupe : ${b.n}`].filter(Boolean).join(' ; ');
-      const r = await ask(url, { method: 'POST', signal: AbortSignal.timeout(9000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, ...extra, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
+      const free = models.filter(m => !(spent.get(m) > Date.now())); let r;
+      for (const model of free.length ? free : models.slice(0, 1)) {
+        const now = await ask(url, { method: 'POST', signal: AbortSignal.timeout(9000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, ...extra(model), response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
+        if (now.status === 429) { const s = +now.headers?.get?.('retry-after'); spent.set(model, Date.now() + Math.min(s > 0 ? s : 60, 3600) * 1000); }
+        if (now.ok || !r) r = now; // si tous échouent, c'est la première raison qui compte
+        if (now.ok || now.status === 401) break;
+      }
       if (!r.ok) { console.error('ia', r.status); return { why: r.status === 429 ? 'slow' : r.status === 401 ? 'cle' : 'panne' }; }
       return tidy((await r.json()).choices?.[0]?.message?.content) ?? { why: 'panne' };
     },

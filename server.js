@@ -61,7 +61,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/api/ask') {
         const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), who = network(address(req));
         if (req.method !== 'POST' || !sameOrigin(req)) return res.writeHead(403).end();
-        if (tooMany('$' + who, 15) || tooMany('$j' + who, 300, 864e5)) return json(429, { why: 'slow' });
+        if (tooMany('$' + who, 8) || tooMany('$j' + who, 60, 864e5)) return json(429, { why: 'slow' });
         try { return json(200, await ia.answer(await readBody(req, 6000))); } catch (e) { console.error('ia', e.message); return json(502, { why: 'panne' }); }
       }
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
