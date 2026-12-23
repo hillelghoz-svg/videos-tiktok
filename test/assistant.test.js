@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { understand as u, wake } from '../public/assistant.js';
+import { script, PHRASES, NAMES } from '../public/voice.js';
+test('assistant : destinations', () => {
+  for (const [t, place] of [['Emmène-nous à la gare de Nice', 'gare de Nice'], ['Mets à jour le GPS sur Monaco', 'Monaco'], ['Change la destination pour l’aéroport de Nice', 'aéroport de Nice'], ['On va à Vintimille', 'Vintimille'], ['Direction 12 rue de la Paix à Paris', '12 rue de la Paix à Paris'], ['Cherche une station-service', 'une station-service'], ['nouvelle destination Le Mans', 'Le Mans'], ['Je veux aller chez Decathlon', 'Decathlon'], ['Mets le GPS à jour vers Antibes s’il te plaît'.replace('’', "'"), 'Antibes']]) assert.deepEqual(u(t), { do: 'go', place }, t);
+  assert.deepEqual(u('Ramène-moi à la maison'), { do: 'go', slot: 'maison' }); assert.deepEqual(u('On va au travail'), { do: 'go', slot: 'travail' });
+  assert.equal(u('Annule la destination').do, 'clear');
+});
+test('assistant : questions et actions', () => {
+  for (const [t, d] of [['Dans combien de temps on arrive ?', 'eta'], ['Il reste combien de kilomètres ?', 'eta'], ['À quelle heure on arrive', 'eta'], ['Quelle heure est-il ?', 'time'], ['Est-ce que tout le monde est là ?', 'status'], ['J’ai besoin d’aide', 'sos'], ['Oui', 'yes'], ['Non merci', 'no'], ['Que peux-tu faire ?', 'help'], ['Montre tout le groupe', 'view'], ['raconte une blague', 'unknown'], ['', 'none']]) assert.equal(u(t).do, d, t);
+  assert.deepEqual(u('Où est Sam ?'), { do: 'where', name: 'Sam' }); assert.deepEqual(u('Signale un radar'), { do: 'hazard', k: 'controle' });
+  assert.deepEqual(u('Propose un arrêt café'), { do: 'stop', k: 'cafe' }); assert.deepEqual(u('Dis au groupe de m’attendre'), { do: 'say', k: 'attendez' });
+});
+test('assistant : mot de réveil', () => {
+  assert.equal(wake('Dis copilote, emmène-nous à Nice'), 'emmène-nous à Nice'); assert.equal(wake('ok co-pilote'), ''); assert.equal(wake('le pilote est là'), null);
+});
+test('voix : les annonces ont toutes leurs morceaux', () => {
+  assert.deepEqual(script('Sam a décroché, à 1,2 km du chef de file'), ['@sam', 'decroche', 'c1000']);
+  assert.deepEqual(script('Zorglub a besoin d\'aide'), ['ami', 'aide']);
+  assert.deepEqual(script('Il reste 17 km, 85 min, 14:05'), ['reste', 'k17000', 'et', 'h1', 'min25', 'arrivee', 'h14', 'n5']);
+  assert.deepEqual(script('Max propose un arrêt : Café'), ['@max', 'propose-cafe']); assert.equal(script('phrase inconnue'), null);
+  assert.ok(Object.values(PHRASES).every(p => p && !/undefined|NaN/.test(p)) && NAMES.length > 400);
+});

@@ -1,6 +1,6 @@
-// Talkie-walkie : on capte seulement tant que le bouton est tenu.
+// Talkie-walkie : on capte seulement tant que le bouton est tenu, et on entend les autres même en parlant.
 export class Talk {
-  constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = 0; this.turn = 0; }
+  constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = new Map(); this.turn = 0; }
   async start() {
     this.held = true;
     const turn = ++this.turn, over = () => !this.held || turn !== this.turn; // plusieurs appuis rapides
@@ -22,13 +22,18 @@ export class Talk {
     this.stream?.getTracks().forEach(t => t.stop());
     this.src = this.node = this.stream = null;
   }
+  // Chaque personne a sa propre file : deux voix se superposent au lieu de se mettre à la suite.
   play(data) {
-    const b = new Uint8Array(data), buf = this.ctx.createBuffer(1, b.length, 16000), f = buf.getChannelData(0);
-    for (let i = 0; i < b.length; i++) { const y = b[i] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
+    const b = new Uint8Array(data), who = b[0], n = b.length - 1; if (n < 1) return;
+    const buf = this.ctx.createBuffer(1, n, 16000), f = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { const y = b[i + 1] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
+    if (!this.out) { // évite la saturation quand plusieurs voix s'additionnent
+      this.out = this.ctx.createDynamicsCompressor(); this.out.threshold.value = -12; this.out.connect(this.ctx.destination);
+    }
     const s = this.ctx.createBufferSource(), now = this.ctx.currentTime;
-    s.buffer = buf; s.connect(this.ctx.destination);
-    if (this.next < now) this.next = now + .15; // petite réserve contre les à-coups du réseau
-    if (this.next > now + 1.5) return; // trop de retard accumulé : on saute
-    s.start(this.next); this.next += buf.duration;
+    let at = this.next.get(who) ?? 0;
+    if (at < now) at = now + .15; // petite réserve contre les à-coups du réseau
+    if (at > now + .9) return; // trop de retard accumulé : on saute, sinon la conversation se décale
+    s.buffer = buf; s.connect(this.out); s.start(at); this.next.set(who, at + buf.duration);
   }
 }

@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import * as maps from './geo.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans I, O, 0, 1 : trop faciles à confondre
 const LIMITS = [500, 1000, 2000, 5000];
 const MAX_MEMBERS = 20;
@@ -17,6 +17,7 @@ const MAX_GROUPS = 5000;
 const CODE_LENGTH = 8;
 const VEHICLES = ['auto', 'moto', 'van', 'scoot'];
 const COLORS = 8;
+const MAX_TALKERS = 4;
 const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
@@ -25,7 +26,7 @@ const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une g
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 20_000, geo = maps } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 60_000, geo = maps } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -39,13 +40,14 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
         if (q.length < 3) return json(200, []);
-        if (tooMany('?' + network(address(req)), 40)) return json(429, []);
-        try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')))); } catch (e) { console.error('recherche', e.message); return json(502, []); }
+        const typing = url.searchParams.has('s');
+        if (tooMany((typing ? '~' : '?') + network(address(req)), typing ? 200 : 40)) return json(429, []);
+        try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')), typing)); } catch (e) { console.error('recherche', e.message); return json(502, []); }
       }
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       const body = await readFile(file);
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache' }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -60,9 +62,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('error', () => {});
     if (sockets.get(who) > socketsPerIp) return ws.close(4008, 'trop de connexions');
     const hello = setTimeout(() => { if (!me) ws.close(4008, 'rien reçu'); }, helloMs);
-    let group = null, me = null, alive = true, budget = 20, sound = 35;
+    let group = null, me = null, alive = true, budget = 20, sound = 70;
     const refill = setInterval(() => {
-      budget = 20; sound = 35;
+      budget = 20; sound = 70;
     }, 5000);
     const ping = setInterval(() => {
       if (!alive) return ws.terminate();
@@ -75,7 +77,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       group = g; me = m; m.ws = ws; m.left = null;
       send({ t: 'in', code: g.code, id: m.id, token: m.token });
       send({ t: 'route', route: g.route }); // même vide : l'ancien tracé a pu être retiré pendant une coupure
-      if (g.talker) send({ t: 'talk', id: g.talker.id });
+      if (g.talkers.size) send(speaking(g));
       broadcast(g);
     };
 
@@ -85,11 +87,14 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (me?.ws === ws) { me.ws = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; }
     });
     ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
-    // Talkie : un seul parle à la fois, le son est relayé en direct et jamais gardé.
+    // Talkie : plusieurs personnes peuvent parler en même temps, comme au téléphone. Le son est relayé
+    // en direct, jamais gardé ; le premier octet dit qui parle, pour que chaque téléphone mélange les voix.
     function voice(raw) {
-      if (!me || me.ws !== ws || --sound < 0 || group.talker?.id !== me.id || Date.now() > group.talker.until) return;
-      group.talker.heard = Date.now();
-      for (const p of group.members.values()) if (p !== me && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(raw, { binary: true });
+      const t = me && me.ws === ws && group.talkers.get(me.id);
+      if (!t || raw.length > 8192 || --sound < 0 || Date.now() > t.until) return;
+      t.heard = Date.now();
+      const out = Buffer.concat([Buffer.of(t.slot), raw]);
+      for (const p of group.members.values()) if (p !== me && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
     function read(raw) {
       if (raw.length > 1024) return;
@@ -101,7 +106,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me && m.t === 'create') {
         if (tooMany('+' + who, createsPerMinute)) return send({ t: 'no', why: 'slow' });
         if (groups.size >= MAX_GROUPS) return send({ t: 'no', why: 'full' });
-        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talker: null };
+        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map() };
         const p = person(g, m);
         g.lead = p.id;
         groups.set(g.code, g);
@@ -141,6 +146,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
+      } else if (m.t === 'reroute' && me.id === group.lead && Date.now() - (group.planned ?? 0) > 30_000) {
+        plan(group, true); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
       } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && me.pos && Date.now() - (me.warned ?? 0) > 3000) {
         me.warned = Date.now();
         const h = { id: randomUUID().slice(0, 8), k: m.k, by: me.id, lat: me.pos.lat, lon: me.pos.lon, until: Date.now() + HAZARDS[m.k] * 60_000 };
@@ -167,11 +174,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         v[m.yes === true ? 'yes' : 'no'].push(me.id);
         count(group);
       } else if (m.t === 'talk') {
-        const now = Date.now(), t = group.talker, busy = t && t.id !== me.id && now < t.until && now - t.heard < 2000;
-        if (m.on !== true) { if (t?.id === me.id) { group.talker = null; tell(group, { t: 'talk', id: null }); } }
-        else if (busy) send({ t: 'busy' });
-        else if (t?.id === me.id && now < t.until) t.heard = now; // déjà la parole : on ne rallonge pas
-        else { group.talker = { id: me.id, heard: now, until: now + talkMs }; tell(group, { t: 'talk', id: me.id }); }
+        const now = Date.now(), all = group.talkers, t = all.get(me.id);
+        if (m.on !== true) hush(group, me.id);
+        else if (t && now < t.until) t.heard = now; // déjà la parole : on ne rallonge pas
+        else if (!t && all.size >= MAX_TALKERS) send({ t: 'busy' });
+        else { const used = [...all.values()].map(x => x.slot); let slot = t?.slot ?? 0; if (!t) while (used.includes(slot)) slot++; all.set(me.id, { slot, heard: now, until: now + talkMs }); tell(group, speaking(group)); }
       } else if (m.t === 'leave') {
         const g = group, id = me.id;
         me = group = null;
@@ -195,7 +202,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     for (const p of g.members.values()) if (p !== except && p.ws?.readyState === 1) p.ws.send(s);
   }
   // Libère la parole quand celui qui la tenait s'en va.
-  function hush(g, id) { if (g.talker?.id === id) { g.talker = null; tell(g, { t: 'talk', id: null }); } }
+  function hush(g, id) { if (g.talkers.delete(id)) tell(g, speaking(g)); }
+  function speaking(g) { return { t: 'talk', on: [...g.talkers].map(([id, x]) => [id, x.slot]) }; }
   function count(g) {
     const v = g.vote, here = [...g.members.values()].filter(p => p.ws).map(p => p.id);
     if (Date.now() >= v.until || here.every(id => v.yes.includes(id) || v.no.includes(id))) {
@@ -205,9 +213,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     broadcast(g);
   }
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
-  async function plan(g) {
+  async function plan(g, again) {
     const from = g.members.get(g.lead)?.pos, to = g.dest;
-    if (!to || g.route || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
+    if (!to || (g.route && !again) || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
     g.planning = true; g.planned = Date.now();
     try {
       const r = await geo.route(from, to);
@@ -253,7 +261,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { g.lead = next.id; g.dirty = true; } // chef injoignable
       const alive = g.hazards.filter(h => h.until > now);
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
-      if (g.talker && now >= g.talker.until) hush(g, g.talker.id);
+      for (const [id, x] of g.talkers) if (now >= x.until || now - x.heard > 4000) hush(g, id); // temps écoulé, ou plus aucun son
       if (g.vote && now >= g.vote.until) count(g);
       if (g.dest && !g.route) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.

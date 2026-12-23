@@ -1,0 +1,108 @@
+// Voix de l'application : des morceaux enregistrés à l'avance (tools/voix.py), assemblés comme en gare.
+// `script` traduit une annonce en morceaux ; si une phrase n'est pas prévue, il renvoie null
+// et l'application se rabat sur la voix du téléphone.
+export const TIMBRES = { f1: 'Femme 1', f2: 'Femme 2', m1: 'Homme 1', m3: 'Homme 2' };
+const U = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize'], D = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante', 'soixante', 'quatre-vingt', 'quatre-vingt'];
+export function words(n) {
+  if (n < 17) return U[n];
+  if (n < 20) return 'dix-' + U[n - 10];
+  if (n < 100) { const d = n / 10 | 0, base = d === 7 || d === 9 ? (d - 1) * 10 : d * 10, r = n - base; return r === 0 ? D[d] + (n === 80 ? 's' : '') : (r === 1 || r === 11) && d < 8 ? `${D[d]} et ${words(r)}` : `${D[d]}-${words(r)}`; }
+  if (n < 1000) { const c = n / 100 | 0, r = n % 100; return (c > 1 ? U[c] + ' cent' + (r ? '' : 's') : 'cent') + (r ? ' ' + words(r) : ''); }
+  return n === 1000 ? 'mille' : String(n);
+}
+const plural = (n, w) => `${n === 1 && w === 'heure' ? 'une' : words(n)} ${w}${n > 1 ? 's' : ''}`;
+const FAR = [50, 100, 150, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 15000, 20000, 30000, 50000, 100000];
+const LEFT = [100, 200, 300, 400, 500, 600, 700, 800, 900, ...Array.from({ length: 20 }, (_, i) => (i + 1) * 1000), ...Array.from({ length: 16 }, (_, i) => (25 + i * 5) * 1000), ...Array.from({ length: 20 }, (_, i) => (110 + i * 10) * 1000), ...Array.from({ length: 14 }, (_, i) => (350 + i * 50) * 1000)];
+const length = m => m < 1000 ? plural(m, 'mètre') : m % 1000 ? `${plural(m / 1000 | 0, 'kilomètre')} et demi` : plural(m / 1000, 'kilomètre');
+const near = (list, m) => list.reduce((a, b) => Math.abs(Math.log(b / m)) < Math.abs(Math.log(a / m)) ? b : a);
+const STOP = { essence: 'essence', cafe: 'café', manger: 'pour manger', toilettes: 'toilettes' };
+const WARN = { controle: ['Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'un accident'], objet: ['Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'un bouchon'], travaux: ['Travaux', 'des travaux'] };
+
+export const PHRASES = {
+  ami: 'Un membre du groupe', rejoint: 'a rejoint le groupe.', decroche: 'a décroché.', perdu: "n'envoie plus sa position.", retour: 'est de retour.', chef: 'est le nouveau chef de file.', aide: "a besoin d'aide !",
+  tudecroche: 'Tu as décroché.', turattrape: 'Tu as rattrapé le groupe.', tuchef: 'Tu es le nouveau chef de file.', plusieurs: 'Plusieurs personnes ont décroché.',
+  regroupement: 'Point de regroupement placé.', auregroupement: 'Tu es au point de regroupement.', arrive: 'Tu es arrivé !', destination: 'Nouvelle destination.', prudence: 'Zone de prudence, ralentis.', ici: 'Ici.',
+  'dit-essence': "J'ai besoin d'essence.", 'dit-pause': 'On fait une pause ?', 'dit-attendez': 'Attendez-moi.', 'dit-devant': 'Passez devant.', 'dit-ok': 'Tout va bien.', 'dit-merci': 'Merci !',
+  recu: 'Bien reçu, on te suit !', vote: 'Un vote est déjà en cours.', parle: "Quelqu'un parle déjà.", reseau: 'Pas de réseau.', gps: 'Il faut ta position pour ça.', test: 'Bonjour ! Je serai ta voix pendant le trajet.',
+  ecoute: "Je t'écoute.", compris: "Je n'ai pas compris. Répète, s'il te plaît.", cherche: 'Je cherche.', rien: "Je n'ai rien trouvé.", okdest: "C'est parti. Je mets l'itinéraire à jour.", sansdest: "Aucune destination n'est choisie.", calcul: "L'itinéraire est en cours de calcul.", retire: 'Destination retirée.', cheffile: 'Seul le chef de file peut changer la destination.',
+  reste: 'Il reste', et: 'et', arrivee: 'Arrivée vers', complet: 'Le groupe est au complet.', manque: 'Il manque du monde.', seul: "Tu es seul pour l'instant.", inconnu: 'Je ne sais pas où est cette personne.', signale: "C'est signalé au groupe.", envoye: "C'est envoyé au groupe.", propose: 'Je propose un arrêt au groupe.', sosconfirme: "Veux-tu prévenir le groupe que tu as besoin d'aide ? Réponds oui ou non.", sosok: "J'ai prévenu le groupe. En cas de danger, appelle le cent douze.", annule: "D'accord, j'annule.", dessus: 'Voilà sur la carte.', heure: 'Il est', aidez: 'Tu peux me dire : emmène-nous à Monaco, combien de temps il reste, ou où est Sam.', maison: "Tu n'as pas encore enregistré cette adresse. Ajoute-la dans l'onglet Lieux.", demo: 'Dans la démo, la destination ne change pas.', regle: 'La destination est réglée.', detour: "Tu as quitté la route. Je recalcule l'itinéraire.", plein: 'Quatre personnes parlent déjà.',
+};
+for (let n = 2; n <= 10; n++) PHRASES['ont' + n] = `${words(n)[0].toUpperCase() + words(n).slice(1)} personnes ont décroché.`;
+for (const [k, w] of Object.entries(STOP)) Object.assign(PHRASES, { ['propose-' + k]: `propose un arrêt ${w}.`, ['valide-' + k]: `Arrêt ${w} validé.`, ['refuse-' + k]: `Pas d'arrêt ${w}.` });
+for (const [k, [a, b]] of Object.entries(WARN)) Object.assign(PHRASES, { ['danger-' + k]: a + '.', ['signale-' + k]: `signale ${b}.` });
+for (const m of FAR) { PHRASES['a' + m] = `À ${length(m)}.`; PHRASES['t' + m] = `À ${length(m)} de toi.`; PHRASES['c' + m] = `À ${length(m)} du chef de file.`; }
+for (const m of LEFT) PHRASES['k' + m] = length(m);
+for (let n = 1; n < 60; n++) { PHRASES['min' + n] = `${n === 1 || (n % 10 === 1 && n < 60 && n !== 11) ? words(n).replace(/un$/, 'une') : words(n)} minute${n > 1 ? 's' : ''}`; PHRASES['n' + n] = words(n); }
+for (let n = 1; n < 24; n++) PHRASES['h' + n] = n === 21 ? 'vingt et une heures' : plural(n, 'heure');
+PHRASES.h0 = 'minuit';
+
+export const NAMES = `Aaron Abdel Abel Adam Adèle Adrien Agathe Ahmed Aïcha Alain Alban Albert Alex Alexandra Alexandre Alexis Ali Alice Alicia Aline Alix Amandine Amélie Amina Amine Amir Ana Anaïs Anas André Andréa Angèle Anis Anna Annabelle Anne Annie Anthony Antoine Antonin Ariane Ariel Armand Arnaud Arthur Assia Astrid Aubin Audrey Augustin Aurélie Aurélien Aurore Avi Ava Axel Aya Ayoub Baptiste Barbara Bastien Béatrice Ben Benjamin Benoît Bernard Bertrand Bilal Boris Brahim Brice Brigitte Bruno Bryan Camille Capucine Carine Carla Carole Caroline Cassandra Catherine Cécile Cédric Céline Chaïma Chantal Charles Charlie Charline Charlotte Chloé Christelle Christian Christine Christophe Claire Clara Clarisse Claude Claudia Clément Clémence Coline Constance Corentin Corinne Cyril Damien Dan Daniel Daniela David Déborah Delphine Denis Diane Didier Diego Dimitri Dominique Dorian Dylan Eden Édouard Éléa Élena Éléonore Éli Éliana Élias Élie Eliott Élina Élisa Élisabeth Élise Ella Élodie Éloïse Elsa Elyes Émeline Émile Émilie Émilien Emma Emmanuel Emmanuelle Enzo Éric Erwan Esteban Estelle Esther Éthan Étienne Eva Évan Ève Fabien Fabienne Fabrice Fanny Farid Farah Fatima Fatou Félix Fiona Flavie Flavien Florence Florent Florian France Francis Franck François Françoise Frédéric Gabin Gabriel Gabrielle Gaël Gaëtan Gaspard Gauthier Geoffrey Georges Gérard Ghislain Gilles Grégoire Grégory Guillaume Gustave Guy Hakim Hamza Hanna Hannah Hassan Hector Hélène Henri Hervé Hicham Hillel Hugo Ibrahim Ilan Ilyes Imane Inès Ingrid Irène Iris Isaac Isabelle Ismaël Issa Ivan Jack Jacob Jacques Jade Jason Jean Jeanne Jennifer Jérémie Jérémy Jérôme Jessica Joachim Joanna Joël Johan Johanna Jonas Jonathan Jordan Joseph Joshua Jules Julia Julie Julien Juliette Justin Justine Kader Karim Karine Katia Kelly Kenza Kévin Khadija Khalid Kylian Laetitia Laura Laure Laurence Laurent Laurie Léa Léana Leïla Léna Lenny Léo Léon Léonie Léonard Leslie Liam Lila Lilian Lily Lina Linda Lisa Livia Loan Loïc Loïs Lola Lorenzo Lou Louane Louis Louise Louna Luc Lucas Lucie Lucien Ludivine Ludovic Luna Lydia Maëlle Maël Maëlys Magali Malik Malo Manon Manu Manuel Marc Marcel Margaux Margot Maria Marianne Marie Marin Marina Marine Marion Marius Martin Martine Maryam Mathéo Mathias Mathieu Mathilde Mathis Mattéo Matthieu Maud Max Maxence Maxime Maya Mehdi Mélanie Mélina Mélissa Mia Michaël Michel Michèle Mickaël Mila Milan Milo Mina Mohamed Moïse Monique Morgan Morgane Moussa Myriam Nabil Nadia Nadine Naïm Naël Naomi Nassim Nathalie Nathan Nathanaël Nicolas Nicole Nina Ninon Nino Noa Noah Noam Noé Noémie Nolan Nora Norbert Nour Océane Olivia Olivier Omar Oriane Oscar Pascal Patricia Patrick Paul Paula Pauline Perrine Philippe Pierre Quentin Rachel Rachid Raphaël Raphaëlle Rayan Rébecca Régis Rémi Renaud René Ricardo Richard Robert Robin Rodolphe Roger Romain Romane Roméo Romy Rosalie Rose Roxane Ruben Ryan Sabine Sabrina Sacha Safia Salim Salomé Sam Samia Samir Samuel Samy Sandra Sandrine Sara Sarah Sébastien Selma Serge Séverine Shana Shirel Simon Simone Sofia Sofiane Solène Sonia Sophia Sophie Stanislas Stella Stéphane Stéphanie Steven Suzanne Sylvain Sylvie Talia Tanguy Tarek Téo Théo Théodore Thibault Thierry Thomas Tiago Tom Tony Tristan Valentin Valentine Valérie Vanessa Véronique Victor Victoire Victoria Vincent Virginie Walid William Xavier Yacine Yael Yanis Yann Yasmine Yassine Yoann Yohan Youssef Yves Yvan Zacharie Zakaria Zoé`.split(' ');
+export const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const known = new Set(NAMES.map(slug));
+const who = n => n && known.has(slug(n)) ? '@' + slug(n) : 'ami';
+const inMetres = t => { const m = /(\d+(?:,\d+)?) (m|km)\b/.exec(t ?? ''); return m && Math.max(1, parseFloat(m[1].replace(',', '.')) * (m[2] === 'km' ? 1000 : 1)); };
+const away = t => { const m = inMetres(t); return m ? [(/chef de file/.test(t) ? 'c' : /de toi/.test(t) ? 't' : 'a') + near(FAR, m)] : []; };
+const span = min => [...(min >= 60 ? ['h' + Math.min(23, min / 60 | 0)] : []), ...(min % 60 || min < 60 ? ['min' + Math.max(1, min % 60)] : [])];
+const by = (o, v) => Object.keys(o).find(k => o[k].toLowerCase() === v.toLowerCase());
+const stop = k => (STOP[slug(k)] ? slug(k) : null);
+const SAID = { essence: "besoin d'essence", pause: 'on fait une pause ?', attendez: 'attendez-moi', devant: 'passez devant', ok: 'tout va bien', merci: 'merci' };
+const FIXED = { 'Tu es arrivé': 'arrive', 'Tu as rattrapé le groupe': 'turattrape', 'Tu es le nouveau chef de file': 'tuchef', 'Tu es au point de regroupement': 'auregroupement', 'Bien reçu, on te suit !': 'recu', 'Un vote est déjà en cours': 'vote', 'Quelqu’un parle déjà': 'parle', 'Pas de réseau': 'reseau', 'Il faut ta position pour signaler': 'gps' };
+const RULES = [
+  [/^Tu as décroché(.*)$/, d => ['tudecroche', ...away(d)]],
+  [/^(\d+) personnes ont décroché/, n => [n <= 10 ? 'ont' + n : 'plusieurs']],
+  [/^(.+) a décroché(.*)$/, (n, d) => [who(n), 'decroche', ...away(d)]],
+  [/^(.+) a rejoint le groupe$/, n => [who(n), 'rejoint']], [/^(.+) n'envoie plus sa position$/, n => [who(n), 'perdu']], [/^(.+) est de retour$/, n => [who(n), 'retour']],
+  [/^(.+) est le nouveau chef de file$/, n => [who(n), 'chef']], [/^(.+) a besoin d'aide$/, n => [who(n), 'aide']],
+  [/^Point de regroupement placé(.*)$/, d => ['regroupement', ...away(d)]], [/^Direction .+$/, () => ['destination']], [/^Tu es arrivé, .+$/, () => ['arrive']], [/^Pas de réseau.*$/, () => ['reseau']],
+  [/^(.+) propose un arrêt : (.+)$/, (n, k) => stop(k) && [who(n), 'propose-' + stop(k)]],
+  [/^Arrêt (.+) validé/, k => stop(k) && ['valide-' + stop(k)]], [/^Pas d'arrêt ([^,]+)/, k => stop(k) && ['refuse-' + stop(k)]],
+  [/^(.+) signale (.+)$/, (n, x) => { const k = Object.keys(WARN).find(k => WARN[k][1] === x); return k && [who(n), 'signale-' + k]; }],
+  [/^(.+) : (.+)$/, (n, x) => by(SAID, x) && [who(n), 'dit-' + by(SAID, x)]],
+  [/^(Contrôle sur votre trajet|Accident|Objet sur la route|Bouchon|Travaux), (.+)$/, (a, b) => ['danger-' + Object.keys(WARN).find(k => WARN[k][0] === a), ...(b.startsWith('zone') ? ['prudence'] : b === 'ici' ? ['ici'] : away(b))]],
+  // Réponses de l'assistant : « Il reste 12 km, 25 min, 14:32 »
+  [/^Il reste (\d+(?:,\d+)? k?m), (\d+) min, (\d+):(\d+)$/, (d, min, h, m) => ['reste', 'k' + near(LEFT, inMetres(d)), 'et', ...span(+min), 'arrivee', 'h' + +h, ...(+m ? ['n' + +m] : [])]],
+  [/^Il est (\d+):(\d+)$/, (h, m) => ['heure', 'h' + +h, ...(+m ? ['n' + +m] : [])]],
+  [/^(.+) est (à .+ de toi)$/, (n, d) => [who(n), ...away(d)]],
+];
+export function script(text) {
+  if (PHRASES[text]) return [text];
+  if (FIXED[text]) return [FIXED[text]];
+  for (const [r, f] of RULES) { const m = r.exec(text); if (m) { const k = f(...m.slice(1)); return k && k.every(x => x[0] === '@' || PHRASES[x]) ? k : null; } }
+  return null;
+}
+
+export class Voice {
+  constructor(ctx) { this.ctx = ctx; this.now = new Set(); this.until = 0; this.turn = 0; this.cut = new Map(); this.out = ctx.createGain(); this.out.gain.value = 1; this.out.connect(ctx.destination); }
+  load(id) {
+    if (this.id === id && !this.failed) return this.loading;
+    this.id = id; this.failed = this.ready = false; this.cut.clear();
+    return this.loading = Promise.all([fetch(`voix/${id}.json?v=1`).then(r => r.ok ? r.json() : Promise.reject(r.status)), fetch(`voix/${id}.mp3?v=1`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))])
+      .then(([index, data]) => { if (this.id === id) { this.index = index; this.data = data; this.ready = true; } }).catch(e => { console.warn('voix', e); this.failed = true; });
+  }
+  get busy() { return this.now.size > 0 || this.ctx.currentTime < this.until; }
+  async clip(k) {
+    const at = this.index[k]; if (!at) return null;
+    if (!this.cut.has(k)) this.cut.set(k, await this.ctx.decodeAudioData(this.data.slice(at[0], at[0] + at[1])));
+    return this.cut.get(k);
+  }
+  // `first` : passe devant ce qui est en train d'être dit.
+  async play(keys, first) {
+    if (first) this.stop();
+    const turn = this.turn, clips = await Promise.all(keys.map(k => this.clip(k)));
+    if (turn !== this.turn) return;
+    let t = Math.max(this.ctx.currentTime + .05, this.until + (this.until > this.ctx.currentTime ? .25 : 0));
+    for (const c of clips) {
+      if (!c) continue;
+      const s = this.ctx.createBufferSource(); s.buffer = c; s.connect(this.out); s.start(t);
+      this.now.add(s); s.onended = () => this.now.delete(s);
+      t += c.duration;
+    }
+    this.until = t;
+  }
+  stop() { this.turn++; for (const s of this.now) { try { s.stop(); } catch {} } this.now.clear(); this.until = 0; }
+}
+// À défaut, la moins mauvaise voix française du téléphone.
+export function phoneVoice() {
+  const score = v => (/premium|enhanced|natural|siri|neural|online/i.test(v.name + v.voiceURI) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/fr[-_]FR/i.test(v.lang) ? 1 : 0) - (/compact|espeak/i.test(v.voiceURI) ? 3 : 0);
+  return speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)).sort((a, b) => score(b) - score(a))[0] ?? null;
+}

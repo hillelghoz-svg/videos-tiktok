@@ -85,18 +85,77 @@
     <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg><span id="viewText"></span></button>
   </div>
+  <p id="credit"></p>
   <footer>
-    <div id="speed"><b>0</b><span>km/h</span></div>
-    <div id="sum"><b></b><span></span></div>
-    <ul id="strip"></ul>
-    <nav>
-      <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M5 11a7 7 0 0014 0M12 18v3"/></svg><span>Parler</span></button>
-      <button id="chat" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Message</span></button>
-      <button id="report" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Signaler</span></button>
-      <button id="open" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M9 11.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg><span>Groupe</span></button>
+    <div id="panel">
+      <div class="now">
+        <div id="speed"><b>0</b><span>km/h</span></div>
+        <div id="eta" hidden><div><b id="etaAt"></b><span>arrivée</span></div><div><b id="etaKm"></b><span>restants</span></div><div><b id="etaMin"></b><span>restantes</span></div></div>
+        <button id="goto" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 18a7.500 7.500 0 100-15 7.500 7.500 0 000 15M16 16l5 5"/></svg><span>Où va-t-on ?</span></button>
+      </div>
+      <div id="sum"><b></b><span></span></div>
+      <ul id="strip"></ul>
+      <div class="acts">
+        <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M5 11a7 7 0 0014 0M12 18v3"/></svg><span>Parler</span></button>
+        <button id="ask" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v5M16.500 18.500h5"/></svg><span>Copilote</span></button>
+        <button id="report" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Signaler</span></button>
+        <button id="chat" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Message</span></button>
+      </div>
+    </div>
+    <nav id="tabs" aria-label="Fenêtres">
+      <button type="button" data-tab="carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z"/></svg><span>Carte</span></button>
+      <button type="button" data-tab="lieux"><svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/></svg><span>Lieux</span></button>
+      <button type="button" data-tab="convoi"><svg class="i duo" viewBox="0 0 28 24" aria-hidden="true"><path d="M12 10V8l2-.6L15.600 5H20l2 2.400 2 .6v2h-1.300a1.500 1.500 0 01-3 0h-3a1.500 1.500 0 01-3 0zM2 19v-3.200l2.600-.8L6.800 11h6l2.800 4 2.400.8V19h-1.800a2 2 0 01-4 0H7.800a2 2 0 01-4 0z"/></svg><span>Convoi</span></button>
+      <button type="button" data-tab="amis"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg><span>Amis</span></button>
+      <button type="button" data-tab="menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
     </nav>
-    <p id="credit"></p>
   </footer>
+
+  <section class="page" id="p-lieux" aria-labelledby="t-lieux" hidden>
+    <h2 id="t-lieux" tabindex="-1">Où va-t-on ?</h2>
+    <div class="goal"><span><b>Destination</b><span id="destText"></span></span><button id="destOff" type="button" aria-label="Retirer la destination"></button></div>
+    <form id="find"><label for="q" class="sr">Adresse ou lieu</label><input id="q" type="search" placeholder="Adresse, ville, lieu" maxlength="100" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"><button type="submit">Chercher</button></form>
+    <p id="findNote" class="note" role="status"></p>
+    <ul id="found" class="places"></ul>
+    <div id="saved">
+      <div class="grid" id="slots"></div>
+      <h3 id="starsTitle">Favoris</h3><ul id="stars" class="places"></ul>
+      <h3 id="recentTitle">Derniers lieux</h3><ul id="recent" class="places"></ul>
+      <button id="onMap" type="button">Choisir sur la carte</button>
+      <p class="note">Tes lieux restent sur ce téléphone.</p>
+    </div>
+  </section>
+
+  <section class="page" id="p-convoi" aria-labelledby="t-convoi" hidden>
+    <h2 id="t-convoi" tabindex="-1">Ton convoi</h2>
+    <div id="bigcode"></div>
+    <button id="invite" class="main" type="button">Copier le code</button>
+    <div class="goal"><span><b>Destination</b><span id="destToo"></span></span><button id="destSet" type="button">Choisir</button></div>
+    <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
+    <button id="chatToo" type="button">Messages et arrêts</button>
+    <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
+    <p id="limitNote" class="note"></p>
+  </section>
+
+  <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
+    <h2 id="t-amis" tabindex="-1">Tes amis</h2>
+    <p class="note">Touche un prénom pour le voir sur la carte.</p>
+    <ul id="list"></ul>
+    <button id="inviteToo" type="button">Inviter des amis</button>
+  </section>
+
+  <section class="page" id="p-menu" aria-labelledby="t-menu" hidden>
+    <h2 id="t-menu" tabindex="-1">Menu</h2>
+    <fieldset id="timbres"><legend>La voix du GPS</legend></fieldset>
+    <fieldset id="voices"><legend>Annonces à voix haute</legend></fieldset>
+    <div class="goal"><span><b>Copilote mains libres</b><span id="handsText">Dis « Copilote », puis ta demande.</span></span><button id="hands" type="button" role="switch" aria-checked="false" aria-label="Copilote mains libres"></button></div>
+    <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple).</p>
+    <button id="tripsOpen" type="button">Mes trajets</button>
+    <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
+    <button id="leave" type="button">Terminer le trajet</button>
+    <p class="note">Les voix du GPS sont des voix de synthèse.</p>
+  </section>
+  <div id="ears" role="status" hidden><b></b><span></span><button type="button" id="earsOff" aria-label="Arrêter l'écoute"></button></div>
   <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
 </section>
 
@@ -112,28 +171,6 @@
   <div class="top"><h2 id="ht">Signaler au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="grid" id="kinds"></div>
   <p class="note">Le contrôle s'affiche comme une zone de 3 km de large, sans l'endroit exact. Seul ton groupe voit tes signalements.</p>
-</dialog>
-
-<dialog id="group" aria-labelledby="gt">
-  <div class="top"><h2 id="gt">Ton groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
-  <div id="bigcode"></div>
-  <button id="invite" class="main" type="button">Copier le code</button>
-  <div class="goal"><span><b>Destination</b><span id="destText"></span></span><button id="destSet" type="button">Choisir</button><button id="destOff" type="button" aria-label="Retirer la destination"></button></div>
-  <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
-  <ul id="list"></ul>
-  <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
-  <p id="limitNote" class="note"></p>
-  <fieldset id="voices"><legend>Annonces à voix haute</legend></fieldset>
-  <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
-  <button id="leave" type="button">Terminer le trajet</button>
-</dialog>
-
-<dialog id="where" aria-labelledby="wt">
-  <div class="top"><h2 id="wt">Destination</h2><button class="x" type="button" aria-label="Fermer"></button></div>
-  <form id="find"><label for="q" class="sr">Adresse ou lieu</label><input id="q" type="search" placeholder="Adresse, ville, lieu" maxlength="100" enterkeyhint="search"><button type="submit">Chercher</button></form>
-  <p id="findNote" class="note" role="status"></p>
-  <ul id="found"></ul>
-  <button id="onMap" type="button">Choisir sur la carte</button>
 </dialog>
 
 <dialog id="trips" aria-labelledby="tt">

@@ -6,6 +6,7 @@ const P = {
   manger: 'M7 3v18M4 3v5a3 3 0 006 0V3M17 21V3c-3 2-4 6-3 10h3', toilettes: 'M7 6a1.500 1.500 0 100-3 1.500 1.500 0 000 3M5 9h4v6H8v6H6v-6H5zM17 6a1.500 1.500 0 100-3 1.500 1.500 0 000 3M17 9l-3 7h2v5h2v-5h2z',
   controle: 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v5M12 16v.5', accident: 'M12 3l10 18H2zM12 10v5M12 18v.5', objet: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
   bouchon: 'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v3M17 16v3', travaux: 'M9 4h6l4 16H5zM7.500 11h9M6.200 16h11.500M3 20h18',
+  etoile: 'M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z', maison: 'M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6', travail: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   drapeau: 'M5 21V4h13l-3 4 3 4H5', but: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 11a2 2 0 100-4 2 2 0 000 4', sos: 'M12 3a9 9 0 100 18 9 9 0 000-18M12 7v6M12 16.500v.5',
 };
 const F = { // silhouettes pleines des véhicules

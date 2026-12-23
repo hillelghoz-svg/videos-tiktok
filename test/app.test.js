@@ -6,7 +6,7 @@ import { km, metres, watch } from '../public/logic.js';
 
 function client(port, opts) {
   const ws = new WebSocket(`ws://localhost:${port}/live`, opts), got = [], waits = [];
-  ws.on('message', d => { got.push(JSON.parse(d)); waits.forEach(f => f()); });
+  ws.on('message', (d, bin) => { if (bin) return; got.push(JSON.parse(d)); waits.forEach(f => f()); });
   ws.on('error', () => {});
   const until = f => new Promise((ok, no) => {
     const check = () => { const m = got.find(f); if (m) { got.splice(0, got.indexOf(m) + 1); clearTimeout(t); waits.splice(waits.indexOf(check), 1); ok(m); } };
@@ -125,13 +125,20 @@ run('vote : tout le monde a répondu, puis délai dépassé', { voteMs: 200 }, a
   assert.deepEqual(await a.until(m => m.t === 'voted'), { t: 'voted', k: 'cafe', ok: true, yes: 2, no: 0 });
   b.send({ t: 'vote', k: 'essence' }); assert.equal((await a.until(m => m.t === 'voted')).yes, 1);
 });
-run('talkie : un seul à la fois, le son arrive aux autres', {}, async s => {
+run('talkie : deux personnes parlent et s’entendent en même temps', {}, async s => {
   const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob'), [c] = await join(s, g.code, 'Zoé'), heard = [];
-  for (const [n, x] of [['a', a], ['b', b], ['c', c]]) { x.ws.removeAllListeners('message'); x.ws.on('message', (d, bin) => heard.push(bin ? n + d.length : n + JSON.parse(d).t)); }
-  b.ws.send(Buffer.alloc(100)); a.send({ t: 'talk', on: true });
-  await new Promise(r => setTimeout(r, 60)); b.send({ t: 'talk', on: true }); a.ws.send(Buffer.alloc(3200));
-  await new Promise(r => setTimeout(r, 100));
-  assert.ok(heard.includes('bbusy') && heard.includes('b3200') && heard.includes('c3200') && !heard.includes('a3200') && !heard.includes('c100'));
+  for (const [n, x] of [['a', a], ['b', b], ['c', c]]) x.ws.on('message', (d, bin) => { if (bin) heard.push(`${n}:${d[0]}:${d[1]}:${d.length}`); });
+  b.ws.send(Buffer.alloc(100)); a.send({ t: 'talk', on: true }); await b.until(m => m.t === 'talk' && m.on.length === 1);
+  b.send({ t: 'talk', on: true }); const both = await c.until(m => m.t === 'talk' && m.on.length === 2);
+  assert.deepEqual(both.on.map(x => x[1]), [0, 1]);
+  a.ws.send(Buffer.alloc(1600, 7)); b.ws.send(Buffer.alloc(1600, 9)); await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(heard.sort(), ['a:1:9:1601', 'b:0:7:1601', 'c:0:7:1601', 'c:1:9:1601']);
+  a.send({ t: 'talk', on: false }); await c.until(m => m.t === 'talk' && m.on.length === 1);
+});
+run('talkie : quatre voix au plus, et la parole se libère sans son', {}, async s => {
+  const [a, g] = await make(s), all = [a]; for (const n of ['B', 'C', 'D', 'E']) all.push((await join(s, g.code, n))[0]);
+  for (const x of all.slice(0, 4)) x.send({ t: 'talk', on: true });
+  await all[4].until(m => m.t === 'talk' && m.on.length === 4); all[4].send({ t: 'talk', on: true }); await all[4].until(m => m.t === 'busy');
 });
 run('destination : un itinéraire partagé, aussi pour ceux qui arrivent après', { geo: { route: async () => ({ line: [[7, 43], [8, 44]], metres: 10, seconds: 5 }), search: async q => [{ name: q }] } }, async s => {
   const [a, g] = await make(s); a.send(P); a.send({ t: 'dest', lat: 44, lon: 8, name: 'Turin' });
@@ -150,12 +157,18 @@ test('alerte une seule fois, retour à 80 % de la limite', () => {
   assert.deepEqual(at(700, 40000), ['lost']); assert.deepEqual(at(700), ['back']);
 });
 
-test('recherche : le secours français prend le relais, réponses bizarres ignorées', async () => {
-  const real = globalThis.fetch, seen = [];
-  globalThis.fetch = async u => { seen.push(new URL(u).host); if (/photon/.test(u)) throw new Error('muet'); return new Response(JSON.stringify({ features: [{ geometry: { coordinates: [7.4, 43.7] }, properties: { name: ['Gare'], postcode: ['06300'], city: ['Nice'] } }, { properties: {} }, null] })); };
-  try { const { search } = await import('../geo.js'); assert.deepEqual(await search('gare', 43.7, 7.2), [{ name: 'Gare', where: '06300, Nice', lat: 43.7, lon: 7.4 }]); assert.equal(seen.length, 2); } finally { globalThis.fetch = real; }
+test('recherche : France et monde réunis, le plus proche d’abord, pannes et réponses bizarres supportées', async () => {
+  const real = globalThis.fetch, seen = []; let mute = false;
+  const f = (name, city, lat, lon, score) => ({ geometry: { coordinates: [lon, lat] }, properties: { name, postcode: '06300', city, score } });
+  globalThis.fetch = async u => { seen.push(new URL(u).host); if (mute) throw new Error('muet'); return new Response(JSON.stringify(/nominatim/.test(u) ? [{ name: 'Vintimille', display_name: 'Vintimille, Imperia, Ligurie, Italie', lat: '43.79', lon: '7.6', importance: .5 }, null] : { features: [f('Rue A', 'Paris', 48.8, 2.3, .9), f(['Rue A'], ['Nice'], 43.7, 7.3, .8), { properties: {} }, null] })); };
+  try {
+    const { search } = await import('../geo.js');
+    assert.deepEqual(await search('rue a', 43.7, 7.2, true), [{ name: 'Rue A', where: '06300 Nice', lat: 43.7, lon: 7.3 }, { name: 'Rue A', where: '06300 Paris', lat: 48.8, lon: 2.3 }]);
+    assert.equal(seen.length, 2); await search('rue a', 43.7, 7.2, true); assert.equal(seen.length, 2); // la commune, puis la recherche ; ensuite tout vient de la mémoire
+    assert.deepEqual((await search('rue a', 43.7, 7.2)).map(r => r.name + ' ' + r.where), ['Vintimille Imperia, Ligurie, Italie', 'Rue A 06300 Nice', 'Rue A 06300 Paris']);
+    mute = true; await assert.rejects(search('autre', 1, 1, true));
+  } finally { globalThis.fetch = real; }
 });
-
 run('urgence : gardée hors ligne, placée dès le premier GPS', { absentMs: 60 }, async s => {
   const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob');
   b.send({ t: 'sos', on: true }); b.send(P); await a.until(m => m.members?.some(p => p.sos?.lat === 43.7));
@@ -164,8 +177,8 @@ run('urgence : gardée hors ligne, placée dès le premier GPS', { absentMs: 60 
 });
 run('retiré : la connexion ne peut plus agir ; la parole est rendue', {}, async s => {
   const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob');
-  b.send(P); b.send({ t: 'talk', on: true }); await a.until(m => m.t === 'talk' && m.id === me.id);
-  a.send({ t: 'kick', id: me.id }); await a.until(m => m.t === 'talk' && m.id === null);
+  b.send(P); b.send({ t: 'talk', on: true }); await a.until(m => m.t === 'talk' && m.on[0]?.[0] === me.id);
+  a.send({ t: 'kick', id: me.id }); await a.until(m => m.t === 'talk' && !m.on.length);
   b.send({ t: 'hazard', k: 'objet' }); await b.closed;
   assert.equal([...s.groups.values()][0].hazards.length, 0);
 });
