@@ -513,3 +513,4 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 #drive.busy :is(#tools,#speed){display:none}
 #goto span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #helpToo,#help{padding-inline:20px;font-size:17px}
+#pilotForm .search{display:flex;gap:10px;margin-top:8px}#pilotForm input{flex:1;min-width:0}#pilotForm button{flex:none}

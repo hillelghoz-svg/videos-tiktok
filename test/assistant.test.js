@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { understand as u, wake, refuses } from '../public/assistant.js';
+import { rebaptize, fitName, understand as u, wake, refuses } from '../public/assistant.js';
 import { script, PHRASES, NAMES } from '../public/voice.js';
 test('assistant : destinations', () => {
   for (const [t, place] of [['Emmène-nous à la gare de Nice', 'gare de Nice'], ['Mets à jour le GPS sur Monaco', 'Monaco'], ['Change la destination pour l’aéroport de Nice', 'aéroport de Nice'], ['On va à Vintimille', 'Vintimille'], ['Direction 12 rue de la Paix à Paris', '12 rue de la Paix à Paris'], ['Cherche une station-service', 'une station-service'], ['nouvelle destination Le Mans', 'Le Mans'], ['Je veux aller chez Decathlon', 'Decathlon'], ['Mets le GPS à jour vers Antibes s’il te plaît'.replace('’', "'"), 'Antibes']]) assert.deepEqual(u(t), { do: 'go', place }, t);
@@ -30,4 +30,15 @@ test('voix : les annonces ont toutes leurs morceaux', () => {
   assert.deepEqual(script('Il reste 17 km, 85 min, 14:05'), ['reste', 'k17000', 'et', 'h1', 'min25', 'arrivee', 'h14', 'n5']);
   assert.deepEqual(script('Max propose un arrêt : Café'), ['@max', 'propose-cafe']); assert.equal(script('phrase inconnue'), null);
   assert.ok(Object.values(PHRASES).every(p => p && !/undefined|NaN/.test(p)) && NAMES.length > 400);
+});
+
+test('copilote : un autre nom pour l’appeler', () => {
+  try {
+    rebaptize('Jarvis'); assert.equal(wake('Dis Jarvis, emmène-nous à Nice'), 'emmène-nous à Nice'); assert.equal(wake('jarvi on arrive quand'), 'on arrive quand'); assert.equal(wake('ok Jarvis'), '');
+    assert.equal(wake('copilote raconte une blague'), null); assert.equal(wake('j’arrive à Paris'), null);
+    rebaptize('Mon Pote'); assert.equal(wake('monpote raconte une blague'), 'raconte une blague'); assert.equal(wake('mon pote est là'), 'est là');
+    rebaptize('Élodie'); assert.equal(wake('Élodie, où est Sam ?'), 'où est Sam ?');
+    assert.equal(fitName('Max'), 'court'); assert.equal(fitName('Voiture'), 'courant'); assert.equal(fitName('Gaston'), null);
+  } finally { rebaptize(null); }
+  assert.equal(wake('copilote, au revoir'), 'au revoir');
 });

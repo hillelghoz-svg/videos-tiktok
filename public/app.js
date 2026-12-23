@@ -9,7 +9,7 @@ import { installable } from './install.js';
 import { outings, outingLink, openOuting, toMeet } from './outing.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, openProfile, openChat, ask } from './social.js';
-import { Ears, understand, refuses } from './assistant.js';
+import { Ears, understand, refuses, rebaptize, fitName } from './assistant.js';
 
 const $ = id => document.getElementById(id);
 const CODE = 8;
@@ -280,7 +280,7 @@ function onState(s) {
   paintReady(s); homeward(me);
   // Seul, on n'écoute que si le micro est déjà permis : pas de question au premier lancement.
   if (first && solo) navigator.permissions?.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && link && load('mainslibres', '1') === '1' && Ears.ok) hands(true); }).catch(() => {});
-  if (first && !solo && load('mainslibres', '1') === '1' && !demo && Ears.ok) { hands(true); if (!load('copilotevu', '')) { store('copilotevu', '1'); setTimeout(() => { if (ears.free && !ears.open) showEars('Copilote', 'Je t’écoute : dis « Copilote », puis ta demande.', 9000); }, 2500); } }
+  if (first && !solo && load('mainslibres', '1') === '1' && !demo && Ears.ok) { hands(true); if (!load('copilotevu', '')) { store('copilotevu', '1'); setTimeout(() => { if (ears.free && !ears.open) showEars(pilot(), 'Je t’écoute : dis « ' + pilot() + ' », puis ta demande.', 9000); }, 2500); } }
   detour(me); guide(me); rest(me);
 }
 let lit = false; // couleurs de jour ou de nuit calées sur la vraie position
@@ -690,26 +690,27 @@ $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeo
 $('find').addEventListener('submit', e => { e.preventDefault(); $('q').blur(); suggest(false); });
 
 /* Copilote vocal */
+function pilot() { return load('nomcopilote', '') || 'Copilote'; } // le nom que la personne lui a donné
 let earsTimer, pending = null, chosen = -1e9; // chosen : destination déjà annoncée par le copilote
 const hideEars = () => { clearTimeout(earsTimer); $('ears').hidden = true; };
 function showEars(title, text, ms) { write($('ears').firstChild, title); write($('ears').children[1], text); $('ears').hidden = false; clearTimeout(earsTimer); if (ms) earsTimer = setTimeout(hideEars, ms); }
-const reply = (text, spoken = text) => { showEars('Copilote', text, Math.max(7000, text.length * 90)); speech(spoken, true); };
+const reply = (text, spoken = text) => { showEars(pilot(), text, Math.max(7000, text.length * 90)); speech(spoken, true); };
 const ears = new Ears({
   state: s => {
     if (s === 'listen' || s === 'wake') { chime('info'); showEars('Je t’écoute', pending ? 'Réponds oui ou non' : 'Exemple : emmène-nous à Monaco', 12_000); }
-    else if (s === 'idle') { pending = null; if ($('ears').firstChild.textContent === 'Je t’écoute') showEars('Copilote', 'Je n’ai rien entendu. Appuie pour réessayer.', 4000); }
-    else if (s === 'network') showEars('Copilote', 'La reconnaissance vocale a besoin du réseau.', 6000);
+    else if (s === 'idle') { pending = null; if ($('ears').firstChild.textContent === 'Je t’écoute') showEars(pilot(), 'Je n’ai rien entendu. Appuie pour réessayer.', 4000); }
+    else if (s === 'network') showEars(pilot(), 'La reconnaissance vocale a besoin du réseau.', 6000);
     else { if (load('micro', '') === 'non') store('mainslibres', ''); store('micro', 'non'); paintHands(); // deux refus : on ne redemande plus
-      showEars('Copilote', 'Le micro ou la reconnaissance vocale est refusé par ce navigateur.', 7000); }
+      showEars(pilot(), 'Le micro ou la reconnaissance vocale est refusé par ce navigateur.', 7000); }
   },
-  partial: t => { if (t) showEars('Je t’écoute', t, 12_000); }, heard: t => { showEars('Copilote', t, 7000); obey(understand(t), t).catch(e => { console.warn(e); reply('Je n’ai pas pu le faire.', PHRASES.compris); }); },
+  partial: t => { if (t) showEars('Je t’écoute', t, 12_000); }, heard: t => { showEars(pilot(), t, 7000); obey(understand(t), t).catch(e => { console.warn(e); reply('Je n’ai pas pu le faire.', PHRASES.compris); }); },
 });
 // Ce que la liste ne connaît pas part vers l'IA du serveur, avec les derniers échanges pour suivre la conversation.
 let past = [];
 async function think(q) {
   const s = state, e = eta(myself());
-  showEars('Copilote', 'Je réfléchis…', 12_000);
-  let r; try { const a = await fetch('api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q, past: past.filter(p => Date.now() - p.at < 180_000), n: s.members.length, hour: hour(Date.now()), dest: s.dest?.name, left: e && `${km(e.left)}, arrivée vers ${hour(e.at)}` }) }); r = await a.json(); } catch { r = { why: 'panne' }; }
+  showEars(pilot(), 'Je réfléchis…', 12_000);
+  let r; try { const a = await fetch('api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q, me: pilot(), past: past.filter(p => Date.now() - p.at < 180_000), n: s.members.length, hour: hour(Date.now()), dest: s.dest?.name, left: e && `${km(e.left)}, arrivée vers ${hour(e.at)}` }) }); r = await a.json(); } catch { r = { why: 'panne' }; }
   if (!state) return;
   if (r.why) return reply(r.why === 'slow' ? 'J’ai beaucoup de questions en ce moment. Réessaie dans une minute.' : 'Je n’arrive pas à réfléchir pour l’instant. Réessaie dans un moment.');
   past = [...past, { q, a: r.said, at: Date.now() }].slice(-3);
@@ -725,7 +726,7 @@ async function obey(c, raw = '') {
   if (c.do === 'go') {
     if (s.lead !== s.me) return reply(PHRASES.cheffile);
     if (c.slot) return lieux[c.slot] ? arrive(lieux[c.slot]) : reply(PHRASES.maison);
-    showEars('Copilote', `Je cherche ${c.place}…`, 12_000);
+    showEars(pilot(), `Je cherche ${c.place}…`, 12_000);
     let list; try { list = await places(c.place); } catch { return reply('La recherche ne répond pas.', PHRASES.reseau); }
     return list.length ? arrive(list[0]) : reply(`Je n’ai rien trouvé pour ${c.place}.`, PHRASES.rien);
   }
@@ -765,6 +766,15 @@ const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 
 function hands(on) { if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands(); }
 $('hands').addEventListener('click', () => { hands(!ears.free); store('mainslibres', ears.free ? '1' : ''); });
 paintHands();
+function christen() { rebaptize(pilot()); if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
+$('pilotForm').addEventListener('submit', e => {
+  e.preventDefault(); $('pilotName').blur();
+  const n = $('pilotName').value.replace(/[^\p{L} '’-]/gu, '').replace(/\s+/g, ' ').trim(), bad = n ? fitName(n) : null;
+  if (bad) return void ($('pilotNote').textContent = bad === 'court' ? 'Trop court : choisis un nom d’au moins quatre lettres, il sera mieux reconnu.' : 'Ce mot revient trop souvent dans les conversations. Choisis-en un autre.');
+  store('nomcopilote', n && n.toLowerCase() !== 'copilote' ? n[0].toUpperCase() + n.slice(1) : ''); christen();
+  $('pilotNote').textContent = `C’est noté. Dis « ${pilot()}, on arrive quand ? » pour essayer.`;
+});
+christen();
 
 /* Carte */
 function paintView() {

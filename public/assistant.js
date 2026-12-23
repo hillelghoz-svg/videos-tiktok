@@ -3,7 +3,28 @@
 const flat = s => [...s.toLowerCase()].map(c => c.normalize('NFD')[0]).join('').replace(/[’'\-]/g, ' ');
 const WAKE = /\b(?:(?:ok|okay|hey|eh|dis|dit|salut|allo)\s+)?(?:mon\s+)?(?:co\s?pilot(?:e|es)?|compilotes?|copie lot(?:e|te)s?)\b[\s,.!?]*/;
 // Renvoie ce qui suit « copilote », ou null si le mot n'a pas été dit.
-export function wake(text) { const m = WAKE.exec(flat(text)); return m ? text.slice(m.index + m[0].length).trim() : null; }
+let callname = null; // autre nom choisi dans le Menu, sans accents ; null : « copilote »
+export function rebaptize(name) { const n = flat(name ?? '').replace(/[^a-z ]/g, ' ').trim().replace(/ +/g, ' '); callname = !n || WAKE.exec(n)?.[0] === n ? null : n; }
+// Le nom proposé convient-il ? Trop court ou trop courant, il se déclencherait pendant les conversations.
+const COMMON = 'alors aussi avec bien bonjour comme dans demain droite encore gauche merci mais maintenant non oui pour quand route salut tout tourne voila voiture maman papa'.split(' ');
+export function fitName(name) { const n = flat(name).replace(/[^a-z ]/g, '').trim(); return n.replace(/ /g, '').length < 4 ? 'court' : COMMON.includes(n) ? 'courant' : null; }
+// La reconnaissance vocale écrit un prénom de plusieurs façons : une lettre d'écart est acceptée à partir de cinq lettres.
+function close(a, b) {
+  if (a === b) return true; if (b.length < 5 || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+}
+export function wake(text) {
+  const t = flat(text);
+  if (!callname) { const m = WAKE.exec(t); return m ? text.slice(m.index + m[0].length).trim() : null; }
+  const said = [...t.matchAll(/[a-z0-9]+/g)], want = callname.replace(/ /g, ''), n = callname.split(' ').length;
+  for (let i = 0; i < said.length; i++) for (const k of [n, n + 1, n - 1]) {
+    if (k < 1 || i + k > said.length) continue;
+    const last = said[i + k - 1], word = said.slice(i, i + k).map(m => m[0]).join('');
+    if (k === n ? close(word, want) : word === want) return text.slice(last.index + last[0].length).replace(/^[\s,.!?]+/, '').trim();
+  }
+  return null;
+}
 
 const THINGS = { controle: /controle|police|gendarme|radar|flic/, accident: /accident/, bouchon: /bouchon|embouteillage|ralentissement/, travaux: /travaux|chantier/, objet: /objet|obstacle|debris/ };
 const STOPS = { essence: /essence|station|carburant|plein|recharge/, cafe: /cafe/, manger: /manger|restaurant|resto|dejeuner|diner|faim/, toilettes: /toilette|pipi|wc/ };
