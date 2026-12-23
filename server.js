@@ -54,6 +54,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     for (const [k, v] of Object.entries(headers(req))) res.setHeader(k, v);
     try {
       const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
+      // L'ancienne adresse ne doit plus pouvoir être installée sur un téléphone.
+      if (path === '/manifest.webmanifest' && HOME && /\.onrender\.com$/.test(req.headers.host ?? '')) return res.writeHead(404).end();
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${HOME && `,"home":"${HOME}"`}}`);
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
