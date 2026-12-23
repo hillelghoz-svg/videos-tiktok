@@ -1,4 +1,4 @@
-# GPS entre amis (nom provisoire)
+# Rallypote
 
 Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en direct, une alerte quand quelqu'un décroche du chef de file.
 
