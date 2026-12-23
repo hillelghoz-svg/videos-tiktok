@@ -68,4 +68,3 @@ for p in path: # retire les allers-retours aux points de passage
     elif p!=o[-1]:o.append(p)
 L=sum(math.hypot((b[0]-a[0])*K,b[1]-a[1])*111320 for a,b in zip(o,o[1:]));print('route m',L,len(o))
 json.dump([[round(x,5),round(y,5)] for x,y,*_ in o],open(out+'/route.json','w'),separators=(',',':'))
-json.dump({'type':'Feature','properties':{},'geometry':{'type':'LineString','coordinates':json.load(open(out+'/route.json'))}},open(out+'/line.json','w'),separators=(',',':'))

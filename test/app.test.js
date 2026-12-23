@@ -99,6 +99,45 @@ test('changer la limite ou le chef n’annonce pas de faux retour', () => {
   assert.equal(at('a', 1000)[0].type, 'far'); at('a', 2000); assert.equal(st.get('b'), 'ok');
   at('a', 1000); assert.deepEqual(at('b', 1000).map(e => [e.id, e.type]), [['a', 'far']]);
 });
+const P = { t: 'pos', lat: 43.7, lon: 7.3, speed: 0 };
+run('messages, urgence et regroupement', {}, async s => {
+  const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob');
+  b.send({ t: 'say', k: 'essence' }); b.send({ t: 'say', k: 'injure' });
+  assert.deepEqual(await a.until(m => m.t === 'said'), { t: 'said', id: me.id, k: 'essence' });
+  b.send(P); b.send({ t: 'sos', on: true });
+  await a.until(m => m.members?.some(p => p.sos?.lat === 43.7));
+  b.send({ t: 'meet', lat: 1, lon: 1 }); a.send({ t: 'meet', lat: 2, lon: 2 });
+  assert.equal((await b.until(m => m.meet)).meet.lat, 2);
+  a.send({ t: 'sos', on: false, id: me.id });
+  assert.ok((await b.until(m => m.t === 'state' && !m.members.some(p => p.sos))));
+});
+run('un contrôle est une zone qui contient l’endroit, sans le donner', {}, async s => {
+  const [a] = await make(s); a.send(P); a.send({ t: 'hazard', k: 'controle' });
+  const h = (await a.until(m => m.hazards?.length)).hazards[0], d = metres(h, P);
+  assert.ok(h.r === 1500 && d < h.r && h.lat !== P.lat);
+  a.send({ t: 'hazard', k: 'constructor' }); a.send({ t: 'clear', id: h.id });
+  await a.until(m => m.hazards && !m.hazards.length);
+});
+run('vote : tout le monde a répondu, puis délai dépassé', { voteMs: 200 }, async s => {
+  const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob');
+  a.send({ t: 'vote', k: 'cafe' }); await b.until(m => m.vote); b.send({ t: 'ballot', yes: true });
+  assert.deepEqual(await a.until(m => m.t === 'voted'), { t: 'voted', k: 'cafe', ok: true, yes: 2, no: 0 });
+  b.send({ t: 'vote', k: 'essence' }); assert.equal((await a.until(m => m.t === 'voted')).yes, 1);
+});
+run('talkie : un seul à la fois, le son arrive aux autres', {}, async s => {
+  const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob'), [c] = await join(s, g.code, 'Zoé'), heard = [];
+  for (const [n, x] of [['a', a], ['b', b], ['c', c]]) { x.ws.removeAllListeners('message'); x.ws.on('message', (d, bin) => heard.push(bin ? n + d.length : n + JSON.parse(d).t)); }
+  b.ws.send(Buffer.alloc(100)); a.send({ t: 'talk', on: true });
+  await new Promise(r => setTimeout(r, 60)); b.send({ t: 'talk', on: true }); a.ws.send(Buffer.alloc(3200));
+  await new Promise(r => setTimeout(r, 100));
+  assert.ok(heard.includes('bbusy') && heard.includes('b3200') && heard.includes('c3200') && !heard.includes('a3200') && !heard.includes('c100'));
+});
+run('destination : un itinéraire partagé, aussi pour ceux qui arrivent après', { geo: { route: async () => ({ line: [[7, 43], [8, 44]], metres: 10, seconds: 5 }), search: async q => [{ name: q }] } }, async s => {
+  const [a, g] = await make(s); a.send(P); a.send({ t: 'dest', lat: 44, lon: 8, name: 'Turin' });
+  assert.equal((await a.until(m => m.t === 'route' && m.route)).route.metres, 10);
+  const [b] = await join(s, g.code, 'Bob'); await b.until(m => m.t === 'route' && m.route); assert.equal((await b.until(m => m.dest)).dest.name, 'Turin');
+  assert.deepEqual(await (await fetch(`http://localhost:${s.port}/api/search?q=nice`)).json(), [{ name: 'nice' }]);
+});
 test('distances', () => {
   assert.ok(Math.abs(metres({ lat: 43.7, lon: 7.27 }, { lat: 43.738, lon: 7.424 }) - 13080) < 100);
   assert.deepEqual([km(84), km(998), km(1640), km(12400)], ['80 m', '1,0 km', '1,6 km', '12 km']);

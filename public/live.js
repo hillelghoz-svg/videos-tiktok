@@ -1,11 +1,12 @@
 // Vrai groupe : positions GPS du téléphone, envoyées au serveur.
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
-  create(name) { this.hello = { t: 'create', name }; this.open(); this.locate(); }
-  join(code, name, token) { this.hello = { t: 'join', code, name, token }; this.open(); this.locate(); }
+  create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
+  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; this.open(); this.locate(); }
   open() {
     const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
     const ws = this.ws = new WebSocket(url);
+    ws.binaryType = 'arraybuffer';
     this.heard = Date.now();
     // Le serveur parle toutes les 5 s : un long silence veut dire que le réseau est mort sans prévenir.
     this.guard ??= setInterval(() => {
@@ -16,20 +17,23 @@ export class Live {
     ws.onopen = () => ws.send(JSON.stringify(this.hello));
     ws.onmessage = e => {
       this.heard = Date.now();
+      if (typeof e.data !== 'string') return this.on.sound(e.data);
       const m = JSON.parse(e.data);
       if (m.t === 'in') {
         this.wait = 1000; this.id = m.id;
-        this.hello = { t: 'join', code: m.code, name: this.hello.name, token: m.token };
+        this.hello = { ...this.hello, t: 'join', code: m.code, token: m.token };
         if (!this.leaving) this.keep();
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true);
         if (this.last) this.send(this.last);
+        if (this.urgent) { this.send(this.urgent); this.urgent = null; }
       } else if (m.t === 'state') {
         if (this.leaving) return;
         if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
         this.on.state({ ...m, me: this.id });
       }
       else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && this.id ? 'gone' : m.why); }
+      else if (!this.leaving) this.on.event(m);
     };
     ws.onclose = e => {
       if (this.over) return;
@@ -45,7 +49,12 @@ export class Live {
     this.wait = Math.min(this.wait * 1.7, 15_000);
   }
   keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {} }
-  send(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, repartira au retour du réseau.
+  send(m) {
+    if (this.ws?.readyState !== 1) { if (m.t === 'sos') this.urgent = m; return false; }
+    this.ws.send(JSON.stringify(m)); return true;
+  }
+  sound(b) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(b); }
   locate() {
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
@@ -63,8 +72,6 @@ export class Live {
     this.beat = setInterval(() => { if (this.last && this.id && Date.now() - this.sent > 8000 && Date.now() - this.fix < 60_000 && document.visibilityState === 'visible') { this.sent = Date.now(); this.send(this.last); } }, 4000);
   }
   async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch {} }
-  limit(m) { this.send({ t: 'limit', limit: m }); }
-  kick(id) { this.send({ t: 'kick', id }); }
   leave() {
     if (this.ws?.readyState === 1 && this.id) { this.send({ t: 'leave' }); return this.stop(); }
     // Hors connexion : on cesse d'émettre, et on préviendra le serveur dès que le réseau revient.

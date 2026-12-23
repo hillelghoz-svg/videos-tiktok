@@ -8,6 +8,32 @@ export function metres(a, b) {
 export function km(m) {
   return m < 1000 ? `${Math.round(m / 10) * 10} m`.replace('1000 m', '1,0 km') : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',')} km`;
 }
+// Avancée le long d'un itinéraire : distance restante, et écart avec la route.
+export function track(line) {
+  const pts = line.map(([lon, lat]) => ({ lon, lat })), at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + metres(pts[i - 1], pts[i]));
+  return { pts, at, len: at.at(-1) };
+}
+export function remaining(t, p) {
+  const k = Math.cos(p.lat * Math.PI / 180), M = 111195;
+  let best = Infinity, pos = 0;
+  for (let i = 1; i < t.pts.length; i++) {
+    const a = t.pts[i - 1], b = t.pts[i], dx = (b.lon - a.lon) * k, dy = b.lat - a.lat, px = (p.lon - a.lon) * k, py = p.lat - a.lat;
+    const u = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(px - u * dx, py - u * dy) * M;
+    if (d < best) { best = d; pos = t.at[i - 1] + u * (t.at[i] - t.at[i - 1]); }
+  }
+  return { left: t.len - pos + best, off: best };
+}
+// Un danger est « devant » s'il est à portée et dans la direction où l'on roule.
+export function ahead(me, h) {
+  const d = metres(me, h);
+  if (d > (h.r ?? 0) + 1200) return null;
+  if (me.speed > 3 && me.heading != null && d > (h.r ?? 0)) {
+    const b = Math.atan2((h.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), h.lat - me.lat) * 180 / Math.PI;
+    if (Math.abs(((b - me.heading + 540) % 360) - 180) > 75) return null;
+  }
+  return Math.max(0, d - (h.r ?? 0));
+}
 export const live = p => p.online && p.lat != null && p.age < STALE_MS;
 
 // Compare deux instants et dit ce qui vient de changer.

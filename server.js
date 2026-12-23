@@ -6,6 +6,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import * as maps from './geo.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
@@ -14,10 +15,17 @@ const LIMITS = [500, 1000, 2000, 5000];
 const MAX_MEMBERS = 20;
 const MAX_GROUPS = 5000;
 const CODE_LENGTH = 8;
+const VEHICLES = ['auto', 'moto', 'van', 'scoot'];
+const COLORS = 8;
+const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
+const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
+// Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
+const HAZARDS = { controle: 30, accident: 60, objet: 45, bouchon: 30, travaux: 180 };
+const ZONE_M = 1500;
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures
 
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 10, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, talkMs = 20_000, geo = maps } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -26,8 +34,14 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
   const http = createServer(async (req, res) => {
     for (const [k, v] of Object.entries(headers(req))) res.setHeader(k, v);
     try {
-      const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{"app":"convoi"}');
+      if (path === '/api/search') {
+        const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
+        if (q.length < 3) return json(200, []);
+        if (tooMany('?' + network(address(req)), 40)) return json(429, []);
+        try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')))); } catch (e) { console.error('recherche', e.message); return json(502, []); }
+      }
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       const body = await readFile(file);
@@ -37,20 +51,18 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
     }
   });
 
-  const wss = new WebSocketServer({ server: http, path: '/live', maxPayload: 1024, verifyClient: ({ req }) => sameOrigin(req) });
+  const wss = new WebSocketServer({ server: http, path: '/live', maxPayload: 4096, verifyClient: ({ req }) => sameOrigin(req) });
 
   wss.on('connection', (ws, req) => {
-    // Derrière un hébergeur, la dernière adresse de X-Forwarded-For est celle ajoutée par son proxy.
-    const ip = (process.env.TRUST_PROXY && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
-    const who = network(ip);
+    const who = network(address(req));
     sockets.set(who, (sockets.get(who) ?? 0) + 1);
     ws.on('close', () => { const n = sockets.get(who) - 1; n ? sockets.set(who, n) : sockets.delete(who); });
     ws.on('error', () => {});
     if (sockets.get(who) > socketsPerIp) return ws.close(4008, 'trop de connexions');
     const hello = setTimeout(() => { if (!me) ws.close(4008, 'rien reçu'); }, helloMs);
-    let group = null, me = null, alive = true, budget = 20;
+    let group = null, me = null, alive = true, budget = 20, sound = 90;
     const refill = setInterval(() => {
-      budget = 20;
+      budget = 20; sound = 90;
     }, 5000);
     const ping = setInterval(() => {
       if (!alive) return ws.terminate();
@@ -62,6 +74,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
       if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
       group = g; me = m; m.ws = ws; m.left = null;
       send({ t: 'in', code: g.code, id: m.id, token: m.token });
+      if (g.route) send({ t: 'route', route: g.route });
       broadcast(g);
     };
 
@@ -70,8 +83,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
       clearTimeout(hello); clearInterval(refill); clearInterval(ping);
       if (me?.ws === ws) { me.ws = null; me.left = Date.now(); broadcast(group); }
     });
-    ws.on('message', raw => { try { read(raw); } catch (e) { console.error(e); ws.close(1011); } });
+    ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
+    // Talkie : un seul parle à la fois, le son est relayé en direct et jamais gardé.
+    function voice(raw) {
+      if (!me || me.ws !== ws || --sound < 0 || group.talker?.id !== me.id || Date.now() > group.talker.until) return;
+      group.talker.heard = Date.now();
+      for (const p of group.members.values()) if (p !== me && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(raw, { binary: true });
+    }
     function read(raw) {
+      if (raw.length > 1024) return;
       if (--budget < 0) return ws.close(4008, 'trop de messages');
       let m;
       try { m = JSON.parse(raw); } catch { return; }
@@ -80,8 +100,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
       if (!me && m.t === 'create') {
         if (tooMany('+' + who, createsPerMinute)) return send({ t: 'no', why: 'slow' });
         if (groups.size >= MAX_GROUPS) return send({ t: 'no', why: 'full' });
-        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map() };
-        const p = person(g, m.name);
+        const g = { code: newCode(groups, former), born: Date.now(), lead: null, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talker: null };
+        const p = person(g, m);
         g.lead = p.id;
         groups.set(g.code, g);
         return enter(g, p);
@@ -94,7 +114,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
         if ((tries.get(who)?.until > Date.now() ? tries.get(who).n : 0) >= joinsPerMinute) return send({ t: 'no', why: 'slow' });
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
         if (g.members.size >= MAX_MEMBERS) return send({ t: 'no', why: 'full' });
-        return enter(g, person(g, m.name));
+        return enter(g, person(g, m));
       }
       if (!me || me.ws !== ws) return;
       if (m.t === 'pos' && inRange(m.lat, 90) && inRange(m.lon, 180)) {
@@ -104,6 +124,47 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
       } else if (m.t === 'limit' && me.id === group.lead && LIMITS.includes(m.limit)) {
         group.limit = m.limit;
         broadcast(group);
+      } else if (m.t === 'say' && QUICK.includes(m.k)) {
+        tell(group, { t: 'said', id: me.id, k: m.k }, me);
+      } else if (m.t === 'sos') {
+        // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.
+        if (m.on === true) me.sos = me.pos ? { lat: me.pos.lat, lon: me.pos.lon } : {};
+        else if (group.members.has(m.id) && (m.id === me.id || me.id === group.lead)) group.members.get(m.id).sos = null;
+        broadcast(group);
+      } else if (m.t === 'meet' && me.id === group.lead) {
+        group.meet = place(m);
+        broadcast(group);
+      } else if (m.t === 'dest' && me.id === group.lead) {
+        group.dest = place(m); group.route = null;
+        if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
+        tell(group, { t: 'route', route: null }); broadcast(group);
+        plan(group);
+      } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && me.pos && Date.now() - (me.warned ?? 0) > 3000) {
+        me.warned = Date.now();
+        const h = { id: randomUUID().slice(0, 8), k: m.k, by: me.id, lat: me.pos.lat, lon: me.pos.lon, until: Date.now() + HAZARDS[m.k] * 60_000 };
+        if (h.k === 'controle') {
+          // Décalage au hasard : la zone contient l'endroit, sans dire où il est.
+          const d = Math.sqrt(Math.random()) * ZONE_M * .8, a = Math.random() * 2 * Math.PI;
+          h.r = ZONE_M; h.lat += d * Math.cos(a) / 111195; h.lon += d * Math.sin(a) / (111195 * Math.max(.05, Math.cos(h.lat * Math.PI / 180)));
+        }
+        group.hazards = [...group.hazards.slice(-29), h];
+        broadcast(group);
+      } else if (m.t === 'clear') {
+        const h = group.hazards.find(h => h.id === m.id);
+        if (h) { group.hazards = group.hazards.filter(x => x !== h); broadcast(group); }
+      } else if (m.t === 'vote' && STOPS.includes(m.k) && !group.vote) {
+        group.vote = { k: m.k, by: me.id, yes: [me.id], no: [], until: Date.now() + voteMs };
+        count(group);
+      } else if (m.t === 'ballot' && group.vote) {
+        const v = group.vote;
+        for (const k of ['yes', 'no']) v[k] = v[k].filter(id => id !== me.id);
+        v[m.yes === true ? 'yes' : 'no'].push(me.id);
+        count(group);
+      } else if (m.t === 'talk') {
+        const now = Date.now(), t = group.talker, busy = t && t.id !== me.id && now < t.until && now - t.heard < 2000;
+        if (m.on !== true) { if (t?.id === me.id) { group.talker = null; tell(group, { t: 'talk', id: null }); } }
+        else if (busy) send({ t: 'busy' });
+        else { group.talker = { id: me.id, heard: now, until: now + talkMs }; tell(group, { t: 'talk', id: me.id }); }
       } else if (m.t === 'leave') {
         const g = group, id = me.id;
         me = group = null;
@@ -120,6 +181,28 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
     }
   });
 
+  function tell(g, m, except) {
+    const s = JSON.stringify(m);
+    for (const p of g.members.values()) if (p !== except && p.ws?.readyState === 1) p.ws.send(s);
+  }
+  function count(g) {
+    const v = g.vote, here = [...g.members.values()].filter(p => p.ws).map(p => p.id);
+    if (Date.now() >= v.until || here.every(id => v.yes.includes(id) || v.no.includes(id))) {
+      g.vote = null;
+      tell(g, { t: 'voted', k: v.k, ok: v.yes.length > v.no.length, yes: v.yes.length, no: v.no.length });
+    }
+    broadcast(g);
+  }
+  // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
+  async function plan(g) {
+    const from = g.members.get(g.lead)?.pos, to = g.dest;
+    if (!to || g.route || g.planning || !from || Date.now() - (g.planned ?? 0) < 5000) return;
+    g.planning = true; g.planned = Date.now();
+    try {
+      const r = await geo.route(from, to);
+      if (g.dest === to && groups.get(g.code) === g) { g.route = r; tell(g, { t: 'route', route: r }); }
+    } catch (e) { console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; } finally { g.planning = false; }
+  }
   function tooMany(ip, max) {
     const now = Date.now();
     let t = tries.get(ip);
@@ -143,8 +226,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
     g.dirty = false;
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
-    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, members });
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
+    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }
 
@@ -156,6 +239,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 60_
       for (const p of [...g.members.values()]) if (!p.ws && now - p.left > absentMs) remove(g, p.id);
       const lead = g.members.get(g.lead), next = [...g.members.values()].find(p => p.ws);
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { g.lead = next.id; g.dirty = true; } // chef injoignable
+      const alive = g.hazards.filter(h => h.until > now);
+      if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
+      if (g.vote && now >= g.vote.until) count(g);
+      if (g.dest && !g.route) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (groups.has(g.code) && (g.dirty || all)) broadcast(g);
     }
@@ -173,6 +260,10 @@ function sameOrigin(req) {
   if (!req.headers.origin) return true; // pas un navigateur
   try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 }
+const clean = (v, max) => [...text(v).replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+const place = m => inRange(m.lat, 90) && inRange(m.lon, 180) ? { lat: m.lat, lon: m.lon } : null;
+// Derrière un hébergeur, la dernière adresse de X-Forwarded-For est celle ajoutée par son proxy.
+const address = req => (process.env.TRUST_PROXY && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
 const text = v => typeof v === 'string' ? v : '';
 // En IPv6 un seul abonné possède des milliards d'adresses : on compte par réseau /64.
 function network(ip) {
@@ -185,7 +276,7 @@ function headers(req) {
   const host = /^[\w.:-]+$/.test(req.headers.host ?? '') ? req.headers.host : '';
   return {
     'content-security-policy': `default-src 'none'; script-src 'self'; worker-src blob:; child-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${host && `ws://${host} wss://${host}`} https://tiles.openfreemap.org; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
-    'permissions-policy': 'geolocation=(self), screen-wake-lock=(self)',
+    'permissions-policy': 'geolocation=(self), microphone=(self), screen-wake-lock=(self)',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     ...(req.headers['x-forwarded-proto'] === 'https' && { 'strict-transport-security': 'max-age=31536000' }),
@@ -196,13 +287,13 @@ function newCode(groups, former) {
   do c = Array.from({ length: CODE_LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (groups.has(c) || former.has(c));
   return c;
 }
-function person(g, name) {
+function person(g, m) {
   // \p{C} : caractères invisibles, qui permettraient d'imiter le prénom d'un autre.
-  const base = text(name).replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim(), short = [...base].slice(0, 16).join('') || 'Anonyme';
+  const short = clean(m.name, 16) || 'Anonyme';
   const taken = new Set([...g.members.values()].map(p => p.name.toLowerCase()));
   let unique = short;
   for (let i = 2; taken.has(unique.toLowerCase()); i++) unique = `${short} ${i}`;
-  const p = { id: randomUUID().slice(0, 8), token: randomUUID(), name: unique, pos: null, seen: 0, ws: null, left: null };
+  const p = { id: randomUUID().slice(0, 8), token: randomUUID(), name: unique, car: VEHICLES.includes(m.car) ? m.car : 'auto', color: Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : g.members.size % COLORS, sos: null, pos: null, seen: 0, ws: null, left: null };
   g.members.set(p.id, p);
   return p;
 }

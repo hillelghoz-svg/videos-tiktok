@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>GPS entre amis</title>
-<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Style affiche de jeu vidéo : palmiers, coucher de soleil, contours noirs. Autres noms : convoi, carte de groupe, suivi en direct.">
+<meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Messages, talkie, votes, regroupement, signalements, historique et affiche du trajet. Style affiche de jeu vidéo : palmiers, coucher de soleil, contours noirs. Autres noms : convoi, carte de groupe, suivi en direct.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c0a12">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
@@ -54,6 +54,8 @@
     <h1>Roulez groupés, sans perdre personne</h1>
     <label for="name">Ton prénom</label>
     <input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name">
+    <div id="cars" role="radiogroup" aria-label="Ton véhicule"></div>
+    <div id="colors" role="radiogroup" aria-label="Ta couleur"></div>
     <button id="create" class="main" type="button">Créer un groupe</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
@@ -61,6 +63,7 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
+    <button id="history" type="button">Mes trajets</button>
     <p id="mode"></p>
     <button id="try" type="button" class="link" hidden>Essayer avec des amis simulés</button>
   </form>
@@ -69,33 +72,82 @@
 <section id="drive" hidden>
   <div id="map"></div>
   <header>
-    <button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button>
+    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><span id="clock"></span></div>
+    <div id="sos" role="alert" hidden><b></b><span></span><div><button type="button" id="sosSee">Voir</button><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosEnd">Terminer</button></div></div>
     <div id="alert" role="alert" hidden></div>
+    <div id="talking" role="status" hidden></div>
+    <div id="vote" role="status" hidden><b></b><span></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
     <div id="warn" role="status" hidden></div>
   </header>
+  <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
   <div id="tools">
-    <button id="zin" type="button" aria-label="Zoomer"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <button id="zout" type="button" aria-label="Dézoomer"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="view" type="button"><svg viewBox="0 0 24 24"><path id="viewIcon"/></svg><span id="viewText"></span></button>
+    <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg><span id="viewText"></span></button>
   </div>
   <footer>
     <div id="speed"><b>0</b><span>km/h</span></div>
     <div id="sum"><b></b><span></span></div>
-    <button id="open" type="button"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg>Groupe</button>
     <ul id="strip"></ul>
+    <nav>
+      <button id="talk" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3M5 11a7 7 0 0014 0M12 18v3"/></svg><span>Parler</span></button>
+      <button id="chat" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Message</span></button>
+      <button id="report" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Signaler</span></button>
+      <button id="open" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M9 11.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg><span>Groupe</span></button>
+    </nav>
     <p id="credit"></p>
   </footer>
+  <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
 </section>
 
+<dialog id="messages" aria-labelledby="mt">
+  <div class="top"><h2 id="mt">Dire au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div class="grid" id="quick"></div>
+  <h3>Proposer un arrêt, le groupe vote</h3>
+  <div class="grid four" id="stops"></div>
+  <button id="help" type="button">J'ai besoin d'aide</button>
+</dialog>
+
+<dialog id="hazards" aria-labelledby="ht">
+  <div class="top"><h2 id="ht">Signaler au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div class="grid" id="kinds"></div>
+  <p class="note">Le contrôle s'affiche comme une zone de 3 km de large, sans l'endroit exact. Seul ton groupe voit tes signalements.</p>
+</dialog>
+
 <dialog id="group" aria-labelledby="gt">
-  <div class="top"><h2 id="gt">Ton groupe</h2><button id="close" type="button" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="top"><h2 id="gt">Ton groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="bigcode"></div>
   <button id="invite" class="main" type="button">Copier le code</button>
+  <div class="goal"><span><b>Destination</b><span id="destText"></span></span><button id="destSet" type="button">Choisir</button><button id="destOff" type="button" aria-label="Retirer la destination"></button></div>
+  <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
   <ul id="list"></ul>
   <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
-  <p id="limitNote"></p>
+  <p id="limitNote" class="note"></p>
+  <fieldset id="voices"><legend>Annonces à voix haute</legend></fieldset>
   <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
-  <button id="leave" type="button">Quitter le groupe</button>
+  <button id="leave" type="button">Terminer le trajet</button>
+</dialog>
+
+<dialog id="where" aria-labelledby="wt">
+  <div class="top"><h2 id="wt">Destination</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <form id="find"><label for="q" class="sr">Adresse ou lieu</label><input id="q" type="search" placeholder="Adresse, ville, lieu" maxlength="100" enterkeyhint="search"><button type="submit">Chercher</button></form>
+  <p id="findNote" class="note" role="status"></p>
+  <ul id="found"></ul>
+  <button id="onMap" type="button">Choisir sur la carte</button>
+</dialog>
+
+<dialog id="trips" aria-labelledby="tt">
+  <div class="top"><h2 id="tt">Mes trajets</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="totals"></div>
+  <ul id="tripList"></ul>
+  <p class="note">Tes trajets restent sur ce téléphone. Effacer les données du navigateur les supprime.</p>
+</dialog>
+
+<dialog id="recap" aria-labelledby="rt">
+  <div class="top"><h2 id="rt"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <img id="poster" alt="">
+  <button id="share" class="main" type="button">Partager l'affiche</button>
+  <button id="erase" type="button">Supprimer ce trajet</button>
 </dialog>
 
 <script src="vendor/maplibre-gl.js" defer></script>

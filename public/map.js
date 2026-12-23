@@ -1,21 +1,36 @@
 /* global maplibregl */
+import { icon, car } from './icons.js';
 // Carte : fond, voitures, caméra.
 const ROAD = { 3: ['#ffb347', 3], 2: ['#d9cfe6', 2.4], 1: ['#8d84a3', 1.6], 0: ['#4d4763', 1] };
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
 const PLACES = [['Nice', 7.2684, 43.7009], ['Villefranche-sur-Mer', 7.3085, 43.7062], ['Saint-Jean-Cap-Ferrat', 7.3327, 43.69], ['Beaulieu-sur-Mer', 7.3315, 43.7098], ['Èze', 7.3621, 43.7289], ['La Turbie', 7.4011, 43.7453], ["Cap-d'Ail", 7.3969, 43.7255], ['Monaco', 7.4246, 43.7385], ['La Trinité', 7.3134, 43.7431]];
 
+const empty = { type: 'FeatureCollection', features: [] };
+const overlays = { r: { type: 'geojson', data: empty }, zones: { type: 'geojson', data: empty } };
+const overlayLayers = [
+  { id: 'glow', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0c0a12', 'line-width': width(4.6) } },
+  { id: 'route', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff4f9e', 'line-width': width(2.6) } },
+  { id: 'zone', type: 'fill', source: 'zones', paint: { 'fill-color': '#ffd23f', 'fill-opacity': .16 } },
+  { id: 'zoneEdge', type: 'line', source: 'zones', paint: { 'line-color': '#ffd23f', 'line-width': 2.5, 'line-dasharray': [2, 1.500] } },
+];
+const TOP = { // véhicules vus de dessus
+  auto: '<path d="M27 8c7 0 9 6 9 12v18c0 5-3 7-9 7s-9-2-9-7V20c0-6 2-12 9-12z"/><path class="g" d="M20 23c4-3 10-3 14 0l-1.500 6h-11zM21.500 38h11l1-4.500h-13z"/>',
+  van: '<path d="M20 7h14q3 0 3 3v34q0 3-3 3H20q-3 0-3-3V10q0-3 3-3z"/><path class="g" d="M20 12h14v6H20z"/>',
+  moto: '<path d="M27 5q3 0 3 5v5h7v3h-6l1 10-2 8v8q0 4-3 4t-3-4v-8l-2-8 1-10h-6v-3h7v-5q0-5 3-5z"/><circle class="g" cx="27" cy="27" r="4.500"/>',
+  scoot: '<path d="M27 8q3 0 3 5l7 1v3l-6 1v6l3 3v13q0 5-7 5t-7-5V27l3-3v-6l-6-1v-3l7-1q0-5 3-5z"/><circle class="g" cx="27" cy="30" r="4.500"/>',
+};
+
 // Démo : routes locales. Vrai groupe : tuiles OpenFreeMap, le monde entier, sans clé.
 const demoStyle = () => ({
   version: 8,
-  sources: { z: { type: 'geojson', data: new URL('data/zone.json', location.href).href }, r: { type: 'geojson', data: new URL('data/line.json', location.href).href } },
+  sources: { z: { type: 'geojson', data: new URL('data/zone.json', location.href).href }, ...overlays },
   layers: [
     { id: 'bg', type: 'background', paint: { 'background-color': '#2a2538' } },
     { id: 'green', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'green'], paint: { 'fill-color': '#24493f' } },
     { id: 'sea', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'fill-color': '#11708a' } },
     { id: 'coast', type: 'line', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'line-color': '#8ff0d0', 'line-width': 1.5 } },
     ...[0, 1, 2, 3].map(r => ({ id: 'r' + r, type: 'line', source: 'z', minzoom: r ? 0 : 12.5, filter: ['all', ['==', ['get', 'k'], 'road'], ['==', ['get', 'r'], r]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROAD[r][0], 'line-width': width(ROAD[r][1]) } })),
-    { id: 'glow', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0c0a12', 'line-width': width(4.6) } },
-    { id: 'route', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff4f9e', 'line-width': width(2.6) } },
+    ...overlayLayers,
   ],
 });
 const worldStyle = () => {
@@ -23,13 +38,14 @@ const worldStyle = () => {
   const text = { 'text-color': '#ffffff', 'text-halo-color': '#0c0a12', 'text-halo-width': 1.5 };
   return {
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: { o: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    sources: { o: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, ...overlays },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#2a2538' } },
       { id: 'green', type: 'fill', source: 'o', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass'], true, false], paint: { 'fill-color': '#24493f' } },
       { id: 'water', type: 'fill', source: 'o', 'source-layer': 'water', paint: { 'fill-color': '#11708a' } },
       road('r0', ['minor', 'service'], 0), road('r1', ['tertiary'], 1), road('r2', ['primary', 'secondary'], 2), road('r3', ['motorway', 'trunk'], 3),
       { id: 'names', type: 'symbol', source: 'o', 'source-layer': 'transportation_name', minzoom: 14, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13 }, paint: text },
+      ...overlayLayers,
       { id: 'places', type: 'symbol', source: 'o', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-max-width': 8 }, paint: text },
     ],
   };
@@ -38,11 +54,12 @@ const turn = (a, b) => ((b - a + 540) % 360) - 180;
 
 export class CarMap {
   constructor(box, { demo, onFree }) {
-    this.cars = new Map(); this.mode = 'me'; this.hold = 0;
+    this.pins = new Map(); this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
+    this.map.on('style.load', () => { for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -52,6 +69,31 @@ export class CarMap {
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
   }
+  put(k, features) { this.data[k] = { type: 'FeatureCollection', features }; this.map.getSource(k)?.setData(this.data[k]); }
+  route(line) { this.put('r', line ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : []); }
+  // Repères : regroupement, arrivée, dangers, appels à l'aide. `r` dessine une zone.
+  marks(list) {
+    const key = list.map(p => p.id).join();
+    if (key !== this.key) {
+      this.key = key;
+      this.put('zones', list.filter(p => p.r).map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [Array.from({ length: 49 }, (_, i) => { const a = i / 24 * Math.PI; return [p.lon + p.r * Math.sin(a) / (111195 * Math.cos(p.lat * Math.PI / 180)), p.lat + p.r * Math.cos(a) / 111195]; })] } })));
+    }
+    const seen = new Set();
+    for (const p of list) {
+      seen.add(p.id);
+      let m = this.pins.get(p.id);
+      if (!m) {
+        const el = document.createElement('button');
+        el.type = 'button'; el.className = 'pin ' + p.cls; el.append(icon(p.icon)); el.addEventListener('click', p.tap);
+        this.pins.set(p.id, m = new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(this.map));
+        el.setAttribute('role', 'button'); el.setAttribute('aria-label', p.label);
+      }
+      m.setLngLat([p.lon, p.lat]);
+    }
+    for (const [id, m] of this.pins) if (!seen.has(id)) { m.remove(); this.pins.delete(id); }
+  }
+  look(p) { this.mode = 'free'; this.map.stop(); this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); this.map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(13.5, this.map.getZoom()), bearing: 0, pitch: 0, duration: this.still ? 0 : 700 }); }
+  center() { const c = this.map.getCenter(); return { lat: c.lat, lon: ((c.lng + 540) % 360) - 180 }; }
   update(people) {
     const seen = new Set();
     for (const p of people) {
@@ -60,11 +102,11 @@ export class CarMap {
       let c = this.cars.get(p.id);
       if (!c) {
         const el = document.createElement('div');
-        if (p.mine) el.innerHTML = '<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" fill="#ff4f9e" fill-opacity=".35"/><path d="M27 8c7 0 9 6 9 12v18c0 5-3 7-9 7s-9-2-9-7V20c0-6 2-12 9-12z" fill="#fff" stroke="#0c0a12" stroke-width="3"/><path d="M20 23c4-3 10-3 14 0l-1.500 6h-11zM21.500 38h11l1-4.500h-13z" fill="#0c0a12"/></svg>';
+        if (p.mine) { el.innerHTML = `<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="24" class="halo"/><g stroke="#0c0a12" stroke-width="3" stroke-linejoin="round">${TOP[p.car] ?? TOP.auto}</g></svg>`; el.style.setProperty('--c', p.color); }
         else {
           el.innerHTML = '<span class="dot"></span><em></em>';
           el.style.setProperty('--c', p.color);
-          el.firstChild.textContent = p.letter; el.lastChild.textContent = p.name;
+          el.firstChild.append(car(p.car)); el.lastChild.textContent = p.name;
         }
         c = { lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
         el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.mine ? 'Toi' : p.name);
@@ -73,6 +115,7 @@ export class CarMap {
       }
       Object.assign(c, { to: p, mine: p.mine });
       for (const k of ['far', 'lost']) c.el.classList.toggle(k, p.status === k);
+      c.el.classList.toggle('talking', !!p.talking);
       c.el.classList.add('car'); c.el.classList.toggle('me', !!p.mine);
     }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.m.remove(); this.cars.delete(id); }
