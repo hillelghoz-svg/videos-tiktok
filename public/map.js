@@ -42,7 +42,7 @@ export class CarMap {
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
-    if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); }
+    if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     let prev = performance.now();
@@ -64,6 +64,7 @@ export class CarMap {
           el.firstChild.textContent = p.letter; el.lastChild.textContent = p.name;
         }
         c = { lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
+        el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.mine ? 'Toi' : p.name);
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);
       }
@@ -84,15 +85,16 @@ export class CarMap {
       if (c.mine) { c.m.setRotation(c.h); me = c; }
     }
     if (performance.now() < this.hold) return;
-    const h = this.map.getContainer().clientHeight, wide = this.map.getContainer().clientWidth > h;
+    const w = this.map.getContainer().clientWidth, h = this.map.getContainer().clientHeight, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
+    const foot = document.querySelector('footer').offsetHeight;
     if (this.mode === 'me' && me) {
-      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? 14.8, bearing: this.still ? 0 : me.h, pitch: this.still ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: wide ? 0 : 150, left: 0, right: 0 } });
+      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? 14.8, bearing: this.still ? 0 : me.h, pitch: this.still ? 0 : 48, padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'all' && this.cars.size && performance.now() > (this.next ?? 0)) {
       this.next = performance.now() + 1500;
       const b = new maplibregl.LngLatBounds();
       for (const c of this.cars.values()) b.extend([c.to.lon, c.to.lat]);
       this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      this.map.fitBounds(b, { padding: wide ? { top: 40, bottom: 40, left: Math.min(440, this.map.getContainer().clientWidth * .56), right: 150 } : { top: 150, bottom: Math.min(240, h * .35), left: 50, right: 110 }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
+      this.map.fitBounds(b, { padding: side ? { top: 40, bottom: 40, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(190, h * .3), bottom: foot + 40, left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
     }
   }
   show(mode) {

@@ -27,8 +27,8 @@ run('deux personnes se voient avec le code', {}, async s => {
   assert.ok(!JSON.stringify(st).includes(me.token), 'le jeton secret ne doit pas être diffusé');
 });
 run('un mauvais code est refusé, puis freiné', { joinsPerMinute: 3 }, async s => {
-  for (let i = 0; i < 3; i++) assert.equal((await join(s, 'ZZZZZZ', 'X'))[1].why, 'code');
-  assert.equal((await join(s, 'ZZZZZZ', 'X'))[1].why, 'slow');
+  for (let i = 0; i < 3; i++) assert.equal((await join(s, 'ZZZZZZZZ', 'X'))[1].why, 'code');
+  assert.equal((await join(s, 'ZZZZZZZZ', 'X'))[1].why, 'slow');
 });
 run('après une coupure on retrouve sa place', {}, async s => {
   const [a, g] = await make(s); await join(s, g.code, 'Bob');
@@ -60,6 +60,34 @@ run('autre site refusé, fichiers du serveur inaccessibles', {}, async s => {
   await c.closed;
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json', '/data']) assert.notEqual((await fetch(`http://localhost:${s.port}${p}`)).status, 200);
   assert.equal((await fetch(`http://localhost:${s.port}/`)).status, 200);
+});
+run('un message piégé ne fait pas tomber le serveur', {}, async s => {
+  for (const m of [{ t: 'join', code: { toString: 1 } }, { t: 'create', name: { toString: 1 } }, { t: 'join', code: [], token: {} }]) { const c = client(s.port); await c.open; c.send(m); await c.until(m => m.t); }
+  await make(s);
+});
+run('retirer quelqu’un : il est exclu et le code change', {}, async s => {
+  const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob'), [c, eve] = await join(s, g.code, 'Eve');
+  b.send({ t: 'kick', id: eve.id }); a.send({ t: 'kick', id: eve.id });
+  assert.equal((await new Promise(r => c.ws.on('close', r))), 4001);
+  const st = await b.until(m => m.t === 'state' && m.code !== g.code);
+  assert.equal(st.members.length, 2);
+  assert.equal((await join(s, g.code, 'Eve', eve.token))[1].why, 'code');
+  assert.equal((await join(s, g.code, 'Bob', me.token))[1].code, st.code); // Bob, lui, revient même avec l'ancien code
+});
+run('prénoms en double ou invisibles', {}, async s => {
+  const [a, g] = await make(s, 'Bob'); await join(s, g.code, 'b\u200bob'); await join(s, g.code, '<b>x</b>');
+  assert.deepEqual([...s.groups.get(g.code).members.values()].map(p => p.name), ['Bob', 'bob 2', '<b>x</b>']);
+});
+run('position effacée sans nouvelles, groupe terminé', { posMs: 100, groupMs: 600 }, async s => {
+  const [a] = await make(s); a.send({ t: 'pos', lat: 1, lon: 1 });
+  await a.until(m => m.members?.[0].lat === 1); await a.until(m => m.members && m.members[0].lat === undefined);
+  await a.closed; assert.equal(s.groups.size, 0);
+});
+run('créations et connexions limitées', { createsPerMinute: 2, socketsPerIp: 3, helloMs: 100 }, async s => {
+  await make(s); await make(s);
+  const c = client(s.port); await c.open; c.send({ t: 'create' }); assert.equal((await c.until(m => m.t === 'no')).why, 'slow');
+  const d = client(s.port); assert.equal(await new Promise(r => d.ws.on('close', r)), 4008);
+  await c.closed; // muet trop longtemps
 });
 test('distances', () => {
   assert.ok(Math.abs(metres({ lat: 43.7, lon: 7.27 }, { lat: 43.738, lon: 7.424 }) - 13080) < 100);

@@ -11,7 +11,7 @@ export class Demo {
     for (let i = 1; i < this.pts.length; i++) this.at.push(this.at[i - 1] + metres(this.pts[i - 1], this.pts[i]));
     this.len = this.at.at(-1);
   }
-  create(name) { this.start(name, 'moi', Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('')); }
+  create(name) { this.start(name, 'moi', Array.from({ length: 8 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('')); }
   join(code, name) { this.start(name, 'max', code); }
   start(name, lead, code) {
     this.code = code; this.lead = lead; this.max = 1000; this.t = 0;
@@ -23,8 +23,8 @@ export class Demo {
   }
   step(dt) {
     this.t += dt;
-    const me = this.cars[0], sam = this.cars.at(-1);
-    if (!this.once && this.t > 22) { this.once = true; this.drop(); }
+    const me = this.cars[0], sam = this.cars.find(c => c.id === 'sam');
+    if (sam && !this.once && this.t > 22) { this.once = true; this.drop(); }
     // Arrivés à Monaco : on repart de Nice.
     if (me.s > this.len - 600) { for (const c of this.cars) c.s = 500 + c.gap; this.stopped = false; }
     for (const c of this.cars) {
@@ -36,7 +36,7 @@ export class Demo {
       if (c === sam && this.stopped) v = 0;
       c.v = v; c.s = Math.max(0, Math.min(this.len, c.s + v * SPEEDUP * dt));
     }
-    if (this.stopped && me.s - sam.s > this.max * 1.35 + 300) this.stopped = false;
+    if (sam && this.stopped && me.s - sam.s > this.max * 1.35 + 300) this.stopped = false;
     const members = this.cars.filter(c => c.from <= this.t).map(c => {
       const a = this.point(c.s - 14), b = this.point(c.s + 14), p = this.point(c.s);
       const heading = (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
@@ -52,6 +52,7 @@ export class Demo {
     return { lon: a.lon + (b.lon - a.lon) * k, lat: a.lat + (b.lat - a.lat) * k };
   }
   drop() { this.stopped = true; }
+  kick(id) { this.cars = this.cars.filter(c => c.id !== id); }
   limit(m) { this.max = m; }
   leave() { clearInterval(this.timer); }
 }

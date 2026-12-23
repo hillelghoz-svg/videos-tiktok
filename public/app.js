@@ -6,27 +6,28 @@ import { CarMap } from './map.js';
 const $ = id => document.getElementById(id);
 const COLORS = ['#ffd23f', '#ff6fae', '#5be08f', '#b39bff', '#ff8a4d', '#6cc4ff', '#dcec5a', '#f3a6ff'];
 const LIMITS = [500, 1000, 2000, 5000];
-const REFUSED = { code: "Ce code n'existe pas. Vérifie les six caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
+const CODE = 8;
+const REFUSED = { removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, joined = false, pinged = 0;
 let status = new Map(), colors = new Map(), sound, alertTimer;
 
 /* Accueil */
 try { $('name').value = localStorage.getItem('prenom') ?? ''; } catch {}
-const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE);
 $('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
 const hash = clean(location.hash.slice(1));
-if (hash.length === 6) $('code').value = hash;
+if (hash.length === CODE) $('code').value = hash;
 
 const ready = fetch('api/health').then(r => r.ok ? r.json() : null).catch(() => null).then(h => {
   server = h?.app === 'convoi';
   $('try').hidden = !server;
-  $('mode').textContent = server ? 'Ta position est partagée avec ton groupe, seulement pendant le trajet.' : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
+  $('mode').textContent = server ? "Ton groupe voit ta position jusqu'à ce que tu touches « Quitter » ou que tu fermes l'application." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
   if (!server) return;
   let old; try { old = JSON.parse(sessionStorage.getItem('groupe')); } catch {}
-  if (old?.code && (hash.length !== 6 || hash === old.code)) go('join', old.code, old.name, old.token); // page rechargée en route
+  if (old?.code && (hash.length !== CODE || hash === old.code)) go('join', old.code, old.name, old.token); // page rechargée en route
 });
 
-$('start').addEventListener('submit', e => { e.preventDefault(); if ($('code').value.length === 6 && document.activeElement === $('code')) return enter('join'); enter('create'); });
+$('start').addEventListener('submit', e => { e.preventDefault(); if ($('code').value.length === CODE && document.activeElement === $('code')) return enter('join'); enter('create'); });
 $('join').addEventListener('click', () => enter('join'));
 $('try').addEventListener('click', () => enter('create', true));
 
@@ -36,7 +37,7 @@ async function enter(what, simulate) {
   const name = $('name').value.trim(), code = clean($('code').value);
   $('err').textContent = '';
   if (!name && !simulate) { $('err').textContent = "Écris ton prénom pour que tes amis te reconnaissent."; return $('name').focus(); }
-  if (what === 'join' && code.length !== 6) { $('err').textContent = 'Le code fait six caractères.'; return $('code').focus(); }
+  if (what === 'join' && code.length !== CODE) { $('err').textContent = 'Le code fait huit caractères.'; return $('code').focus(); }
   try { localStorage.setItem('prenom', name); } catch {}
   try { sound ??= new AudioContext(); sound.resume(); } catch {}
   go(what, code, name || 'Toi', null, simulate || !server);
@@ -62,7 +63,7 @@ function refused(why) { quit(REFUSED[why] ?? 'Impossible de rejoindre ce groupe.
 function quit(msg = '') {
   map?.close(); map = link = state = null;
   if ($('group').open) $('group').close();
-  $('alert').hidden = true; $('drive').hidden = true; $('home').hidden = false; $('err').textContent = msg;
+  $('list').replaceChildren(); $('alert').hidden = true; $('drive').hidden = true; $('home').hidden = false; $('err').textContent = msg;
 }
 
 /* En route */
@@ -81,8 +82,8 @@ function onState(s) {
   for (const e of watch(status, s)) {
     const mine = e.id === s.me;
     if (mine && e.type === 'lost') continue; // déjà signalé par l'avertissement GPS
-    const far = e.d == null ? '' : ` : ${km(e.d)} du chef`;
-    say(e.type === 'far' ? `${mine ? 'Tu as' : e.name + ' a'} décroché${far}` : e.type === 'lost' ? `${e.name} n'envoie plus sa position` : mine ? 'Tu as rattrapé le groupe' : `${e.name} est de retour`, e.type);
+    const far = e.type !== 'far' ? '' : s.me === s.lead ? `à ${km(e.d)} de toi` : `à ${km(e.d)} du chef de file`;
+    say(e.type === 'far' ? `${mine ? 'Tu as' : e.name + ' a'} décroché` : e.type === 'lost' ? `${e.name} n'envoie plus sa position` : mine ? 'Tu as rattrapé le groupe' : `${e.name} est de retour`, e.type, far);
   }
   map.update(s.members.map(p => ({ ...p, mine: p.id === s.me, color: colors.get(p.id), letter: [...p.name][0].toUpperCase(), status: status.get(p.id) })));
   if (first || performance.now() - pinged > 450) { pinged = performance.now(); paint(); }
@@ -90,13 +91,16 @@ function onState(s) {
 }
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function paint() {
-  const s = state, me = s.members.find(p => p.id === s.me), others = s.members.filter(p => p !== me);
+  const s = state, me = s.members.find(p => p.id === s.me), urgent = p => ['far', 'lost'].indexOf(status.get(p.id)) >>> 0;
+  const others = s.members.filter(p => p !== me).sort((a, b) => urgent(a) - urgent(b)); // ceux qui décrochent d'abord
   const lead = s.members.find(p => p.id === s.lead), leading = s.me === s.lead;
   const dist = p => !live(p) ? (p.lat == null ? 'en attente' : 'hors ligne') : me?.lat == null ? '' : km(metres(me, p));
   $('online').textContent = `${s.members.filter(p => p === me || live(p)).length}/${s.members.length} en ligne`;
-  $('codeTop').textContent = $('bigcode').textContent = s.code;
+  $('codeTop').textContent = s.code;
+  $('bigcode').textContent = s.code.slice(0, 4) + ' ' + s.code.slice(4);
   $('speed').firstChild.textContent = Math.round((me?.speed ?? 0) * 3.6);
   const out = s.members.filter(p => status.get(p.id) === 'far');
+  document.querySelector('footer').classList.toggle('far', out.length > 0);
   $('sum').firstChild.textContent = !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : 'Groupe au complet';
   if (others.length && !out.length && others.some(p => !live(p))) $('sum').firstChild.textContent = 'Il manque du monde';
   $('sum').lastChild.textContent = !others.length ? 'Partage le code' : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
@@ -106,18 +110,33 @@ function paint() {
   }));
   $('strip').hidden = !others.length;
   if (!$('group').open) return;
-  $('list').replaceChildren(...s.members.map(p => {
-    const li = el('li', status.get(p.id)), d = el('span', 'dot', [...p.name][0].toUpperCase()), n = el('span', '', p.name);
-    d.style.setProperty('--c', p === me ? '#17c3b2' : colors.get(p.id));
-    if (p.id === s.lead) n.append(el('small', '', 'chef de file'));
-    li.append(d, n, el('b', '', p === me ? 'toi' : dist(p))); return li;
-  }));
+  // On met à jour les lignes au lieu de les recréer, sinon un appui sur « Retirer » pourrait se perdre.
+  const rows = new Map([...$('list').children].map(li => [li.dataset.id, li]));
+  for (const p of s.members) {
+    let li = rows.get(p.id);
+    if (!li) {
+      li = el('li'); li.dataset.id = p.id;
+      const d = el('span', 'dot', [...p.name][0].toUpperCase()), n = el('span', '', p.name), k = el('button', 'kick', 'Retirer');
+      d.style.setProperty('--c', p === me ? '#17c3b2' : colors.get(p.id));
+      n.append(el('small', '', 'chef de file')); k.type = 'button'; k.setAttribute('aria-label', `Retirer ${p.name}`);
+      k.addEventListener('click', () => {
+        if (k.classList.toggle('sure')) { k.textContent = 'Sûr ?'; setTimeout(() => { k.classList.remove('sure'); k.textContent = 'Retirer'; }, 3000); } else link?.kick(p.id);
+      });
+      li.append(d, n, el('b'), k); $('list').append(li);
+    }
+    rows.delete(p.id);
+    li.className = status.get(p.id) ?? '';
+    li.querySelector('small').hidden = p.id !== s.lead;
+    li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
+    li.querySelector('.kick').hidden = !leading || p === me;
+  }
+  for (const li of rows.values()) li.remove();
   $('limits').disabled = !leading;
   $('limitNote').textContent = leading ? 'Distance à vol d’oiseau par rapport à toi, le chef de file.' : 'Seul le chef de file peut changer cette distance.';
   for (const b of $('limits').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.value === s.limit);
 }
-function say(text, type) {
-  $('alert').textContent = text; $('alert').className = type; $('alert').hidden = false;
+function say(text, type, more) {
+  $('alert').textContent = text; if (more) $('alert').append(' ', el('small', '', more)); $('alert').className = type; $('alert').hidden = false;
   clearTimeout(alertTimer); alertTimer = setTimeout(() => { $('alert').hidden = true; }, type === 'back' ? 3500 : 7000);
   if (type !== 'back') { try { navigator.vibrate?.([200, 100, 200]); } catch {} }
   if (sound?.state !== 'running') return;
@@ -135,6 +154,9 @@ function paintView() {
 $('view').addEventListener('click', () => { map.show(map.mode === 'me' ? 'all' : 'me'); paintView(); });
 $('zin').addEventListener('click', () => { map.zoomBy(1); paintView(); });
 $('zout').addEventListener('click', () => { map.zoomBy(-1); paintView(); });
+
+const foot = new ResizeObserver(() => $('drive').style.setProperty('--foot', document.querySelector('footer').offsetHeight + 'px'));
+foot.observe(document.querySelector('footer'));
 
 /* Fiche du groupe */
 const openGroup = () => { $('group').showModal(); if (state) paint(); };

@@ -100,3 +100,18 @@ dialog{border-radius:10px 10px 0 0;border:0;border-top:4px solid var(--rose)}
 #bigcode{color:var(--sun)}fieldset button[aria-pressed=true]{background:var(--sun);border-color:var(--sun)}
 @media(orientation:landscape) and (max-height:520px){footer{border-radius:0}}
 @media(orientation:landscape) and (max-height:520px){h1{font-size:30px}}
+#list .kick{padding:0 12px;font-size:14px;min-height:44px;color:var(--soft)}#list .kick.sure{background:var(--red);color:#0c0a12}
+#bigcode{font-size:clamp(32px,10vw,46px);letter-spacing:.1em}
+
+/* Retours de la revue design */
+#map{z-index:0}
+#alert small{display:block;font:700 19px/1.300 Barlow,sans-serif;text-transform:none}
+#alert.back{color:#0c0a12;font-size:22px}
+footer.far{border-color:var(--red)}footer.far #sum b{color:#ff8a8a}
+#tools{bottom:calc(var(--foot,196px) + 12px)}
+#speed{width:76px;height:76px}#speed b{font-size:32px}#speed span{font-size:14px}
+#sum span{font-size:17px;line-height:1.200;display:block}#strip li{font-size:18px}
+.car em{top:9px;left:50px;transform:none;font-size:15px}
+.car.far{z-index:6}.car.far em{background:#d81e3a;font-size:18px;top:7px}
+@media(orientation:landscape) and (max-height:520px){#tools{bottom:max(14px,env(safe-area-inset-bottom))}}
+@media(orientation:portrait) and (max-height:620px){#scene{min-height:130px;flex-basis:130px}#start{padding-top:14px;gap:8px}#tools #zin,#tools #zout{display:none}}

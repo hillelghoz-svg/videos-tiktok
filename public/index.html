@@ -6,8 +6,7 @@
 <meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à six caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Style affiche de jeu vidéo : palmiers, coucher de soleil, contours noirs. Autres noms : convoi, carte de groupe, suivi en direct.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c0a12">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@500;700&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -58,7 +57,7 @@
     <button id="create" class="main" type="submit">Créer un groupe</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
-      <input id="code" maxlength="7" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
+      <input id="code" maxlength="9" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
       <button id="join" type="button">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
@@ -71,7 +70,7 @@
   <div id="map"></div>
   <header>
     <button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button>
-    <div id="alert" role="status" hidden></div>
+    <div id="alert" role="alert" hidden></div>
     <div id="warn" role="status" hidden></div>
   </header>
   <div id="tools">

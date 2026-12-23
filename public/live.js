@@ -11,20 +11,28 @@ export class Live {
       if (m.t === 'in') {
         this.wait = 1000; this.id = m.id;
         this.hello = { t: 'join', code: m.code, name: this.hello.name, token: m.token };
-        try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {}
+        if (!this.leaving) this.keep();
+        if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true);
         if (this.last) this.send(this.last);
-      } else if (m.t === 'state') this.on.state({ ...m, me: this.id });
-      else if (m.t === 'no') { this.stop(); this.on.refused(m.why); }
+      } else if (m.t === 'state') {
+        if (this.leaving) return;
+        if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
+        this.on.state({ ...m, me: this.id });
+      }
+      else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why); }
     };
     ws.onclose = e => {
       if (this.over) return;
-      if (e.code === 4000) { this.stop(); return this.on.refused('elsewhere'); }
-      this.on.link(false);
+      const why = { 4000: 'elsewhere', 4001: 'removed', 4002: 'ended' }[e.code];
+      if (why) { this.stop(); return this.on.refused(why); }
+      if (this.leaving && ++this.leaving > 12) return this.stop();
+      if (!this.leaving) this.on.link(false);
       this.timer = setTimeout(() => this.open(), this.wait);
       this.wait = Math.min(this.wait * 1.7, 15_000);
     };
   }
+  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); } catch {} }
   send(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
   locate() {
     this.geo = navigator.geolocation.watchPosition(p => {
@@ -43,14 +51,24 @@ export class Live {
   }
   async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); } catch {} }
   limit(m) { this.send({ t: 'limit', limit: m }); }
-  leave() { this.send({ t: 'leave' }); this.stop(); }
+  kick(id) { this.send({ t: 'kick', id }); }
+  leave() {
+    if (this.ws?.readyState === 1 && this.id) { this.send({ t: 'leave' }); return this.stop(); }
+    // Hors connexion : on cesse d'émettre, et on préviendra le serveur dès que le réseau revient.
+    this.quiet(); this.leaving = 1;
+    if (!this.id && !this.hello.token) this.stop();
+  }
   stop() {
     this.over = true;
-    clearTimeout(this.timer); clearInterval(this.beat);
+    clearTimeout(this.timer);
+    this.quiet();
+    this.ws?.close();
+  }
+  quiet() {
+    clearInterval(this.beat);
     navigator.geolocation.clearWatch(this.geo);
     document.removeEventListener('visibilitychange', this.vis);
     this.lock?.release?.().catch(() => {});
     try { sessionStorage.removeItem('groupe'); } catch {}
-    this.ws?.close();
   }
 }
