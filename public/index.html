@@ -36,7 +36,7 @@
     </div>
     <p id="err" role="alert"></p>
     <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
-    <div class="trio"><button id="outingsOpen" type="button"><img class="i3" src="img/i-drapeau.webp?v=1" alt="">Sorties</button><button id="history" type="button"><img class="i3" src="img/i-carte.webp?v=1" alt="">Trajets</button><button type="button" data-open="ranking"><img class="i3" src="img/i-trophee.webp?v=1" alt="">Classement</button><button type="button" data-open="friends"><img class="i3" src="img/i-amis.webp?v=1" alt="">Amis<i class="badge count" hidden></i></button></div>
+    <div class="trio"><button id="outingsOpen" type="button"><i data-i="sorties"></i>Sorties</button><button id="history" type="button"><i data-i="trajets"></i>Trajets</button><button type="button" data-open="ranking"><i data-i="trophee"></i>Classement</button><button type="button" data-open="friends"><i data-i="amis"></i>Amis<i class="badge count" hidden></i></button></div>
     <button id="install" type="button" hidden>Installer sur mon téléphone</button>
     <p id="mode"></p>
     <button id="try" type="button" class="link" hidden>Essayer avec des amis simulés</button>
@@ -53,7 +53,7 @@
     <div id="talking" role="status" hidden></div>
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
     <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">Je suis prêt</button></div>
-    <button id="backHome" type="button" hidden><img class="i3" src="img/i-convoi.webp?v=1" alt=""><span></span></button>
+    <button id="backHome" type="button" hidden><i data-i="convoi"></i><span></span></button>
     <div id="warn" role="status" hidden></div>
   </header>
   <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
@@ -62,6 +62,7 @@
     <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg></button>
+    <button id="report" type="button" aria-label="Signaler"><i data-i="signaler"></i></button>
   </div>
   <p id="credit"></p>
   <footer>
@@ -76,18 +77,17 @@
       <ul id="strip"></ul>
       <button id="inviteNow" type="button" class="main" hidden>Inviter mes amis</button>
       <div class="acts">
-        <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><img class="i3" src="img/i-parler.webp?v=1" alt="" draggable="false"><span>Parler</span></button>
-        <button id="ask" type="button"><img class="i3" src="img/i-copilote.webp?v=1" alt="" draggable="false"><span>Copilote</span></button>
-        <button id="report" type="button"><img class="i3" src="img/i-signaler.webp?v=1" alt="" draggable="false"><span>Signaler</span></button>
-        <button id="chat" type="button"><img class="i3" src="img/i-message.webp?v=1" alt="" draggable="false"><span>Message</span><i class="badge count" data-of="group" hidden></i></button>
+        <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><i data-i="parler"></i><span>Parler</span></button>
+        <button id="ask" type="button"><i data-i="copilote"></i><span class="sr">Copilote</span></button>
+        <button id="chat" type="button"><i data-i="message"></i><span class="sr">Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
     </div>
     <nav id="tabs" aria-label="Fenêtres">
-      <button type="button" data-tab="lieux"><img class="art" src="img/i-lieux.webp?v=1" alt="" draggable="false"><span>Lieux</span></button>
-      <button type="button" data-tab="convoi"><img class="art" src="img/i-convoi.webp?v=1" alt="" draggable="false"><span>Groupe</span></button>
-      <button type="button" data-tab="carte"><img class="art" src="img/i-carte.webp?v=1" alt="" draggable="false"><span>Carte</span></button>
-      <button type="button" data-tab="amis"><img class="art" src="img/i-amis.webp?v=1" alt="" draggable="false"><span>Amis</span><i class="badge count" hidden></i></button>
-      <button type="button" data-tab="menu"><img class="art" src="img/i-menu.webp?v=1" alt="" draggable="false"><span>Menu</span></button>
+      <button type="button" data-tab="lieux"><i data-i="lieux"></i><span>Lieux</span></button>
+      <button type="button" data-tab="convoi"><i data-i="convoi"></i><span>Groupe</span></button>
+      <button type="button" data-tab="carte"><i data-i="carte"></i><span>Carte</span></button>
+      <button type="button" data-tab="amis"><i data-i="amis"></i><span>Amis</span><i class="badge count" hidden></i></button>
+      <button type="button" data-tab="menu"><i data-i="menu"></i><span>Menu</span></button>
     </nav>
   </footer>
 
@@ -114,7 +114,7 @@
     <div id="qr" hidden></div>
     <div class="goal"><span><b>Destination</b><span id="destToo"></span></span><button id="destSet" type="button">Choisir</button></div>
     <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
-    <div class="duo-row" id="gather"><button id="readyAsk" type="button"><img class="i3" src="img/i-ok.webp?v=1" alt="">Tout le monde est prêt ?</button><button id="podiumOpen" type="button"><img class="i3" src="img/i-trophee.webp?v=1" alt="">Remercier, podium</button></div>
+    <div class="duo-row" id="gather"><button id="readyAsk" type="button"><i data-i="ok" class="tile"></i>Tout le monde est prêt ?</button><button id="podiumOpen" type="button"><i data-i="trophee" class="tile"></i>Remercier, podium</button></div>
     <button type="button" data-open="group">Discussion du groupe<i class="badge count" data-of="group" hidden></i></button>
     <details class="fold"><summary>Alerte de distance<small id="sumLimit"></small></summary>
     <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
