@@ -132,7 +132,10 @@ export async function addFriend(code) { try { const r = await ask('friends', { c
 
 /* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
 let chat = null, poll;
+let calmDown;
+const disarm = () => { clearTimeout(calmDown); $('unfriend').classList.remove('sure'); $('unfriend').textContent = 'Retirer de mes amis'; };
 export function openChat(f) {
+  disarm();
   chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
   $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated;
   $('lines').replaceChildren(); note('chatNote', f ? '' : 'Effacé à la fin du trajet.');
@@ -158,7 +161,7 @@ export function groupReset(list = [], me) { const had = new Set(S.group.map(n =>
 
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; S.fresh = r.fresh; badge(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; S.fresh = r.fresh; badge(); paintProfile(); } catch {}
 }
 export function start(h, isDemo) {
   hooks = h; simulated = isDemo; if (simulated) api = demoApi();
@@ -189,8 +192,8 @@ $('eraseMe').addEventListener('click', async e => {
 });
 $('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
 $('unfriend').addEventListener('click', async e => {
-  const b = e.currentTarget; if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sûr ?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Retirer de mes amis'; }, 4000); return; }
-  b.classList.remove('sure'); b.textContent = 'Retirer de mes amis';
+  const b = e.currentTarget; if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sûr ?'; calmDown = setTimeout(disarm, 4000); return; }
+  disarm();
   const code = chat?.code; $('chatbox').close(); await answer({ code }, 'no');
 });
 $('write').addEventListener('submit', async e => {
