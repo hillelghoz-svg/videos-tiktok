@@ -1,3 +1,4 @@
+import { moving } from './arrive.js'; // en premier : il range les réglages venus de l'ancienne adresse
 import { metres, km, live, watch, track, remaining, ahead, onRoad } from './logic.js';
 import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
@@ -105,7 +106,7 @@ let starting = null; // sortie prévue dont on lance le convoi
 let brain = false; // le serveur a-t-il une IA branchée ?
 // 404 : page d'essai sans serveur, donc démo. Autre échec : le serveur existe mais ne répond pas.
 const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : { down: r.status !== 404 }).catch(() => ({ down: true })).then(h => {
-  server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; if (server && !down) store('serveur', '1');
+  server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();
   if (!h?.down && !socialized) { socialized = true; social({ changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }

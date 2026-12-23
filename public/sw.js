@@ -1,5 +1,5 @@
 // Ouvre l'application même avec un réseau faible. Toujours la version du serveur d'abord ; la copie ne sert que si le réseau ne répond pas.
-const NAME = 'gps-6', SHELL = ['./', 'app.css', 'app.js', 'vendor/fonts/fonts.css', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js', 'img/decor.webp?v=1'];
+const NAME = 'gps-7', SHELL = ['./', 'app.css', 'app.js', 'vendor/fonts/fonts.css', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js', 'img/decor.webp?v=1'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(NAME).then(c => Promise.allSettled(SHELL.map(u => c.add(u))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

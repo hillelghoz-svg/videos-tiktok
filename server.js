@@ -32,6 +32,8 @@ const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heur
 
 // NEON_URL remplace DATABASE_URL après avoir tout copié. On accepte la commande « psql '…' » que Neon propose de copier.
 const NEON = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(process.env.NEON_URL ?? '')?.[0];
+// ADRESSE : la nouvelle adresse de l'application, que l'ancienne propose à ses habitués (public/arrive.js).
+const HOME = /^https:\/\/[a-z0-9.-]+$/.exec(process.env.ADRESSE ?? '')?.[0] ?? '';
 export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, ia = copilot() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
@@ -52,7 +54,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     for (const [k, v] of Object.entries(headers(req))) res.setHeader(k, v);
     try {
       const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname);
-      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}}`);
+      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${HOME && `,"home":"${HOME}"`}}`);
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
         if (q.length < 3) return json(200, []);

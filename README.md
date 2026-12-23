@@ -7,6 +7,7 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
     npm test
 
 - `server.js` : fichiers + positions en direct, gardées en mémoire seulement.
+- `public/arrive.js` : passage de l'ancienne adresse à la nouvelle (`ADRESSE`) avec le compte et les réglages du téléphone.
 - `store.js`, `accounts.js` : comptes (prénom, personnage ou photo, amis, messages, total de kilomètres). Postgres si `DATABASE_URL` existe (ou `NEON_URL`, qui la remplace après y avoir copié les données une seule fois), sinon SQLite en mémoire, effacé à chaque redémarrage. Pas de mot de passe : une clé secrète reste sur le téléphone, le serveur n'en garde que l'empreinte. Messages effacés après 90 jours. La photo n'est donnée qu'aux amis et au convoi ; le classement ne montre que prénom, personnage et kilomètres.
 - `public/outing.js` : sorties prévues (table `outings`). Le lien `#s=…` vaut invitation ; prénoms visibles après avoir répondu, code du convoi donné aux participants à partir de trois heures avant. Tout est effacé deux jours après.
 - `public/faces.js`, `public/icons.js`, `public/img/` : personnages, véhicules et décor en 3D, images originales fabriquées par `tools/images.py` avec FLUX.2 klein 4B (Black Forest Labs, Apache 2.0). Aucun vrai visage, aucune marque. Pictogrammes : Lucide (ISC). Si une image change, augmenter son `?v=`. `public/social.js` : profil, amis, messages, classement.
