@@ -1,10 +1,11 @@
 // Guidage : ma position suivie sur place, tracés gardés, et ceux qui prennent une autre route. Calculs purs, sans affichage.
-import { live, remaining, track } from './logic.js';
+import { against, along, live, metres, remaining, track } from './logic.js';
 
 // Dernier état du serveur + ma position du téléphone, plus fraîche. Sans nouvelles du serveur, les positions des autres vieillissent.
 export function fresher(base, here, now) {
   const wait = Math.max(0, now - base.got);
-  return { ...base, members: base.members.map(p => p.id === base.me && here && now - here.at < 30_000 ? { ...p, lat: here.lat, lon: here.lon, speed: here.speed, heading: here.heading, age: now - here.at, online: true } : wait > 1500 && p.age != null ? { ...p, age: p.age + wait } : p) };
+  const old = p => wait > 1500 && p.sos?.ago != null ? { ...p, sos: { ...p.sos, ago: p.sos.ago + wait } } : p; // le lieu d'un appel vieillit aussi
+  return { ...base, members: base.members.map(old).map(p => p.id === base.me && here && now - here.at < 30_000 ? { ...p, lat: here.lat, lon: here.lon, speed: here.speed, heading: here.heading, acc: here.acc ?? null, age: now - here.at, online: true } : wait > 1500 && p.age != null ? { ...p, age: p.age + wait } : p) };
 }
 // Itinéraire reçu -> tracé suivi. `at` : mètres depuis le départ, à l'échelle du tracé.
 export function way(r) {
@@ -16,6 +17,32 @@ export function way(r) {
 export const sameWay = (w, r) => !!w && !!r && w.seconds === r.seconds && w.line.length === r.line.length && [0, r.line.length >> 1, r.line.length - 1].every(i => w.line[i][0] === r.line[i][0] && w.line[i][1] === r.line[i][1]);
 // Nouveau tracé parti du chef : derrière lui, l'ancien reste le bon tant qu'on est dessus et loin du nouveau.
 export const keeps = (old, now, me) => !!old && !!now && me?.lat != null && remaining(old, me).off < 60 && remaining(now, me).off > 120;
+
+// Faut-il un nouvel itinéraire ? Rend 'off' (hors du tracé), 'back' (à contresens) ou ''. Arrêté : jamais.
+// Seul et GPS net, 60 m suffisent ; en groupe, ou près du but (on cherche une place), on attend 250 m : le tracé change pour tout le monde.
+// Les relances s'espacent, et repartent de zéro après 20 s sur la route. `more` : patience en plus, pour un suiveur.
+const PACE = [30, 45, 90, 180, 300];
+export class Stray {
+  constructor(more = 0) { this.more = more; this.clear(); }
+  clear() { this.n = this.last = this.good = 0; this.from = []; }
+  step(ways, p, now, { goal = Infinity, alone = false } = {}) {
+    if (!(p.speed > 4) || p.age > 3000) return '';
+    const off = Math.min(...ways.map(w => along(w, p, now).off)), sure = p.acc != null && p.acc <= 25 && goal > 300;
+    const rules = [[off > 250, 'off', 12_000, 0], [sure && off > 120, 'off', 30_000, 150], [sure && alone && off > 60, 'off', 6000, 40],
+      [sure && p.speed > 5 && off < 60 && ways.every(w => against(w, p)), 'back', alone ? 8000 : 20_000, alone ? 100 : 300]];
+    let kind = '', any = false;
+    rules.forEach(([on, k, ms, m], i) => {
+      if (!on) return void (this.from[i] = null);
+      any = true; const f = this.from[i] ??= { lat: p.lat, lon: p.lon, at: now };
+      if (now - f.at >= ms + this.more && metres(f, p) >= m) kind ||= k;
+    });
+    if (!any) { if (off < 40) { this.good ||= now; if (now - this.good > 20_000) this.n = 0; } return ''; }
+    this.good = 0;
+    if (!kind || now - this.last < PACE[Math.min(4, this.n)] * 1000) return '';
+    this.was = this.last; this.last = now; this.n++; return kind;
+  }
+  undo() { this.n--; this.last = this.was; } // rien n'est parti (pas de réseau) : on redemandera
+}
 
 // Qui a quitté tous les tracés du groupe, en roulant, depuis `ms` ? `seen` garde l'heure de départ ; on ne le redit qu'après un retour sur la route.
 export function strays(seen, members, ways, lead, now, ms = 15_000) {

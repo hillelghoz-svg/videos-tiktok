@@ -74,7 +74,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(4
 #micro,#micList{grid-template-columns:1fr}#micList{display:grid;gap:6px}#micList[hidden]{display:none}#micro button{min-height:48px;padding:6px 10px}#micNote{margin:0}
 fieldset button{padding:0 4px;font-size:15px}fieldset button[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:#0d1022}
 fieldset:disabled button{cursor:default}fieldset:disabled [aria-pressed=false]{opacity:.45}
-#limitNote{margin:-6px 0 0;font-size:14px;color:var(--soft)}
+#limitNote{margin:8px 0 0;font-size:14px;color:var(--soft)}
 #leave{color:#ff9d9d;background:none}
 @media(orientation:landscape) and (max-height:520px){footer{right:auto;width:min(400px,52%);border-radius:0 22px 0 0;border-right:1px solid var(--line)}header{max-width:min(400px,52%)}#tools{bottom:max(14px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}
@@ -511,7 +511,7 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 #soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try){display:none}
 .page #mycar{background:#1b2142d9;padding:0 14px}.page #mycar summary::after{content:"Changer";transform:none;border:0;width:auto;height:auto;margin:0 0 0 auto;color:var(--soft);font-size:15px;font-weight:500}.page #mycar[open] summary::after{content:"Fermer"}
 #drive.busy :is(#tools,#speed){display:none}
-#goto span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#goto span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #helpToo,#help{padding-inline:20px;font-size:17px}
 #pilotForm .search{display:flex;gap:10px;margin-top:8px}#pilotForm input{flex:1;min-width:0}#pilotForm button{flex:none}
 :is(#moving,#welcome) p{margin:0;color:var(--soft,#c9cde6);line-height:1.45}#moving a.main{display:grid;place-items:center;min-height:54px;border-radius:14px;text-decoration:none;font-weight:700;text-align:center}
@@ -602,3 +602,20 @@ html{touch-action:pan-x pan-y}
 #frame .sketch{position:absolute;inset:0;width:100%;height:100%;background:none}#frame .sketch path{stroke:#ff3d6e;stroke-width:20}
 @media(prefers-reduced-motion:no-preference){#frame .sketch path{stroke-dasharray:1;animation:trace 1.2s ease-out backwards}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}#poster[src]{animation:dim .5s backwards}#frame:has(.sketch) #poster[src]{animation-delay:var(--wait,0s)}}
 #map.gold .car.me i{box-shadow:inset 0 0 0 2px #ffe9d6b3}
+@media(max-height:600px){#start #guestW{display:none}}
+/* Audit : textes entiers et paysage. Sans destination, la recherche passe avant le mot « Parler » (le micro et son nom lu restent). */
+@media(max-width:419px),(orientation:landscape) and (max-height:520px){#panel:has(#goto:not([hidden],.led)) :is(#talk,#partyMic:not([hidden])){width:50px;padding:0;display:grid}#panel:has(#goto:not([hidden],.led)) :is(#talk,#partyMic) span{display:none}#goto{padding:0 12px;gap:8px}}
+@media(max-width:350px){#goto{font-size:14px}.grid.four button{font-size:12px}}
+#chatTitle{line-height:1.3}
+#soloBox #start{grid-template-columns:minmax(0,1fr)}#soloBox #start>*{grid-column:1/-1!important}
+@media(orientation:landscape) and (max-height:520px){footer{gap:0}#credit{top:max(4px,env(safe-area-inset-top));bottom:auto;left:auto;right:max(12px,env(safe-area-inset-right));max-width:calc(100% - min(380px,50%) - 24px)}.paged.busy .page,.paged.warned .page{top:0}#strip{width:min(210px,calc(100vw - min(380px,50vw) - 170px))}}
+/* Barre du bas : rien ne se recouvre quand le texte est agrandi */
+#panel{display:flex;flex-wrap:wrap;gap:8px 4px}.now{flex:1 0 auto;max-width:100%}#eta{grid-template-columns:max-content max-content}#eta b{white-space:nowrap}.acts{margin-left:auto}@media(max-width:380px){.acts{gap:6px}#talk,.acts #partyMic:not([hidden]){padding:0 13px 0 11px}}
+.help-box{display:grid;gap:10px}.help-box textarea{width:100%;font:inherit;color:inherit;background:#0d1022;border:1px solid #5a659a;border-radius:14px;padding:12px 14px;resize:none}.help-box details{border-top:1px solid var(--line);padding-top:10px}.help-box summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.legend{display:grid;gap:12px;margin:0;padding:0;list-style:none}.legend li{display:flex;gap:14px;align-items:center}.legend svg{flex:none;width:26px;height:26px}.legend b{display:block}.legend span{color:var(--soft);font-size:15px}.legend b{color:var(--ink)}
+.help-box [role=radio][aria-checked=true]{background:var(--ink);color:var(--night)}
+.gone{display:grid;gap:8px;margin:0;padding:0;list-style:none}.gone li{display:flex;align-items:center;gap:8px}.gone b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.gone button{width:auto;min-height:44px;padding:0 12px;font-size:14px}
+#orders:not([hidden]){margin-bottom:10px}
+#panel:has(#goto:not([hidden])) .now{flex:1 1 7em}
+/* Le virage d'après, quand il suit de près. */
+#turn{position:relative}#turnNext{position:absolute;right:16px;top:14px;display:flex;opacity:.75}#turnNext[hidden]{display:none}#turnNext .i{width:36px;height:36px;color:inherit}
+@media(orientation:landscape) and (max-height:520px){#turn.then{padding-right:58px}#turnNext{top:50%;translate:0 -50%;right:12px}#turnNext .i{width:30px;height:30px}}

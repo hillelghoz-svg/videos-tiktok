@@ -6,7 +6,12 @@ const STOP_MS = 3 * 60_000, PARKED = 3600_000;
 
 export class Trip {
   constructor(d) { this.d = { start: Date.now(), ms: 0, m: 0, stops: 0, stopped: 0, pts: [], friends: [], far: {}, dest: null, ...d }; this.saved = 0; }
-  static resume(code) { const d = read('trajet'); return sound(d) && d.code === code ? new Trip(d) : null; }
+  static resume(code) {
+    const d = read('trajet'); if (sound(d) && d.code === code) return new Trip(d);
+    // Application fermée en route puis retour dans le même groupe en moins d'une heure, sans autre trajet entre-temps : c'est le même trajet.
+    const s = read('suite'); if (!sound(s) || s.code !== code || !(Date.now() - s.last < PARKED) || trips().some(t => t.id > s.start)) return null;
+    recover(code); forget(s.start); return new Trip(s);
+  }
   // `t` : horloge du trajet en ms (accélérée dans la démo).
   add(p, t) {
     const d = this.d;
@@ -30,12 +35,14 @@ export class Trip {
       this.at = { lat: p.lat, lon: p.lon }; this.when = t; d.moved = d.ms; this.jump = null; return;
     }
     this.jump = null;
-    if (step <= 15) this.when = t;
-    if (step > 15) { // en dessous, c'est le GPS qui tremble
+    // En dessous, c'est le GPS qui tremble : à l'arrêt ou au pas, il faut s'éloigner de quatre fois la précision annoncée.
+    const min = p.speed < 3 ? Math.min(80, Math.max(15, 4 * (p.acc || 0))) : 15;
+    if (step <= min) this.when = t;
+    if (step > min) {
       if (last) {
         d.m += step;
-        const idle = d.ms - (d.moved ?? d.ms);
-        if (idle >= STOP_MS && step < 300) { // plus loin, c'est qu'on roulait sans GPS
+        const idle = d.ms - (d.moved ?? d.ms), creep = min > 15 ? step / .15 * 1000 : 0; // GPS flou : un bouchon qui avance à peine n'est pas une pause
+        if (idle - creep >= STOP_MS && step < 300) { // plus loin, c'est qu'on roulait sans GPS
           d.stops++; d.stopped += idle; }
       }
       d.moved = d.ms; this.when = t; this.at = { lat: p.lat, lon: p.lon };
@@ -74,7 +81,7 @@ function keep(d) {
   return { ...t, lost: ![[50, 50], [50, 10], [50, 1], [20, 1], [5, 1], [1, 1], [0, 0]].some(fit) };
 }
 // Application fermée en pleine route : le trajet entamé rejoint l'historique.
-export const recover = code => { const d = read('trajet'); if (d && d.code !== code) keep(d); };
+export const recover = code => { const d = read('trajet'); if (d && d.code !== code) { keep(d); if (sound(d) && !d.wait && d.m >= 300) write('suite', d); } };
 export const trips = () => { const l = read('trajets', []); return Array.isArray(l) ? l.filter(sound) : []; };
 // « D'habitude 30 à 40 min » : la moitié centrale des trajets semblables (même départ, même arrivée, même sorte de jour, heure proche). Une fourchette, pas un temps à battre.
 export function usual(list, from, to, now = Date.now()) {
@@ -88,7 +95,7 @@ export function usual(list, from, to, now = Date.now()) {
   const lo = Math.floor(l[Math.floor((l.length - 1) / 4)] / 5) * 5, hi = Math.ceil(l[Math.ceil((l.length - 1) * 3 / 4)] / 5) * 5;
   return [Math.max(lo, 1), Math.max(hi, lo + 5)];
 }
-export const forget = id => write('trajets', trips().filter(t => t.id !== id));
+export const forget = id => { if (read('suite')?.start === id) write('suite', null); return write('trajets', trips().filter(t => t.id !== id)); };
 export function time(ms) { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
 export const title = t => t.dest ? `Direction ${t.dest}` : `Virée du ${new Date(t.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
 export const laggard = t => Object.entries(t.far).sort((a, b) => b[1] - a[1])[0];

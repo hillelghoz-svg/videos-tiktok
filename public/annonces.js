@@ -5,8 +5,8 @@ export class Announcements {
   // show(annonce ou null, vrai si elle en remplace une autre sous le doigt)
   constructor(show, now = () => performance.now()) { this.show = show; this.clock = now; this.now = null; this.wait = []; }
   // still : faux si ce n'est plus vrai, ou un texte pour rafraîchir le détail. mine : réponse à un appui, attendue tout de suite.
-  push({ text, type, more, still, mine }) {
-    const n = this.clock(), i = { text, type, more, still, mine, acts: [], rank: RANK[type] ?? 3, born: n, left: type === 'back' ? 3500 : 7000 };
+  push({ text, type, more, still, mine, role }) { // role : mon rôle dans le groupe change, cela passe devant les nouvelles
+    const n = this.clock(), i = { text, type, more, still, mine, acts: [], rank: RANK[type] ?? (role ? 2 : 3), born: n, left: type === 'back' ? 3500 : 7000 };
     this.wait = this.wait.filter(w => w.text !== text || w.more !== more);
     if (this.now && !this.true(this.now)) this.end();
     this.place(i); return i;

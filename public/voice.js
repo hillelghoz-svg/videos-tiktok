@@ -16,14 +16,14 @@ const LEFT = [100, 200, 300, 400, 500, 600, 700, 800, 900, ...Array.from({ lengt
 const length = m => m < 1000 ? plural(m, 'mètre') : m % 1000 ? `${plural(m / 1000 | 0, 'kilomètre')} et demi` : plural(m / 1000, 'kilomètre');
 const near = (list, m) => list.reduce((a, b) => Math.abs(Math.log(b / m)) < Math.abs(Math.log(a / m)) ? b : a);
 const STOP = { essence: 'essence', cafe: 'café', manger: 'pour manger', toilettes: 'toilettes' };
-const WARN = { controle: ['Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'un accident'], objet: ['Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'un bouchon'], travaux: ['Travaux', 'des travaux'], glisse: ['Ça glisse', 'une route glissante'] };
+const WARN = { prudence: ['Zone de prudence', 'une zone de prudence'], accident: ['Accident', 'un accident'], objet: ['Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'un bouchon'], travaux: ['Travaux', 'des travaux'], glisse: ['Ça glisse', 'une route glissante'] };
 
 export const PHRASES = {
   ami: 'Un membre du groupe', rejoint: 'a rejoint le groupe.', decroche: 'a décroché.', perdu: "n'envoie plus sa position.", retour: 'est de retour.', chef: 'est le nouveau chef de file.', aide: "a besoin d'aide !",
   derriere: 'est derrière le serre-file.', derrieretoi: 'est derrière toi.', tuderriere: 'Tu es derrière le serre-file.', tufermes: 'Tu fermes la route. Reste en dernier.',
   tudecroche: 'Tu as décroché.', turattrape: 'Tu as rattrapé le groupe.', tuchef: 'Tu es le nouveau chef de file.', plusieurs: 'Plusieurs personnes ont décroché.',
   regroupement: 'Point de regroupement placé.', auregroupement: 'Tu es au point de regroupement.', arrive: 'Tu es arrivé !', destination: 'Nouvelle destination.', prudence: 'Zone de prudence, ralentis.', ici: 'Ici.',
-  'dit-essence': "J'ai besoin d'essence.", 'dit-pause': 'On fait une pause ?', 'dit-attendez': 'Attendez-moi.', 'dit-devant': 'Passez devant.', 'dit-ok': 'Tout va bien.', 'dit-merci': 'Merci !',
+  'dit-essence': "J'ai besoin d'essence.", 'dit-pause': 'On fait une pause ?', 'dit-attendez': 'Attendez-moi.', 'dit-devant': 'Passez devant.', 'dit-ok': 'Tout va bien.', 'dit-merci': 'Merci !', 'dit-arret': "On s'arrête au prochain endroit sûr.", 'dit-repart': 'On repart.', quitte: 'a quitté le groupe.', fin: 'Le groupe se termine dans deux minutes.',
   'v-d': "Tourne à droite.", 'v-g': "Tourne à gauche.", 'v-ld': "Reste à droite.", 'v-lg': "Reste à gauche.", 'v-u': "Fais demi-tour dès que possible.", 'v-fin': "Tu arrives à destination.", 'v-r1': "Au rond-point, prends la première sortie.", 'v-r2': "Au rond-point, prends la deuxième sortie.", 'v-r3': "Au rond-point, prends la troisième sortie.", 'v-r4': "Au rond-point, prends la quatrième sortie.", 'v-r5': "Au rond-point, prends la cinquième sortie.", 'v-r6': "Au rond-point, prends la sixième sortie.", 'v-r7': "Au rond-point, prends la septième sortie.", 'v-r8': "Au rond-point, prends la huitième sortie.", ecrit: 'a envoyé un message.', recu: 'Bien reçu, on te suit !', vote: 'Un vote est déjà en cours.', parle: "Quelqu'un parle déjà.", reseau: 'Pas de réseau.', gps: 'Il faut ta position pour ça.', test: 'Bonjour ! Je serai ta voix pendant le trajet.',
   ecoute: "Je t'écoute.", compris: "Je n'ai pas compris. Répète, s'il te plaît.", cherche: 'Je cherche.', rien: "Je n'ai rien trouvé.", okdest: "C'est parti. Je mets l'itinéraire à jour.", sansdest: "Aucune destination n'est choisie.", calcul: "L'itinéraire est en cours de calcul.", retire: 'Destination retirée.', cheffile: 'Seul le chef de file peut changer la destination.',
   reste: 'Il reste', et: 'et', arrivee: 'Arrivée vers', complet: 'Le groupe est au complet.', manque: 'Il manque du monde.', seul: "Tu es seul pour l'instant.", inconnu: 'Je ne sais pas où est cette personne.', signale: "C'est signalé au groupe.", envoye: "C'est envoyé au groupe.", propose: 'Je propose un arrêt au groupe.', sosconfirme: "Veux-tu prévenir le groupe que tu as besoin d'aide ? Réponds oui ou non.", sosok: "J'ai prévenu le groupe. En cas de danger, appelle le cent douze.", annule: "D'accord, j'annule.", dessus: 'Voilà sur la carte.', heure: 'Il est', aidez: 'Tu peux me dire : emmène-nous à Monaco, combien de temps il reste, ou où est Sam.', maison: "Tu n'as pas encore enregistré cette adresse. Ajoute-la dans l'onglet Lieux.", demo: 'Dans la démo, la destination ne change pas.', regle: 'La destination est réglée.', detour: "Tu as quitté la route. Je recalcule l'itinéraire.", plein: 'Quatre personnes parlent déjà.',
@@ -44,14 +44,15 @@ const who = n => n && known.has(slug(n)) ? '@' + slug(n) : 'ami';
 const inMetres = t => { const m = /(\d+(?:,\d+)?) (m|km)\b/.exec(t ?? ''); return m && Math.max(1, parseFloat(m[1].replace(',', '.')) * (m[2] === 'km' ? 1000 : 1)); };
 const away = t => { const m = inMetres(t); return m ? [(/chef de file/.test(t) ? 'c' : /de toi/.test(t) ? 't' : 'a') + near(FAR, m)] : []; };
 const span = min => [...(min >= 60 ? ['h' + Math.min(23, min / 60 | 0)] : []), ...(min % 60 || min < 60 ? ['min' + Math.max(1, min % 60)] : [])];
-const by = (o, v) => Object.keys(o).find(k => o[k].toLowerCase() === v.toLowerCase());
+const by = (o, v) => Object.keys(o).find(k => o[k].toLowerCase() === v.toLowerCase().replaceAll('’', "'"));
 const stop = k => (STOP[slug(k)] ? slug(k) : null);
-const SAID = { essence: "besoin d'essence", pause: 'on fait une pause ?', attendez: 'attendez-moi', devant: 'passez devant', ok: 'tout va bien', merci: 'merci' };
-const FIXED = { 'Tu es derrière le serre-file': 'tuderriere', 'Tu fermes la route, reste en dernier': 'tufermes', 'Tu es arrivé': 'arrive', 'Tu as rattrapé le groupe': 'turattrape', 'Tu es le nouveau chef de file': 'tuchef', 'Tu es au point de regroupement': 'auregroupement', 'Bien reçu, on te suit !': 'recu', 'Un vote est déjà en cours': 'vote', 'Quelqu’un parle déjà': 'parle', 'Pas de réseau': 'reseau', 'Il faut ta position pour signaler': 'gps' };
+const SAID = { essence: "besoin d'essence", pause: 'on fait une pause ?', attendez: 'attendez-moi', devant: 'passez devant', ok: 'tout va bien', merci: 'merci', arret: "on s'arrête au prochain endroit sûr", repart: 'on repart' };
+const FIXED = { 'Zone de prudence, ralentis': 'prudence', 'Tu es derrière le serre-file': 'tuderriere', 'Tu fermes la route, reste en dernier': 'tufermes', 'Tu es arrivé': 'arrive', 'Tu as rattrapé le groupe': 'turattrape', 'Tu es le nouveau chef de file': 'tuchef', 'Tu es au point de regroupement': 'auregroupement', 'Bien reçu, on te suit !': 'recu', 'Un vote est déjà en cours': 'vote', 'Quelqu’un parle déjà': 'parle', 'Pas de réseau': 'reseau', 'Il faut ta position pour signaler': 'gps' };
 const RULES = [
   [/^Tu as décroché(.*)$/, d => ['tudecroche', ...away(d)]],
   [/^(\d+) personnes ont décroché/, n => [n <= 10 ? 'ont' + n : 'plusieurs']],
   [/^(.+) a décroché(.*)$/, (n, d) => [who(n), 'decroche', ...away(d)]],
+  [/^(.+) a quitté le groupe$/, n => [who(n), 'quitte']], [/^.+ termine la sortie dans deux minutes$/, () => ['fin']],
   [/^(.+) a rejoint le groupe$/, n => [who(n), 'rejoint']], [/^(.+) n'envoie plus sa position$/, n => [who(n), 'perdu']], [/^(.+) a envoyé un message$/, n => [who(n), 'ecrit']], [/^(.+) est de retour$/, n => [who(n), 'retour']],
   [/^(.+) est derrière (le serre-file|toi)$/, (n, x) => [who(n), x === 'toi' ? 'derrieretoi' : 'derriere']],
   [/^(.+) est le nouveau chef de file$/, n => [who(n), 'chef']], [/^(.+) a besoin d'aide$/, n => [who(n), 'aide']],
@@ -60,7 +61,7 @@ const RULES = [
   [/^Arrêt (.+) validé/, k => stop(k) && ['valide-' + stop(k)]], [/^Pas d'arrêt ([^,]+)/, k => stop(k) && ['refuse-' + stop(k)]],
   [/^(.+) signale (.+)$/, (n, x) => { const k = Object.keys(WARN).find(k => WARN[k][1] === x); return k && [who(n), 'signale-' + k]; }],
   [/^(.+) : (.+)$/, (n, x) => by(SAID, x) && [who(n), 'dit-' + by(SAID, x)]],
-  [/^(Contrôle sur votre trajet|Accident|Objet sur la route|Bouchon|Travaux|Ça glisse), (.+)$/, (a, b) => ['danger-' + Object.keys(WARN).find(k => WARN[k][0] === a), ...(b.startsWith('zone') ? ['prudence'] : b === 'ici' ? ['ici'] : away(b))]],
+  [/^(Accident|Objet sur la route|Bouchon|Travaux|Ça glisse), (.+)$/, (a, b) => ['danger-' + Object.keys(WARN).find(k => WARN[k][0] === a), ...(b === 'ici' ? ['ici'] : away(b))]],
   // Réponses de l'assistant : « Il reste 12 km, 25 min, 14:32 »
   [/^Il reste (\d+(?:,\d+)? k?m), (\d+) min, (\d+):(\d+)$/, (d, min, h, m) => ['reste', 'k' + near(LEFT, inMetres(d)), 'et', ...span(+min), 'arrivee', 'h' + +h, ...(+m ? ['n' + +m] : [])]],
   [/^Il est (\d+):(\d+)$/, (h, m) => ['heure', 'h' + +h, ...(+m ? ['n' + +m] : [])]],

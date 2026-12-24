@@ -8,7 +8,7 @@ export const TABLES = [
   'CREATE TABLE IF NOT EXISTS blocks (a TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, at BIGINT NOT NULL, PRIMARY KEY (a, b))',
   'CREATE INDEX IF NOT EXISTS blocks_b ON blocks (b)',
   // src et dst ne sont pas liés aux comptes : effacer son compte ne doit pas effacer un signalement encore à lire.
-  `CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, at BIGINT NOT NULL, place TEXT NOT NULL, why TEXT NOT NULL, src TEXT, dst TEXT, name TEXT NOT NULL, photo TEXT, body TEXT NOT NULL, proof TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, at BIGINT NOT NULL, place TEXT NOT NULL, why TEXT NOT NULL, src TEXT, dst TEXT, name TEXT NOT NULL, photo TEXT, body TEXT NOT NULL, picture TEXT, proof TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)`,
   'CREATE INDEX IF NOT EXISTS reports_at ON reports (at)', 'CREATE INDEX IF NOT EXISTS reports_dst ON reports (dst)',
 ];
 
@@ -26,7 +26,7 @@ export function memory(db, one, clean, store) {
       if (Number((await one('SELECT COUNT(*) AS n FROM blocks WHERE a = $1', [a])).n) >= MAX_BLOCKS) return false;
       await db.all('INSERT INTO blocks (a, b, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [a, b, Date.now()]);
       const were = (await db.all("SELECT a FROM friends WHERE a = $1 AND b = $2 AND state = 'ok'", [a, b])).length;
-      await db.all('DELETE FROM notes WHERE (src = $1 AND dst = $2) OR (src = $2 AND dst = $1)', [a, b]);
+      // Les messages restent en base, cachés, 90 jours au plus : bloquer ou retirer quelqu'un ne doit pas effacer une preuve.
       await db.all("DELETE FROM friends WHERE (a = $1 AND b = $2) OR (a = $2 AND b = $1 AND state <> 'blocked')", [a, b]);
       // Chacun quitte les sorties de l'autre : le code du groupe y est écrit.
       for (const [x, y] of [[a, b], [b, a]]) await db.all('DELETE FROM comers WHERE account = $1 AND outing IN (SELECT id FROM outings WHERE owner = $2)', [x, y]);
@@ -38,27 +38,36 @@ export function memory(db, one, clean, store) {
     async nameOf(id) { return (await one('SELECT name FROM accounts WHERE id = $1', [id]))?.name; },
     async photoOf(id) { return (await one('SELECT photo FROM accounts WHERE id = $1', [id]))?.photo ?? null; },
     async report(r) {
-      const id = randomUUID();
-      await db.all('INSERT INTO reports (id, at, place, why, src, dst, name, photo, body, proof) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [id, Date.now(), r.place, r.why, r.src ?? null, r.dst ?? null, clean(r.name, 40) || 'Anonyme', r.photo ?? null, clean(r.text, 300), JSON.stringify(r.proof ?? [])]);
+      const id = randomUUID(), now = r.dst && (await one('SELECT photo, picture FROM accounts WHERE id = $1', [r.dst])); let pic = now?.picture ?? null;
+      // Une même image n'est gardée qu'une fois, sur le signalement le plus récent (`photo` sert de repère), et cinq images au plus par personne.
+      const twin = pic && (await one('SELECT photo FROM reports WHERE dst = $1 AND picture = $2', [r.dst, pic]))?.photo, mark = twin ?? now?.photo ?? r.photo ?? null;
+      if (pic && !twin && Number((await one('SELECT COUNT(*) AS n FROM reports WHERE dst = $1 AND picture IS NOT NULL', [r.dst])).n) >= 5) pic = null;
+      await db.all('INSERT INTO reports (id, at, place, why, src, dst, name, photo, body, proof, picture) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)', [id, Date.now(), r.place, r.why, r.src ?? null, r.dst ?? null, clean(r.name, 40) || 'Anonyme', mark, clean(r.text, 300), JSON.stringify(r.proof ?? []), pic]);
+      if (twin) await db.all('UPDATE reports SET picture = NULL WHERE dst = $1 AND photo = $2 AND id <> $3', [r.dst, mark, id]);
       return id;
     },
     // Ce que la personne signalée a écrit à celle qui signale, et rien d'autre de la discussion.
     async said(src, dst) { return (await db.all('SELECT body, at FROM notes WHERE src = $1 AND dst = $2 ORDER BY at DESC LIMIT 10', [src, dst])).reverse().map(r => ({ at: Number(r.at), text: r.body })); },
     async planned(o) { const r = await one('SELECT o.owner, o.title, o.place, o.body, o.at, a.name, a.photo FROM outings o JOIN accounts a ON a.id = o.owner WHERE o.id = $1', [o]); return r && { dst: r.owner, name: r.name, photo: r.photo, proof: [r.title, r.place, r.body].filter(Boolean).map(text => ({ at: Number(r.at), text })) }; },
     async reports() {
-      const l = await db.all('SELECT r.*, a.name AS now, (SELECT COUNT(*) FROM reports x WHERE x.dst = r.dst) AS n FROM reports r LEFT JOIN accounts a ON a.id = r.dst ORDER BY r.done, r.at DESC LIMIT 200');
+      const l = await db.all('SELECT r.id, r.at, r.place, r.why, r.src, r.name, r.photo, r.body, r.proof, r.done, a.name AS now, CASE WHEN r.done = 0 THEN (SELECT x.picture FROM reports x WHERE x.dst = r.dst AND x.photo = r.photo AND x.picture IS NOT NULL LIMIT 1) END AS picture, (SELECT COUNT(*) FROM reports x WHERE x.dst = r.dst) AS n FROM reports r LEFT JOIN accounts a ON a.id = r.dst ORDER BY r.done, r.at DESC LIMIT 200');
+      const sent = new Set(), once = r => r.picture && !sent.has(r.photo) && sent.add(r.photo) && { picture: r.picture }; // chaque image part une seule fois
       const tag = v => v && createHash('sha256').update('r' + v).digest('hex').slice(0, 6); // reconnaître un même plaignant sans dire qui c'est
-      return l.map(r => ({ id: r.id, at: Number(r.at), place: r.place, why: r.why, name: r.name, now: r.now ?? null, photo: r.photo, text: r.body, proof: JSON.parse(r.proof), done: Number(r.done) === 1, n: Number(r.n) || 1, by: tag(r.src) ?? null }));
+      return l.map(r => ({ id: r.id, at: Number(r.at), place: r.place, why: r.why, name: r.name, now: r.now ?? null, photo: r.photo, ...once(r), text: r.body, proof: JSON.parse(r.proof), done: Number(r.done) === 1, n: Number(r.n) || 1, by: tag(r.src) ?? null }));
     },
     async settle(id, what) { // renvoie le compte touché, ou null
-      const r = await one('SELECT dst FROM reports WHERE id = $1', [id]); if (!r) return null;
-      if (what === 'clean' && r.dst) await db.all("UPDATE accounts SET name = 'Anonyme', photo = NULL, picture = NULL WHERE id = $1", [r.dst]);
+      const r = await one('SELECT dst, place, proof FROM reports WHERE id = $1', [id]); if (!r) return null;
+      if (what === 'clean' && r.dst) await db.all("UPDATE accounts SET name = 'Anonyme', cleaned = 1, photo = NULL, picture = NULL WHERE id = $1", [r.dst]);
+      // Sortie signalée : son titre, son lieu et son texte partent aussi ; ceux qui venaient la voient annulée.
+      if (what === 'clean' && r.dst && r.place === 'sortie') await db.all("UPDATE outings SET title = 'Sortie retirée', place = 'Lieu retiré', lat = NULL, lon = NULL, body = '', cancelled = 1, code = NULL WHERE owner = $1 AND title = $2", [r.dst, JSON.parse(r.proof)[0]?.text ?? '']);
       if (what === 'erase' && r.dst) await store().erase(r.dst);
       await db.all('UPDATE reports SET done = $1 WHERE id = $2', [what === 'open' ? 0 : 1, id]);
       return { dst: r.dst };
     },
     // Le signalement reste, mais plus rien ne le relie à la personne qui l'a envoyé.
     async forget(id) { await db.all('DELETE FROM blocks WHERE a = $1 OR b = $1', [id]); await db.all('UPDATE reports SET src = NULL WHERE src = $1', [id]); },
+    // Un problème, une idée : rangé avec les signalements, sans rien qui dise de qui ça vient.
+    async opinion(why, body, from) { const now = Date.now(); await db.all("INSERT INTO reports (id, at, place, why, name, body, proof) VALUES ($1, $2, 'avis', $3, 'Anonyme', $4, $5)", [randomUUID(), now, why, clean(body, 500), JSON.stringify([{ at: now, text: from }])]); },
     async tidy() { await db.all('DELETE FROM reports WHERE at < $1', [Date.now() - KEEP]); },
   };
 }
@@ -92,6 +101,11 @@ export function live(store, groups) {
       try { const s = a.account && b.account && await store(); if (s) { on ? kept = await keep(s, a, b) : (await s.unblock(a.account, b.account), kept = true); } } catch (e) { console.error('blocage', e.message); }
       g.dirty = true; notify(g, a, { id: b.id, on, kept });
     },
+    // L'adresse des photos vient de changer (ami retiré ou bloqué hors du groupe) : les groupes ouverts reçoivent la nouvelle.
+    async faces(...ids) {
+      const s = await store(); if (!s) return;
+      for (const g of groups.values()) for (const p of g.members.values()) if (p.photo && ids.includes(p.account)) { p.photo = await s.photoOf(p.account); g.dirty = true; }
+    },
     // Blocage changé ailleurs que dans le groupe (liste d'amis, menu).
     async changed(id, other) {
       const s = await store(); if (!s) return; const l = await s.blocks(id);
@@ -101,7 +115,7 @@ export function live(store, groups) {
     async report(g, me, m) {
       let ok = false;
       try {
-        const line = g.chat.find(l => l.id === m.line), p = g.members.get(line?.by ?? m.id), by = line?.by ?? p?.id;
+        const line = g.chat.find(l => l.id === m.line), p = g.members.get(line?.by ?? m.id) ?? g.gone?.get(line?.by ?? m.id), by = line?.by ?? p?.id;
         if (by && by !== me.id && REASONS.includes(m.why)) {
           const s = await store(), own = g.chat.filter(l => l.by === by), last = own.slice(-10), proof = (line && !last.includes(line) ? [line, ...last.slice(1)] : last).map(l => ({ at: l.at, text: l.text, ...(l === line && { this: true }) }));
           if (s) { await s.report({ place: 'groupe', why: m.why, src: me.account, dst: p?.account ?? line?.who, name: p?.name ?? line?.name, photo: p?.photo, text: m.text, proof }); ok = true; }
@@ -125,7 +139,11 @@ export async function routes({ s, id, me, path, method, body, json, slow, change
   }
   if (path === '/api/report' && method === 'POST') {
     if (slow('r' + id, 10, DAY / 24)) return json(429, { why: 'slow' }), true;
-    const b = await body(2000); if (!REASONS.includes(b.why)) return json(400, { why: 'motif' }), true;
+    const b = await body(4000); if (!REASONS.includes(b.why)) return json(400, { why: 'motif' }), true;
+    if (b.ia) { // réponse du copilote : seulement la question et la réponse que la personne a choisi d'envoyer
+      const at = Date.now(), t = v => String(v ?? '').slice(0, 320); if (!t(b.ia.a)) return json(400, { why: 'motif' }), true;
+      await s.report({ place: 'ia', name: 'Copilote', why: b.why, src: id, text: b.text, proof: [{ at, text: 'Question : ' + t(b.ia.q) }, { at, text: 'Réponse : ' + t(b.ia.a) }] }); return json(200, { ok: true }), true;
+    }
     let r; if (b.outing) r = await s.planned(String(b.outing).slice(0, 40)); else { const o = await s.idOf(b.code); if (o) { r = { dst: o, name: await s.nameOf(o), photo: await s.photoOf(o), proof: await s.said(o, id) }; } }
     if (!r || r.dst === id) return json(404, { why: 'code' }), true;
     await s.report({ ...r, place: b.outing ? 'sortie' : 'messages', why: b.why, src: id, text: b.text }); return json(200, { ok: true }), true;
@@ -148,7 +166,7 @@ export function moderation(store, key, tooMany, gone) {
         const r = await s.settle(String(b.id), b.what); if (!r) return json(404, {});
         if (r.dst && b.what === 'erase') gone(r.dst); if (r.dst && b.what === 'clean') gone(r.dst, true);
       }
-      return json(200, await s.reports());
-    } catch (e) { console.error('modération', e.message); if (!res.headersSent) json(500, { why: 'error' }); }
+      res.setHeader('x-trafic', String(await s.meter(0))); return json(200, await s.reports());
+    } catch (e) { const n = typeof e.code === 'number' ? e.code : 500; if (n > 499) console.error('modération', e.message); if (!res.headersSent) json(n, { why: 'error' }); }
   } };
 }

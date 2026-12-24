@@ -14,8 +14,8 @@ export function merge(full, list, gone) {
 }
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
-  create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
-  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.recall(token); this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
+  create(who) { this.hello = { t: 'create', once: crypto.randomUUID(), ...who }; this.open(); this.locate(); }
+  join(code, who, token) { this.hello = { t: 'join', code, token, once: crypto.randomUUID(), ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.recall(token); this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
   open() {
     const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
     const ws = this.ws = new WebSocket(url);
@@ -27,11 +27,11 @@ export class Live {
       const dead = this.ws; dead.onmessage = dead.onopen = dead.onclose = null; dead.close();
       this.lost();
     }, 2000);
-    this.again ??= setInterval(() => this.push(), 3000);
-    ws.onopen = () => ws.send(JSON.stringify({ ...this.hello, v: 2 })); // v : je sais lire le format court
+    this.again ??= setInterval(() => { this.push(); if (this.id && !this.leaving && since(this.saved) > 300_000) this.keep(); }, 3000); // l'heure gardée est celle de la dernière activité
+    ws.onopen = () => ws.send(JSON.stringify({ ...this.hello, v: 2, ...(this.leaving && { leaving: true }) })); // v : je sais lire le format court
     ws.onmessage = e => {
       this.heard = stamp();
-      if (typeof e.data !== 'string') return this.on.sound(e.data);
+      if (typeof e.data !== 'string') return void (this.leaving || this.on.sound(e.data));
       let m = JSON.parse(e.data);
       if (m.t === 'p') { if (!this.full) return; m = merge(this.full, m.p, since(this.fullAt) / 1000); }
       if (m.t === 'state') { this.full = m; this.fullAt = stamp(); }
@@ -61,7 +61,8 @@ export class Live {
     ws.onclose = e => {
       if (this.over) return;
       const why = { 4000: 'elsewhere', 4001: 'removed', 4002: 'ended' }[e.code];
-      if (why) { this.stop(); return this.on.refused(why); }
+      if (this.leaving && (why || e.code === 1000)) return this.stop(); // départ reçu ; l'écran est déjà ailleurs, il n'a rien à apprendre
+      if (why) { this.stop(e.code === 4000); return this.on.refused(why); }
       if (e.code === 1012) this.wait = 1000 + Math.random() * 4000; // le serveur redémarre : on ne revient pas tous à la même seconde
       this.lost();
     };
@@ -73,7 +74,7 @@ export class Live {
     this.wait = Math.min(this.wait * (1.4 + Math.random() * .6), 15_000);
   }
   // Le second exemplaire sert à revenir si l'onglet a été fermé par erreur.
-  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem(this.alone ? 'seul' : 'dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, ticket: this.hello.ticket, at: Date.now() })); } catch {} }
+  keep() { this.saved = stamp(); try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem(this.alone ? 'seul' : 'dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, ticket: this.hello.ticket, at: Date.now() })); } catch {} }
   // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, est répété jusqu'à ce que le serveur le montre.
   send(m) {
     if (m.t === 'sos' && (m.on || m.id === this.id)) { this.urgent = { ...m, n: m.on ? Math.random().toString(36).slice(2, 10) : this.urgent?.n ?? this.call?.n, at: Date.now() }; this.note(); return this.push(); }
@@ -81,10 +82,18 @@ export class Live {
     this.ws.send(JSON.stringify(m)); return true;
   }
   push() {
-    const u = this.urgent; if (!u || this.leaving || this.over) return false;
+    const u = this.urgent; if (this.leaving || this.over) return false;
+    if (!u) return this.place();
     if (u.late || !this.id || this.ws?.readyState !== 1) return false;
     const { at, late, ...m } = u, s = this.spot;
     this.ws.send(JSON.stringify({ ...m, ...(!u.on && { id: this.id }), ...(u.on && s && { lat: s.lat, lon: s.lon, acc: s.acc, ago: Math.max(0, Date.now() - s.at) }) })); return true;
+  }
+  // Appel déjà parti, GPS imprécis : aucun point ordinaire ne part, on redonne donc le lieu approximatif avec le même appel (dix secondes au moins entre deux envois).
+  place() {
+    const c = this.full?.members.find(p => p.id === this.id)?.sos, s = this.spot;
+    if (!c?.n || c.n !== this.call?.n || !s || (!(s.acc > 100) && c.lat != null) || (s.at === this.placed?.at && c.lat != null) || since(this.placed?.sent) < 10_000 || this.ws?.readyState !== 1) return false;
+    this.placed = { at: s.at, sent: stamp() };
+    this.ws.send(JSON.stringify({ t: 'sos', on: true, n: c.n, lat: s.lat, lon: s.lon, acc: s.acc, ago: Math.max(0, Date.now() - s.at) })); return true;
   }
   settle(sos) {
     const u = this.urgent, now = Date.now();
@@ -117,7 +126,7 @@ export class Live {
       // À l'arrêt, le cap du GPS part dans tous les sens : on ne le croit qu'en roulant.
       const dir = v < 1.5 ? null : c.heading ?? (dt < 10 && metres(this.was, here) > 5 ? (Math.atan2((here.lon - this.was.lon) * Math.cos(here.lat * Math.PI / 180), here.lat - this.was.lat) * 180 / Math.PI + 360) % 360 : null);
       // L'application suit sa propre position sans attendre le serveur ni le réseau.
-      this.on.fix({ ...here, speed: v, heading: dir });
+      this.on.fix({ ...here, speed: v, heading: dir, acc: c.accuracy ?? null });
       if (since(this.sent) < 900) return;
       this.sent = stamp(); this.was = { ...here, at: this.sent };
       this.last = { t: 'pos', ...here, speed: v, heading: dir };
@@ -135,25 +144,27 @@ export class Live {
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
     this.beat = setInterval(() => { if (this.last && this.id && !this.vague && since(this.sent) > 8000 && since(this.fix) < 60_000 && document.visibilityState === 'visible') { this.sent = stamp(); this.send(this.last); } }, 4000);
   }
-  async awake() { try { this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch { if (document.visibilityState === 'visible' && !this.dozy) { this.dozy = true; dispatchEvent(new Event('veille')); } } }
+  async awake() { try { if (!navigator.wakeLock) throw 0; this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch { if (document.visibilityState === 'visible' && !this.dozy) { this.dozy = true; dispatchEvent(new Event('veille')); } } }
   leave() {
-    if (this.ws?.readyState === 1 && this.id) { this.send({ t: 'leave' }); return this.stop(); }
-    // Hors connexion : on cesse d'émettre, et on préviendra le serveur dès que le réseau revient.
+    // On cesse d'émettre tout de suite. Le départ n'est acquis que lorsque le serveur ferme la ligne : sinon on le redit dès que le réseau revient.
+    if (this.id) this.send({ t: 'leave' });
     this.quiet(); this.leaving = 1;
     if (!this.id && !this.hello.token) this.stop();
   }
-  stop() {
+  stop(elsewhere) { // elsewhere : la même place est ouverte dans un autre onglet, qui se sert de ce qui est gardé
     this.over = true;
     clearInterval(this.guard); clearInterval(this.again);
     clearTimeout(this.timer);
-    this.quiet();
+    this.quiet(elsewhere);
     this.ws?.close();
   }
-  quiet() {
+  quiet(elsewhere) {
     clearInterval(this.beat); clearTimeout(this.haze); this.haze = null; if (this.perm) this.perm.onchange = null;
     navigator.geolocation.clearWatch(this.geo);
     document.removeEventListener('visibilitychange', this.vis);
     this.lock?.release?.().catch(() => {});
-    try { sessionStorage.removeItem('groupe'); localStorage.removeItem(this.alone ? 'seul' : 'dernier'); if (pledge(this.hello?.token)) localStorage.removeItem('appel'); } catch {}
+    // Un départ peut finir alors qu'on roule déjà dans un autre groupe : on n'efface que sa propre place.
+    const drop = (box, k) => { if (JSON.parse(box.getItem(k))?.token === this.hello?.token) box.removeItem(k); };
+    try { drop(sessionStorage, 'groupe'); if (elsewhere) return; drop(localStorage, this.alone ? 'seul' : 'dernier'); if (pledge(this.hello?.token)) localStorage.removeItem('appel'); } catch {}
   }
 }

@@ -5,7 +5,7 @@ const NOMINATIM = process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.
 const OSRM = process.env.OSRM_URL ?? 'https://router.project-osrm.org';
 const GEOPF = process.env.GEOPF_URL ?? 'https://data.geopf.fr/geocodage';
 const get = async (url, ms = 8000) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'user-agent': 'group-gps/0.3' } });
+  const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'user-agent': 'Rallypote/1.0 (+https://rallypote.com)' } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   // Réponse limitée à 3 Mo, pour ne pas saturer la mémoire du serveur.
   const parts = []; let n = 0;
@@ -55,30 +55,55 @@ const french = (q, near, at) => cached(`f${q.toLowerCase()}|${near?.lat}|${near?
   const bonus = r => { const d = near ? apart(r, { lat: +near.lat, lon: +near.lon }) : 999; return r.score + (d < 40 ? .2 : d < 120 ? .1 : 0); };
   return l.sort((a, b) => bonus(b) - bonus(a));
 });
+// Une adresse sans nom commence par son numéro : on y joint la rue, sinon on lirait « 23 · Turin ».
+const named = (r, first, rest) => String(r?.name || (/^\d+\s?\w{0,3}([-/]\d+\w?)?$/.test(first) && rest.length ? `${first} ${rest.shift()}` : first));
 // Le reste du monde : Nominatim (OpenStreetMap). Interdit pour les propositions pendant la frappe.
 const world = (q, near) => cached(`w${q.toLowerCase()}|${near?.lat}|${near?.lon}`, async () => {
   const box = near && { viewbox: [+near.lon - .6, +near.lat + .5, +near.lon + .6, +near.lat - .5].map(v => v.toFixed(2)).join() };
   const j = await asked(() => get(`${NOMINATIM}/search?${new URLSearchParams({ q, format: 'jsonv2', limit: '5', 'accept-language': 'fr', ...box })}`, 5000));
-  return (Array.isArray(j) ? j : []).map(r => { const [first, ...rest] = String(r?.display_name ?? '').split(', '); return { name: String(r?.name || first).slice(0, 80), where: [...new Set(rest)].filter(v => !/^France métro|^\d/.test(v)).slice(-3).join(', ').slice(0, 120), lat: +r?.lat, lon: +r?.lon, score: +r?.importance || 0 }; })
+  return (Array.isArray(j) ? j : []).map(r => { const [first, ...rest] = String(r?.display_name ?? '').split(', '); return { name: named(r, first, rest).slice(0, 80), away: true, where: [...new Set(rest)].filter(v => !/^France métro|^\d/.test(v)).slice(-3).join(', ').slice(0, 120), lat: +r?.lat, lon: +r?.lon, score: +r?.importance || 0 }; })
     .filter(r => r.name && Number.isFinite(r.lat) && Number.isFinite(r.lon));
 });
+// Un besoin de route plutôt qu'une adresse : les plus proches d'ici, triés sur notre serveur. OpenStreetMap ne reçoit que le mot et la zone arrondie.
+const NEEDS = [[/^(station|essence|station[ -](service|essence))$/, 'fuel', 'Station-service'], [/^parking$/, 'parking', 'Parking'], [/^pharmacie$/, 'pharmacy', 'Pharmacie'], [/^supermarche$/, 'supermarket', 'Supermarché'], [/^boulangerie$/, 'bakery', 'Boulangerie']];
+const need = q => { const w = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, ' ').trim().replace(/^(une?|la|le|les|des|de l) +/, '').replace(/ +(la |le )?(plus )?proche$/, '').replace(/stations/, 'station').replace(/(\w{5})s$/, '$1'); return NEEDS.find(([r]) => r.test(w)); };
+const around = async ([, kind, label], near, lat, lon) => {
+  const ask = half => cached(`n${kind}${half}|${near.lat}|${near.lon}`, async () => {
+    const box = [+near.lon - half, +near.lat + half, +near.lon + half, +near.lat - half].map(v => v.toFixed(2)).join();
+    const j = await asked(() => get(`${NOMINATIM}/search?${new URLSearchParams({ q: kind, format: 'jsonv2', limit: '40', bounded: '1', viewbox: box, addressdetails: '1', 'accept-language': 'fr' })}`, 5000));
+    return (Array.isArray(j) ? j : []).filter(r => r?.type === kind && ['amenity', 'shop'].includes(r.category)).map(({ name, lat, lon, address: a = {} }) => ({ name: String(name || label).slice(0, 80), where: [a.road, a.city ?? a.town ?? a.village ?? a.municipality].filter(Boolean).join(', ').slice(0, 120), lat: +lat, lon: +lon })).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+  });
+  let l = await ask(.1); if (l.length < 3) l = await ask(.4);
+  return l.map(r => [apart(r, { lat, lon }), r]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1]);
+};
 // `typing` : propositions pendant la frappe, en France seulement.
 export async function search(q, lat, lon, typing) {
-  const near = Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat.toFixed(1), lon: lon.toFixed(1) } : undefined;
+  const near = Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat.toFixed(1), lon: lon.toFixed(1) } : undefined, want = near && need(q);
+  if (want) return typing ? [] : around(want, near, lat, lon);
   const [f, w] = await Promise.allSettled([french(q, near, near && [lat.toFixed(2), lon.toFixed(2)]), typing ? [] : world(q, near)]);
   if (f.status === 'rejected' && (typing || w.status === 'rejected')) throw f.reason;
-  const here = f.value ?? [], away = w.value ?? [], out = [];
-  for (const r of [...away.filter(r => r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5))) out.push(r);
-  return out.slice(0, typing ? 6 : 8).map(({ score, ...r }) => r);
+  const here = f.value ?? [], away = w.value ?? [], out = [], max = typing ? 6 : 8;
+  // Hors de France, ou rien de ressemblant en France : l'étranger d'abord.
+  const abroad = away.length && (!here.some(r => r.score >= .5) || (near && await town(lat.toFixed(2), lon.toFixed(2)).catch(() => 1)) === null);
+  const foreign = r => r.away && !/France$/.test(r.where);
+  // Deux services décrivent le même lieu : une seule ligne. Deux villes voisines ont la même rue : deux lignes.
+  for (const r of [...away.filter(r => (abroad && foreign(r)) || r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5 && (o.away || r.away || o.where === r.where)))) out.push(r);
+  let room = max - Math.min(3, out.filter(foreign).length); // trois places gardées hors de France
+  return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, ...r }) => r);
 }
 // Virages à annoncer : [sorte, mètres depuis le départ, rue]. Les simples changements de nom de rue sont ignorés.
 // `places`, si on le donne, reçoit l'endroit de chaque virage gardé.
+// Bretelle ou fourche : ce qu'on lit sur le panneau (« Sortie 50, Nice-centre, Nice-ouest »). Le numéro seulement quand on sort.
+const sign = (s, type) => {
+  const [a, b] = /^(fork|off ramp|on ramp)$/.test(type) && s.destinations ? String(s.destinations).split(': ') : [], to = (b ?? a)?.split(', ').slice(0, 2).join(', ');
+  return [type === 'off ramp' && s.exits && `Sortie ${String(s.exits).split(';')[0]}`, b && a, to || s.name || s.ref].filter(Boolean).join(', ').slice(0, 60);
+};
 export function turns(legs, places) {
   const out = []; let at = 0;
   for (const s of legs?.[0]?.steps ?? []) {
     const { type, modifier: m = '', exit } = s.maneuver ?? {}, side = /right/.test(m) ? 'd' : /left/.test(m) ? 'g' : '';
     const k = /^(roundabout|rotary)$/.test(type) ? 'r' + Math.max(1, Math.min(8, exit || 1)) : type === 'arrive' ? 'fin' : m === 'uturn' ? 'u' : !side || /^(depart|exit|merge|new name|notification)/.test(type ?? '') ? null : /^(fork|off ramp|on ramp)$/.test(type) || /slight/.test(m) ? 'l' + side : side;
-    if (k) { out.push([k, Math.round(at), String(s.name || s.ref || '').slice(0, 60)]); places?.push(s.maneuver.location); }
+    if (k) { out.push([k, Math.round(at), sign(s, type)]); places?.push(s.maneuver.location); }
     at += s.distance || 0;
   }
   return out.slice(0, 400);
@@ -86,9 +111,11 @@ export function turns(legs, places) {
 // `opts` : voir `queue` (trace.js).
 export async function route(a, b, opts) {
   const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
-  const load = (view, o) => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${view}&geometries=geojson&steps=true`, 15_000), o);
+  // En roulant, on donne le cap : sinon le trajet peut partir dans mon dos. Sans rayon, un cap faux ferait partir d'une autre route.
+  const way = a.speed > 5 && a.heading != null ? `&bearings=${Math.round(a.heading) % 360},45;&radiuses=60;unlimited` : '';
+  const load = (view, o, way = '') => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${view}&geometries=geojson&steps=true${way}`, 15_000), o);
   // Le service public a parfois un raté : un second essai suffit le plus souvent. Réponse énorme (milliers de km) : tracé simplifié.
-  let j; try { j = await load('full', opts); } catch (e) { if (e.busy || e.dropped) throw e; await new Promise(r => setTimeout(r, 1200)); j = await load(/trop grande/.test(e.message) ? 'simplified' : 'full', { ...opts, solo: false, wait: null }); }
+  let j; try { j = await load('full', opts, way); } catch (e) { if (e.busy || e.dropped) throw e; await new Promise(r => setTimeout(r, 1200)); j = await load(/trop grande/.test(e.message) ? 'simplified' : 'full', { ...opts, solo: false, wait: null }); }
   const r = j.routes[0], places = [], steps = turns(r.legs, places), { line, at } = shape(r.geometry.coordinates, places, r.distance);
   return { line, metres: r.distance, seconds: r.duration, steps: steps.map(([k, d, name], i) => [k, Math.round(at[i] ?? d), name]) };
 }

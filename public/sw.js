@@ -19,15 +19,18 @@ async function install() {
 self.addEventListener('install', e => e.waitUntil(install()));
 // La page prévient quand elle a fini de charger : changer de copie avant lui donnerait des fichiers de deux versions.
 self.addEventListener('message', e => { if (e.data === 'prêt') self.skipWaiting(); });
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAME && n !== KEEP).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+// Une image a changé de numéro : l'ancienne s'en va.
+async function tidy() { const k = await caches.open(KEEP), path = u => u.split('?')[0]; for (const q of await k.keys()) { const u = q.url.slice(home.length); if (!PICS.includes(u) && PICS.some(x => path(x) === path(u))) await k.delete(q); } }
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAME && n !== KEEP).map(n => caches.delete(n)))).then(tidy).then(() => self.clients.claim())));
 
 const pages = new Map(); let latest; // page -> vrai si elle vit de la copie, faux si elle vit du réseau
 async function open(e) {
   const copy = async () => (await caches.open(NAME)).match('./'), mode = m => { latest = m; if (e.resultingClientId) pages.set(e.resultingClientId, m); if (pages.size > 20) pages.delete(pages.keys().next().value); };
-  const app = short(new URL(e.request.url)) === './', net = fetch(e.request), slow = Symbol(); let r;
+  const app = ['./', 'index.html'].includes(short(new URL(e.request.url))), net = fetch(e.request), slow = Symbol(); let r;
   net.catch(() => {});
+  if (!app) { mode(false); return net; } // règles, confidentialité, suppression : la vraie page ou rien
   try { r = await Promise.race([net, new Promise(ok => setTimeout(ok, PATIENCE, slow))]); } catch { r = null; }
-  if (r && r !== slow && r.status < 500) { mode(app && r.headers.get('x-version') === VERSION); return r; } // même version que la copie : la suite vient du téléphone, sans attendre
+  if (r && r !== slow && r.status < 400) { mode(app && r.headers.get('x-version') === VERSION); return r; } // même version que la copie : la suite vient du téléphone, sans attendre
   const kept = await copy(); if (kept) { mode(true); return kept; }
   mode(false); return r && r !== slow ? r : net;
 }

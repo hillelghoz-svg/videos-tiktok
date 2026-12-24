@@ -1,6 +1,7 @@
 // Compte, amis, messages et classement. Sans serveur (démo), tout est simulé sur le téléphone.
 import { face, drawn, FACES } from './faces.js';
 import { km, level } from './logic.js';
+import { consent } from './accord.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -8,7 +9,7 @@ const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'butt
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 export const avatar = (p, cls = 'dot') => { const d = el('span', cls); d.append(face(p)); if (p.tint) d.style.setProperty('--c', p.tint); return d; };
-export const FAIL = { efface: 'Tu n’as plus de compte. Tu peux en créer un dans ton profil.', off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
+export const FAIL = { accord: 'Accepte d’abord les règles pour continuer.', efface: 'Tu n’as plus de compte. Tu peux en créer un dans ton profil.', off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
 
 function demoApi() {
   const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1;
@@ -32,12 +33,12 @@ function demoApi() {
 // me : ce que le téléphone sait de moi, même sans réseau.
 export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0 };
 if (!FACES[S.me.skin]) S.me.skin = 0;
-if (!localStorage.getItem('profil')) { const free = FACES.map((_, i) => i).filter(i => ![5, 6, 7, 9].includes(i)); S.me.skin = free[Math.floor(Math.random() * free.length)]; } // pas le visage d'un ami de la démo
+if (!read('profil', null)) { const free = FACES.map((_, i) => i).filter(i => ![5, 6, 7, 9].includes(i)); S.me.skin = free[Math.floor(Math.random() * free.length)]; } // pas le visage d'un ami de la démo
 let api = null, hooks = {}, simulated = false;
 export const myFace = () => ({ skin: S.me.skin, local: S.me.picture, photo: S.account?.photo });
 
-async function call(path, body, method = body ? 'POST' : 'GET') {
-  const r = await fetch('api/' + path, { method, cache: 'no-store', headers: S.key ? { authorization: 'Bearer ' + S.key } : {}, body: body && JSON.stringify(body) });
+async function call(path, body, method = body ? 'POST' : 'GET', key = S.key) {
+  const r = await fetch('api/' + path, { method, cache: 'no-store', headers: key ? { authorization: 'Bearer ' + key } : {}, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j;
   throw Object.assign(new Error(j.why ?? 'error'), { status: r.status, why: j.why ?? 'error' });
@@ -50,20 +51,30 @@ export function ensure() {
     if (S.key && S.account) return;
     if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = null; S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
     if (read('efface')) throw Object.assign(new Error('efface'), { why: 'efface' });
+    if (!await consent()) throw Object.assign(new Error('accord'), { why: 'accord' }); // pas de compte, donc rien d'écrit aux autres, sans accord
     const r = await call('account', { name: S.me.name, skin: S.me.skin });
-    S.key = r.key; S.account = r.me; keep('compte', S.key);
-    if (S.me.picture) S.account = (await call('me', { picture: S.me.picture })).me;
-    if (S.me.shown === false) S.account = (await call('me', { shown: false })).me;
+    S.key = r.key; S.account = r.me; keep('compte', S.key); left.clear(); keep('attente', null);
+    if (S.me.picture) owe('picture'); if (S.me.shown === false) owe('shown'); if (left.size) flush();
   })().finally(() => { making = null; });
 }
 // `open` : lecture permise sans compte, on n'en crée pas un pour si peu.
 export const ask = async (path, body, method, open) => { if (simulated) return api(path, body); if (!open || S.key) await ensure(); try { return await call(path, body, method); } catch (e) { if (e.status !== 401) throw e; S.account = null; await ensure(); return call(path, body, method); } };
 let pushing = Promise.resolve();
+const left = new Set(read('attente', []));
+const owe = (...k) => { for (const x of k) left.add(x); keep('attente', [...left]); };
+function flush() {
+  pushing = pushing.then(async () => {
+    await ensure(); if (!left.size) return;
+    const sent = [...left], was = { ...S.me }, has = k => left.has(k);
+    try { S.account = (await call('me', { ...(has('name') && { name: was.name }), ...(has('shown') && { shown: was.shown !== false }), ...((has('skin') || has('picture')) && (was.picture ? { picture: was.picture } : { skin: was.skin })) })).me; } catch (e) { if (e.status !== 400) throw e; }
+    for (const k of sent) if (S.me[k] === was[k]) left.delete(k); keep('attente', left.size ? [...left] : null);
+    paintProfile(); hooks.synced?.();
+  }).catch(e => note('profileNote', FAIL[e.why] ?? (e.status ? FAIL.error : 'Gardé sur ton téléphone. Ce sera envoyé au retour du réseau.')));
+}
 function push(change) { // modifications du profil : gardées ici d'abord, puis envoyées si le compte existe
   Object.assign(S.me, change); const { name, skin, picture, shown } = S.me; keep('profil', { name, skin, picture, shown }); hooks.changed?.(); paintProfile();
   if (simulated || !S.key) return;
-  const send = 'picture' in change ? (change.picture ? { picture } : { skin }) : change;
-  pushing = pushing.then(async () => { await ensure(); S.account = (await call('me', send)).me; paintProfile(); hooks.synced?.(); }).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error));
+  owe(...Object.keys(change)); flush();
 }
 export function rename(name) { if (name && name !== S.me.name) push({ name }); }
 const note = (id, t) => { $(id).textContent = t ?? ''; };
@@ -90,7 +101,7 @@ function paintProfile() {
   $('mycode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '…';
   const on = S.me.shown !== false; $('shown').setAttribute('aria-checked', on); $('shown').textContent = on ? 'Oui' : 'Non';
   $('account').hidden = simulated; const none = !simulated && !S.key && !!read('efface');
-  $('noAccount').hidden = !none; for (const i of ['codeRow', 'shownRow', 'copyKey', 'eraseMe']) $(i).hidden = none;
+  $('noAccount').hidden = !none; for (const i of ['codeRow', 'shownRow', 'copyKey', 'myData', 'eraseMe']) $(i).hidden = none;
 }
 // Réduit la photo sur le téléphone : carré de 160 points. Le lieu et la date contenus dans l'original disparaissent.
 async function shrink(file) {
@@ -133,7 +144,7 @@ async function paintFriends() {
       else { const b = button([avatar(f), t], () => openChat(f), 'who'); if (f.fresh) b.append(el('i', 'count', f.fresh)); li.append(b); }
       return li;
     }));
-    if (!S.friends.length) $('friendList').append(el('li', 'none', 'Aucun ami pour l’instant. Donne-lui ton code, ou écris le sien.'));
+    if (!S.friends.length) $('friendList').append(el('li', 'none', 'Aucun ami pour l’instant. Donne ton code à un ami, ou écris le sien.'));
     refresh();
   } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); }
 }
@@ -156,14 +167,14 @@ export function openChat(f) {
 function line(n) {
   const li = el('li', n.mine ? 'mine' : ''); if (chat.group && !n.mine) li.append(el('b', '', n.name)); li.append(el('p', '', n.text), el('time', '', when(n.at)));
   if (chat.group && !n.mine && !simulated && hooks.flag) { const b = button('Signaler', () => hooks.flag({ id: n.by, line: n.id, name: n.name, text: n.text }), 'flag'); b.setAttribute('aria-label', `Signaler ce message de ${n.name}`); li.append(b); } li.dataset.by = n.by ?? '';
-  const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; box.append(li); if (low || n.mine) box.scrollTop = box.scrollHeight;
+  const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; li.dataset.at = n.at; box.insertBefore(li, [...box.children].find(x => +x.dataset.at > n.at) ?? null); if (low || n.mine) box.scrollTop = box.scrollHeight;
 }
 async function load() {
   const c = chat;
   try {
     const l = await ask(`talk?with=${encodeURIComponent(c.code)}${c.last ? '&after=' + (c.last - 1) : ''}`);
     if (c !== chat) return;
-    for (const n of l) { if (c.ids.has(n.id)) continue; c.ids.add(n.id); c.last = Math.max(c.last, n.at); line(n); }
+    for (const n of l) { c.last = Math.max(c.last, n.at); if (c.ids.has(n.id)) continue; c.ids.add(n.id); line(n); }
     if (!c.ids.size) note('chatNote', 'Écris le premier message.'); else note('chatNote', '');
   } catch (e) { if (c !== chat) return; note('chatNote', e.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[e.why] ?? FAIL.error); if (e.why === 'friend') return; }
   if (c === chat && $('chatbox').open) poll = setTimeout(load, document.hidden ? 20_000 : 4000);
@@ -174,10 +185,10 @@ export function groupReset(list = [], me) { const had = new Set(S.group.map(n =>
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; const trips = S.fresh.trips ?? 0; S.fresh = r.fresh; badge(); paintProfile(); if ((S.fresh.trips ?? 0) !== trips) hooks.trips?.(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; const was = [S.fresh.trips, S.fresh.off].join(); S.fresh = r.fresh; badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
 }
 // Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
-addEventListener('storage', e => { if (e.key === 'compte' && !e.newValue && S.key) { S.key = S.account = null; S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); hooks.changed?.(); } });
+addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
   paintProfile(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 25_000);
@@ -195,13 +206,18 @@ const copy = async (b, t) => { const was = b.textContent; try { await navigator.
 $('copyCode').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? '')); $('copyCode2').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? ''));
 $('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key));
 $('restore').addEventListener('submit', async e => {
-  e.preventDefault(); const k = $('oldKey').value.trim(), was = S.key; if (!k) return;
-  S.key = k;
-  try { const r = await call('me'); keep('compte', k); keep('efface', null); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
+  e.preventDefault(); const k = $('oldKey').value.trim(), b = e.currentTarget.querySelector('button'); if (!k || b.disabled) return;
+  b.disabled = true;
+  try { const r = await call('me', null, 'GET', k); if (S.key && S.key !== k) keep('ancien', S.key); S.key = k; S.friends = []; left.clear(); keep('attente', null); keep('compte', k); keep('efface', null); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
 });
 $('remake').addEventListener('click', async e => {
   const b = e.currentTarget; if (b.disabled) return; b.disabled = true; note('profileNote'); keep('efface', null);
   try { await ensure(); hooks.changed?.(); } catch (x) { if (!S.key) keep('efface', 1); note('profileNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; paintProfile(); }
+});
+// Copie de ce que le serveur garde sur moi.
+$('myData').addEventListener('click', async e => {
+  const b = e.currentTarget; if (b.disabled || !S.key) return; b.disabled = true; note('profileNote');
+  try { const r = await call('me/copie'); hooks.save?.('rallypote-mes-donnees.json', new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), b, 'Télécharger mes données'); } catch (x) { note('profileNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
 });
 let sure;
 $('eraseMe').addEventListener('click', async e => {
@@ -220,7 +236,7 @@ $('write').addEventListener('submit', async e => {
   e.preventDefault(); const t = $('text').value.trim(), c = chat; if (!t) return;
   $('text').value = '';
   if (c.group) { if (!hooks.group(t)) { $('text').value = t; note('chatNote', 'Pas de réseau, rien n’est parti.'); } return; }
-  try { const n = await ask('talk', { with: c.code, text: t }); if (c === chat && !c.ids.has(n.id)) { c.ids.add(n.id); c.last = Math.max(c.last, n.at); line(n); note('chatNote', ''); } } catch (x) { if (c === chat) { $('text').value = t; note('chatNote', x.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[x.why] ?? 'Pas parti. Vérifie ta connexion.'); } }
+  try { const n = await ask('talk', { with: c.code, text: t }); if (c === chat && !c.ids.has(n.id)) { c.ids.add(n.id); line(n); note('chatNote', ''); } } catch (x) { if (c === chat) { $('text').value = t; note('chatNote', x.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[x.why] ?? 'Pas parti. Vérifie ta connexion.'); } }
 });
 $('chatbox').addEventListener('close', () => { chat = null; clearTimeout(poll); if ($('friends').open) paintFriends(); else refresh(); });
 for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => ({ profile: openProfile, ranking: openRanking, friends: openFriends, group: () => openChat(null) })[b.dataset.open]());

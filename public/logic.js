@@ -24,6 +24,39 @@ export function remaining(t, p) {
   }
   return { left: t.len - pos + best, off: best, at: pos };
 }
+const aim = (dx, dy) => Math.atan2(dx, dy) * 180 / Math.PI;
+// Angle entre deux caps, de 0 à 180.
+export const turned = (a, b) => Math.abs((((a - b + 540) % 360) + 360) % 360 - 180);
+// Ma place sur MON tracé. Là où il repasse près de lui-même (aller-retour, lacets, boucle), le bout le plus proche change à chaque
+// écart du GPS : on préfère celui qui va dans mon sens, puis celui qui suit ma place d'avant. Partout ailleurs : comme `remaining`.
+export function along(t, p, now = Date.now()) {
+  const had = t.had, key = `${p.lat},${p.lon},${p.heading}`; if (had?.key === key) return had.r;
+  const k = Math.cos(p.lat * Math.PI / 180), M = 111195, rolls = p.speed > 3 && p.heading != null, spots = []; let best = Infinity, end = true, was = 180;
+  for (let i = 1, n = t.pts.length; i < n; i++) {
+    const a = t.pts[i - 1], b = t.pts[i], dx = (b.lon - a.lon) * k, dy = b.lat - a.lat, px = (p.lon - a.lon) * k, py = p.lat - a.lat; if (!dx && !dy && n > 2) continue;
+    const u = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(px - u * dx, py - u * dy) * M, g = rolls ? turned(p.heading, aim(dx, dy)) : 0;
+    if (d < best) best = d;
+    // Un vrai creux de distance : au milieu d'un bout, ou à la pointe entre deux bouts. Le reste n'est que le bord d'un voisin.
+    if ((u > 0 && u < 1) || (u === 0 && end) || (u === 1 && i === n - 1)) spots.push({ d, g: u === 0 ? Math.min(g, was) : g, at: t.at[i - 1] + u * (t.at[i] - t.at[i - 1]) });
+    end = u === 1; was = g;
+  }
+  const from = had && now - had.now < 60_000 ? had.r.at : null, cost = s => s.d + (s.g > 100 ? 1000 : 0) + (from == null ? 0 : Math.min(1500, Math.abs(s.at - from)) / 5);
+  const near = spots.filter(s => s.d <= best + 25), one = near.length ? near.reduce((a, b) => (cost(b) < cost(a) ? b : a)) : remaining(t, p), r = { left: t.len - one.at + best, off: best, at: one.at };
+  t.had = { key, now, r }; return r;
+}
+// À contresens : un bout du tracé, tout près, va dans l'autre sens, et aucun autour ne va dans le mien (chaussée d'en face, lacets).
+export function against(t, p) {
+  if (p.heading == null) return false;
+  const k = Math.cos(p.lat * Math.PI / 180); let opposite = false;
+  for (let i = 1; i < t.pts.length; i++) {
+    const a = t.pts[i - 1], b = t.pts[i], dx = (b.lon - a.lon) * k, dy = b.lat - a.lat, px = (p.lon - a.lon) * k, py = p.lat - a.lat; if (!dx && !dy) continue;
+    const u = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy))), d = Math.hypot(px - u * dx, py - u * dy) * 111195; if (d > 60) continue;
+    const g = turned(p.heading, aim(dx, dy)); if (g < 90) return false; if (d < 35 && g > 135) opposite = true;
+  }
+  return opposite;
+}
+// Sur ce tracé et dans son sens.
+export function abreast(t, p) { const r = along(t, p); return r.off < 40 && p.heading != null && turned(p.heading, spot(t, r.at).heading) < 30; }
 // Point de la route à `at` mètres du départ, et sens de la route à cet endroit.
 export function spot(t, at) {
   const point = d => { let i = 1; while (i < t.at.length - 1 && t.at[i] < d) i++; const a = t.pts[i - 1], b = t.pts[i], u = Math.max(0, Math.min(1, (d - t.at[i - 1]) / (t.at[i] - t.at[i - 1] || 1))); return { lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u }; };
@@ -64,7 +97,8 @@ export function carpool(s) {
 // de la limite, sinon quelqu'un pile à la limite déclencherait des alertes en boucle.
 // `ms` : durée à confirmer avant de dire que quelqu'un a décroché (feu rouge, péage).
 export function watch(status, state, ms = 0, now = Date.now()) {
-  const lead = state.members.find(p => p.id === state.lead), out = [];
+  const boss = state.members.find(p => p.id === state.lead), car = p => p.ride ?? p.id, out = [];
+  const lead = boss && !live(boss) ? state.members.find(p => live(p) && car(p) === car(boss)) : boss; // GPS du chef muet : celui d'un passager de sa voiture
   const sameLead = status.lead === state.lead, sameLimit = status.limit === state.limit;
   status.lead = state.lead; status.limit = state.limit;
   for (const p of state.members) {

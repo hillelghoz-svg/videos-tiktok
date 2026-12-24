@@ -8,9 +8,10 @@ export const newThanks = (old, list, me) => list.find(x => x.id === me && x.n > 
 export function part(link, ready) {
   const ws = link.ws;
   if (ws?.readyState !== 1 || !link.id) return link.leave();
-  let open = false; const drop = setTimeout(() => ws.close(), 2500); // ancien serveur ou réseau lent : on n'attend pas
-  ws.onclose = null; ws.onmessage = e => { if (open || typeof e.data !== 'string' || JSON.parse(e.data).t !== 'bye') return; open = true; clearTimeout(drop); ready(ws); };
-  ws.send(JSON.stringify({ t: 'leave', thanks: true })); link.ws = null; link.stop();
+  const closed = ws.onclose, drop = setTimeout(() => { ws.onclose = ws.onmessage = null; ws.close(); link.lost(); }, 2500); // pas de réponse : la connexion redira le départ
+  ws.onclose = e => { clearTimeout(drop); closed(e); };
+  ws.onmessage = e => { if (typeof e.data !== 'string' || JSON.parse(e.data).t !== 'bye') return; clearTimeout(drop); ws.onclose = ws.onmessage = null; link.ws = null; link.stop(); ready(ws); };
+  ws.send(JSON.stringify({ t: 'leave', thanks: true })); link.quiet(); link.leaving = 1;
 }
 
 /* Carnet : calculé sur ce téléphone, par compte et non par prénom. Les trajets d'avant n'ont pas de comptes. */

@@ -38,14 +38,14 @@ test('redémarrage : chef changé, réglages les plus récents, vieux billets sa
 test('redémarrage : l’exclu ne retrouve que l’ancien code, seul', () => two(async (s, restart) => {
   const a = await phone(s, { t: 'create', name: 'Ana' }), b = await phone(s, { t: 'join', code: a.me.code, name: 'Bob' }), e = await phone(s, { t: 'join', code: a.me.code, name: 'Eve' }), te = await slip(e), code = a.me.code;
   a.send({ t: 'kick', id: e.me.id }); await until(() => e.closed === 4001); await until(() => b.full.code !== code && b.last('ticket').ticket && JSON.parse(Buffer.from(b.last('ticket').ticket.split('.')[0], 'base64url')).code === b.full.code);
-  assert.equal((await phone(s, { t: 'join', code, token: e.me.token, ticket: te })).me.why, 'code'); // sans redémarrage : refusé
+  assert.equal((await phone(s, { t: 'join', code, token: e.me.token, ticket: te })).me.why, 'removed'); // sans redémarrage : refusé
   const n = await restart(), e2 = await phone(n, { t: 'join', code, token: e.me.token, ticket: te }), b2 = await back(n, b, await slip(b)); await until(() => e2.full && b2.full);
   assert.equal(e2.full.members.length, 1); assert.deepEqual(b2.full.members.map(p => p.name), ['Bob']);
 }));
 test('exclu après le redémarrage : ni son billet ni un faux jeton ne le ramènent ; les autres retardataires, si', () => two(async (s, restart) => {
   const a = await phone(s, { t: 'create', name: 'Ana' }), e = await phone(s, { t: 'join', code: a.me.code, name: 'Eve' }), z = await phone(s, { t: 'join', code: a.me.code, name: 'Zoé' }), ta = await slip(a), te = await slip(e), tz = await slip(z);
   const n = await restart(), a2 = await back(n, a, ta), e2 = await back(n, e, te); await until(() => lead(e2) === 'Ana'); a2.send({ t: 'kick', id: e.me.id }); await until(() => e2.closed === 4001);
-  for (const token of [e.me.token, 'autre']) assert.equal((await phone(n, { t: 'join', code: a.me.code, token, ticket: te })).me.why, 'code');
+  for (const [token, why] of [[e.me.token, 'removed'], ['autre', 'code']]) assert.equal((await phone(n, { t: 'join', code: a.me.code, token, ticket: te })).me.why, why);
   assert.equal((await back(n, z, tz)).me.t, 'in'); await until(() => a2.full.members.length === 2);
 }));
 test('un groupe terminé ne renaît pas ; billet falsifié, autre clé ou périmé refusé', () => two(async (s, restart) => {

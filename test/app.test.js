@@ -72,7 +72,7 @@ run('retirer quelqu’un : il est exclu et le code change', {}, async s => {
   assert.equal((await new Promise(r => c.ws.on('close', r))), 4001);
   const st = await b.until(m => m.t === 'state' && m.code !== g.code);
   assert.equal(st.members.length, 2);
-  assert.equal((await join(s, g.code, 'Eve', eve.token))[1].why, 'code');
+  assert.equal((await join(s, g.code, 'Eve', eve.token))[1].why, 'removed');
   assert.equal((await join(s, g.code, 'Bob', me.token))[1].code, st.code); // Bob, lui, revient même avec l'ancien code
 });
 run('prénoms en double ou invisibles', {}, async s => {

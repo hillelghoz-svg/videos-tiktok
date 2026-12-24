@@ -84,6 +84,8 @@ export class CarMap {
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, 2) });
     this.map.on('error', e => console.warn('carte', e.error?.message));
+    // Adresse des tuiles demandée une seule fois par MapLibre : un raté au départ laissait le fond vide pour tout le trajet.
+    if (!demo) this.wake = setInterval(() => { const o = this.map.getSource('o'); this.bare = !!o && !o.tiles; if (o?.tiles) clearInterval(this.wake); else o?.setUrl('https://tiles.openfreemap.org/planet'); }, 10_000);
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
     this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
@@ -213,8 +215,8 @@ export class CarMap {
       for (const c of this.cars.values()) b.extend([c.to.lon, c.to.lat]);
       const frame = [...b.toArray().flat(), w, h, foot, head]; if (this.framed?.every((x, i) => Math.abs(x - frame[i]) < (i < 4 ? 5e-5 : .5))) return; // personne n'a bougé
       this.framed = frame;
-      this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      this.map.fitBounds(b, { padding: side ? { top: Math.min(head + 40, h * .45), bottom: 40, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(head + 40, h * .45), bottom: foot + 40, left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
+      this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // en bas : au-dessus du compteur et de la bande des amis
+      this.map.fitBounds(b, { padding: side ? { top: Math.min(head + 40, h * .45), bottom: 100, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(head + 40, h * .45), bottom: Math.min(foot + 124, h * .48), left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
     }
   }
   show(mode) {
@@ -225,5 +227,5 @@ export class CarMap {
     else { this.mode = 'free'; this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 200 }); }
     return this.mode;
   }
-  close() { this.eye.disconnect(); cancelAnimationFrame(this.raf); this.map.remove(); }
+  close() { clearInterval(this.wake); this.eye.disconnect(); cancelAnimationFrame(this.raf); this.map.remove(); }
 }

@@ -3,7 +3,7 @@
 import { Talk } from './talk.js';
 import { open } from './salon.js';
 const $ = id => document.getElementById(id), KEY = 'micro', wait = ms => new Promise(r => setTimeout(r, ms));
-export const chosen = () => { try { Talk.mic = localStorage.getItem(KEY) || null; } catch {} };
+export const chosen = () => { try { Talk.mic = localStorage.getItem(KEY) || null; if (Talk.mic === 'non') Talk.mic = null; } catch {} };
 // ctx : le son, ouvert par l'appui. busy : pourquoi ce n'est pas le moment, ou rien. mode, quiet : type de son, copilote en pause.
 export function tryMic({ ctx, busy, mode, quiet }) {
   let on = false; const note = t => { $('micNote').textContent = t; };

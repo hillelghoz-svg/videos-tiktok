@@ -12,7 +12,7 @@ test('appel « prêt », remerciements, retour au groupe', async () => {
     b.send({ t: 'ready', ask: true }); a.send({ t: 'ready', ask: true });
     const st = await until(() => b.got.find(m => m.t === 'state' && m.ready)); assert.deepEqual(st.ready.ok, [a.me.id]);
     b.send({ t: 'ready' }); assert.deepEqual((await until(() => a.last('gathered'))).late, []);
-    a.send({ t: 'ready', ask: true }); await until(() => a.last('state')?.ready); b.ws.close(); await until(() => a.got.filter(m => m.t === 'gathered').length === 2);
+    a.send({ t: 'ready', ask: true }); await until(() => a.last('state')?.ready); b.send({ t: 'leave' }); await until(() => a.got.filter(m => m.t === 'gathered').length === 2);
     const c = await phone(s.port, { t: 'join', code: a.me.code, name: 'Cléo', color: 2 });
     c.send({ t: 'thank', id: a.me.id, k: 'guide' }); c.send({ t: 'thank', id: a.me.id, k: 'guide' }); c.send({ t: 'thank', id: c.me.id, k: 'guide' }); c.send({ t: 'thank', id: a.me.id, k: 'vitesse' });
     await until(() => a.last('podium')); await new Promise(r => setTimeout(r, 80)); assert.deepEqual(a.last('podium').list.map(x => [x.name, x.k, x.n]), [['Ana', 'guide', 1]]);

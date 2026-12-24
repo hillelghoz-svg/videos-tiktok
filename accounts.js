@@ -10,7 +10,9 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
   // Le groupe d'une sortie a pu disparaître : son code ne mène plus à rien, l'organisateur peut en relancer un.
   const view = (o, id) => { if (!o?.code || convoi.live(o.code, id)) return o; const { code, ...rest } = o; return { ...rest, closed: true }; };
   const DAY = 86_400_000;
-  return async (req, res, url, who) => {
+  // L'appli demande son compte toutes les 25 s. Tant que personne n'écrit rien, la réponse ne change pas : la base peut dormir.
+  const fresh = new Map(); let turn = 0; const stale = () => { turn++; fresh.clear(); };
+  const serve = async (req, res, url, who) => {
     const path = url.pathname, m = req.method;
     const json = (n, b) => { res.writeHead(n, { ...(n === 413 && { connection: 'close' }), 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)); };
     try {
@@ -20,15 +22,18 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
         return void res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800, immutable' }).end(p);
       }
       if (tooMany('@' + who, 240)) return json(429, { why: 'slow' });
+      if (m !== 'GET' || path === '/api/talk') { stale(); res.on('finish', stale); }
       if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10) || tooMany('=j' + who, 100, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
       // Une invitation se lit avec son seul lien, sans créer de compte.
       const key = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
       if (path === '/api/outing' && m === 'GET') { const me = key && (await s.who(key))?.id, o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), me); return o ? json(200, view(o, me)) : json(404, { why: 'sortie' }); }
-      const me = await s.who(key);
+      const had = path === '/api/me' && m === 'GET' && fresh.get(key); if (had && Date.now() - had.at < 600_000) return json(200, had.r);
+      const now = turn, me = await s.who(key);
       if (!me) { if (tooMany('!' + who, 60)) return json(429, { why: 'slow' }); return json(401, { why: 'key' }); }
       const { id, ...open } = me;
+      if (path === '/api/me/copie' && m === 'GET') { if (tooMany('c' + id, 5, DAY / 24)) return json(429, { why: 'slow' }); return json(200, await s.copy(id)); }
       if (path === '/api/me') {
-        if (m === 'GET') return json(200, { me: open, fresh: await s.fresh(id) });
+        if (m === 'GET') { const r = { me: open, fresh: await s.fresh(id) }; if (now === turn) { if (fresh.size > 5000) fresh.clear(); fresh.set(key, { at: Date.now(), r }); } return json(200, r); }
         if (m === 'DELETE') { await s.erase(id); gone(id); return json(200, {}); }
         if (m === 'POST') { if (tooMany('%' + id, 60, DAY / 24)) return json(429, { why: 'slow' }); const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
       }
@@ -38,7 +43,7 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
         if (m === 'GET') return json(200, await s.friends(id));
         if (m === 'POST') {
           const b = await body(req, 500);
-          if (b.what) return json(200, { ok: await s.answer(id, String(b.code), b.what === 'yes' ? 'yes' : 'no') });
+          if (b.what) { const ok = await s.answer(id, String(b.code), b.what === 'yes' ? 'yes' : 'no'); if (ok && b.what !== 'yes') await changed(id, await s.idOf(String(b.code)), true); return json(200, { ok }); }
           if (tooMany('&' + id, 15)) return json(429, { why: 'slow' });
           return json(200, { why: await s.ask(id, b.code) });
         }
@@ -47,7 +52,7 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
         if (m === 'GET') return json(200, (await s.outings(id)).map(o => view(o, id)));
         if (m === 'POST') {
           if (tooMany('o' + id, 30)) return json(429, { why: 'slow' });
-          const b = await body(req, 2000), o = String(b.id ?? '').slice(0, 40), r = b.what === 'plan' ? await s.plan(id, b) : b.what === 'come' ? await s.come(id, o, b.answer, b.slots) : b.what === 'go' ? await s.go(id, o, b.go) : b.what === 'start' ? await convoi.start(s, id, o, String(b.code ?? '')) : await s.host(id, o, b, convoi.leads);
+          const b = await body(req, 2000), o = String(b.id ?? '').slice(0, 40), r = b.what === 'plan' ? await s.plan(id, b) : b.what === 'come' ? await s.come(id, o, b.answer, b.slots) : b.what === 'go' ? await s.go(id, o, b.go) : b.what === 'start' ? await convoi.start(s, id, o, String(b.code ?? '')) : await s.host(id, o, b, convoi.leads, (code, who) => convoi.out?.(code, who, id));
           return json(!r ? 404 : r.why ? 400 : 200, view(r, id) ?? {});
         }
       }
@@ -58,4 +63,5 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
       json(404, {});
     } catch (e) { if (!e.code || e.code > 499 || typeof e.code === 'string') console.error('compte', e.message); if (!res.headersSent) json(typeof e.code === 'number' ? e.code : 500, { why: 'error' }); }
   };
+  return Object.assign(serve, { stale });
 }

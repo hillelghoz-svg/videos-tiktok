@@ -35,7 +35,7 @@
   <img id="brand" src="img/nom.webp?v=1" alt="Rallypote" width="808" height="250">
   <form id="start" autocomplete="off">
     <h1>Roulez groupés,<br>sans perdre personne</h1>
-    <div id="guest" hidden><h1 id="guestT"></h1><p id="guestN" role="status"></p></div>
+    <div id="guest" hidden><h1 id="guestT"></h1><p id="guestN" role="status"></p><p id="guestW">Rallypote, c’est le GPS où tout le groupe se voit sur la carte. Gratuit, rien à installer.</p></div>
     <div id="deadBox" hidden><button id="deadRetry" class="main" type="button">Réessayer</button><button id="deadCode" type="button">Entrer un code</button><button id="deadAlone" type="button">Continuer seul</button></div>
     <label for="name">Ton prénom</label>
     <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
@@ -50,7 +50,7 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
-    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
+    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. Garde Rallypote ouvert à l’écran, sinon il ne te voit plus. <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
     <button id="others" type="button" class="link" hidden>Autres choix</button>
     <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
     <div class="trio"><button id="outingsOpen" type="button"><i data-i="sorties"></i>Sorties</button><button id="history" type="button"><i data-i="trajets"></i>Trajets</button><button type="button" data-open="ranking"><i data-i="trophee"></i>Classement</button><button type="button" data-open="friends"><i data-i="amis"></i>Amis<i class="badge count" hidden></i></button></div>
@@ -65,12 +65,12 @@
   <header>
     <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
     <p id="turnSay" class="sr" role="status"></p>
-    <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><b id="turnFar"></b><span id="turnName"></span></div>
-    <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
+    <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><b id="turnFar"></b><span id="turnName"></span><span id="turnNext" aria-hidden="true" hidden></span></div>
+    <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosNext" hidden></button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
-    <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">Je suis prêt</button></div>
+    <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">C’est bon pour moi</button></div>
     <button id="backHome" type="button" hidden><i data-i="convoi"></i><span></span></button>
     <div id="warn" role="status" hidden><span></span><button id="warnHow" type="button" hidden>Comment faire</button></div>
   </header>
@@ -115,6 +115,7 @@
   <section class="page" id="p-lieux" aria-labelledby="t-lieux" hidden>
     <h2 id="t-lieux" tabindex="-1">Où va-t-on ?</h2>
     <div class="goal"><span><b>Destination</b><span id="destText"></span></span><button id="destOff" type="button" aria-label="Retirer la destination">Retirer</button></div>
+    <p id="noJam" class="note" hidden>Heure d’arrivée calculée sans les bouchons.</p>
     <p id="led" class="note" hidden></p>
     <form id="find"><label for="q" class="sr">Adresse ou lieu</label><input id="q" type="search" placeholder="Adresse, ville, lieu" maxlength="100" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"><button type="submit">Chercher</button></form>
     <p id="findNote" class="note" role="status"></p>
@@ -137,6 +138,7 @@
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
     <div id="qr" hidden></div>
+    <p class="note">20 téléphones au plus par groupe. Un seul par voiture suffit.</p>
     <section id="party" aria-labelledby="partyT">
       <h3 id="partyT"><i data-i="casque"></i>Salon vocal<small id="partyN"></small></h3>
       <p id="partyNote" class="note"></p>
@@ -152,7 +154,7 @@
     <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
     <p id="limitNote" class="note"></p>
     </details>
-    <div id="leaveGroup"><p class="note">Les autres continuent sans toi. Ta position s’arrête tout de suite.</p></div>
+    <div id="leaveGroup"><p class="note">Les autres continuent sans toi. Ta position s’arrête tout de suite. Quelqu’un à signaler ? Fais-le avant de partir.</p><button id="finish" type="button" hidden>Terminer pour tout le monde</button><p id="finishNote" class="note" hidden>Chacun a deux minutes pour appuyer sur « On continue ».</p></div>
   </section>
 
   <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
@@ -169,6 +171,7 @@
     <button type="button" class="profile-row" data-open="profile"><span class="me-face"></span><span>Mon profil<small class="my-level">Photo, personnage, code ami</small></span></button>
     <button id="helpToo" type="button">J'ai besoin d'aide</button>
     <button id="urgOpen" type="button">Urgence : 112 et ma position</button>
+    <button id="howTo" type="button">Comment ça marche</button>
     <details><summary>Son<small id="sumSon"></small></summary>
       <fieldset id="voices"><legend>Annonces</legend></fieldset>
       <p class="note" id="voicesNote"></p>
@@ -191,6 +194,7 @@
       <form id="pilotForm" autocomplete="off"><label for="pilotName">Son nom, pour l'appeler</label><div class="search"><input id="pilotName" maxlength="16" placeholder="Copilote" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button type="submit">Garder</button></div></form>
       <p id="pilotNote" class="note" role="status">Deux ou trois syllabes, c'est l'idéal : Jarvis, Gaston, Marcello…</p>
       <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple). Les questions libres, en texte, vont à un service d'IA extérieur (Groq ou Mistral), avec ta destination et l'heure d'arrivée : ne lui confie rien de privé.</p>
+      <button id="iaFlag" type="button" hidden>Signaler la dernière réponse</button>
     </details>
     <details id="respectMenu"><summary>Respect et vie privée</summary>
       <button id="blocksOpen" type="button">Personnes bloquées</button>
@@ -203,7 +207,8 @@
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
     <div id="leaveSolo"><button id="leave" type="button">Terminer le trajet</button></div>
     <p class="law"><a href="regles.html" target="_blank" rel="noopener">Règles</a><a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a><a href="suppression.html" target="_blank" rel="noopener">Supprimer mes données</a></p>
-    <p class="note">Les voix du GPS sont des voix de synthèse.</p>
+    <button id="opinion" type="button" hidden>Un problème, une idée ?</button>
+    <p class="note">Les voix du GPS sont des voix de synthèse. <span id="version"></span></p>
   </section>
   <div id="ears" role="status" hidden><b></b><span></span><button type="button" id="earsOff" aria-label="Arrêter l'écoute"></button></div>
   <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
@@ -212,13 +217,13 @@
 <dialog id="accord" aria-labelledby="accordT">
   <h2 id="accordT">Avant de rouler</h2>
   <ul>
-    <li><i data-i="carte"></i><span><b>Ta position</b>Elle sert à te guider, avec un service de cartes extérieur. En groupe, les autres la voient jusqu’à ce que tu quittes.</span></li>
+    <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.</span></li>
     <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. On te demandera à ce moment-là.</span></li>
     <li><i data-i="amis"></i><span><b>Le respect</b>Pas d’insultes ni de menaces. Au volant, laisse un passager toucher l’écran.</span></li>
   </ul>
   <button id="accordYes" class="main" type="button">J’accepte</button>
   <button id="accordNo" type="button">Pas maintenant</button>
-  <p class="note">Dès 15 ans. En acceptant, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</p>
+  <p class="note">Dès 15 ans. En touchant J’accepte, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</p>
 </dialog>
 <dialog id="place" aria-labelledby="placeT">
   <div class="top"><h2 id="placeT">Autoriser ta position</h2><button class="x" type="button" aria-label="Fermer"></button></div>
@@ -291,8 +296,9 @@
 </dialog>
 <dialog id="messages" aria-labelledby="mt">
   <div class="top"><h2 id="mt">Dire au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="orders" class="duo-row" role="group" aria-label="Consignes du chef de file" hidden></div>
   <div class="grid" id="quick"></div>
-  <button type="button" data-open="group">Écrire au groupe<i class="badge count" data-of="group" hidden></i></button>
+  <button type="button" data-open="group">Discussion du groupe<i class="badge count" data-of="group" hidden></i></button>
   <h3>Proposer un arrêt, le groupe vote</h3>
   <div class="grid four" id="stops"></div>
   <button id="help" type="button">J'ai besoin d'aide</button>
@@ -301,7 +307,7 @@
 <dialog id="hazards" aria-labelledby="ht">
   <div class="top"><h2 id="ht">Signaler au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="grid" id="kinds"></div>
-  <p class="note">Le contrôle s'affiche comme une zone de 3 km de large, sans l'endroit exact. Seul ton groupe voit tes signalements.</p>
+  <p class="note"><span id="zoneNote">Une zone de prudence couvre 3 km de large, sans l’endroit exact. </span>Seul ton groupe voit tes signalements.</p>
 </dialog>
 
 <dialog id="trips" aria-labelledby="tt">
@@ -339,9 +345,12 @@
   <div id="account">
     <h3>Changer de téléphone</h3>
     <button id="copyKey" type="button">Copier ma clé secrète</button>
-    <p class="note">Elle ouvre ton compte : garde-la pour toi. Colle-la ici sur ton nouveau téléphone.</p>
+    <p class="note">Elle ouvre ton compte. Garde-la dans tes notes et ne l’envoie à personne. Colle-la ici sur ton nouveau téléphone.</p>
     <form id="restore" class="inline"><label for="oldKey" class="sr">Clé secrète</label><input id="oldKey" maxlength="64" placeholder="Ma clé secrète" autocomplete="off" spellcheck="false"><button type="submit">Retrouver</button></form>
+    <button id="myData" type="button">Télécharger mes données</button>
+    <p class="note">Un fichier avec ce que le serveur garde sur toi. Garde-le pour toi.</p>
     <button id="eraseMe" type="button">Supprimer mon compte</button>
+    <p class="note">Avant, annule tes sorties et préviens tes amis : elles vont disparaître.</p>
   </div>
 </dialog>
 
@@ -354,7 +363,7 @@
   <button id="personWrite" type="button">Écrire</button>
   <button id="personAdd" type="button">Ajouter à mes amis</button>
   <button id="personRide" type="button" hidden>Je suis dans sa voiture</button>
-  <div id="roles" role="group" aria-label="Rôle" hidden><button id="roleHelper" type="button" aria-pressed="false">Bras droit</button><button id="roleTail" type="button" aria-pressed="false">Serre-file</button><button id="roleLead" type="button">Lui confier la tête</button><p id="roleNote" class="note"></p></div>
+  <div id="roles" role="group" aria-label="Rôle" hidden><button id="roleHelper" type="button" aria-pressed="false">Bras droit</button><button id="roleTail" type="button" aria-pressed="false">Serre-file</button><button id="roleLead" type="button">Nommer chef de file</button><p id="roleNote" class="note"></p></div>
   <button id="personOut" type="button">Exclure du groupe</button>
 </dialog>
 <dialog id="ranking" aria-labelledby="kt">
@@ -381,6 +390,7 @@
   <p class="note">Au volant, laisse un passager écrire.</p>
 </dialog>
 
+<script src="vieux.js"></script>
 <script src="vendor/maplibre-gl.js" defer></script>
 <script src="app.js" type="module"></script>
 </body>

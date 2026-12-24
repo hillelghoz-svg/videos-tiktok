@@ -24,6 +24,7 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `public/urgence.js` : états d'un appel à l'aide et fiche Urgence. L'appel est numéroté et répété jusqu'à confirmation du serveur.
 - `public/ferme.js` : serre-file. `carpool` (logic.js) : plusieurs téléphones dans une voiture.
 - `public/micro.js` : essai du micro, à l'arrêt.
+- `public/aide.js` : « Comment ça marche » et « Un problème, une idée ? » (`/api/avis`, lu dans `/moderation`). `public/france.js` : contour du pays, pour les zones de prudence. `public/vieux.js` : message pour un navigateur trop ancien.
 - `coquille.js`, `public/sw.js` : copie gardée sur le téléphone. Le serveur calcule la liste et la version ; rien à changer à la main, sauf le `?v=` d'une image ou d'une voix modifiée.
 - `public/bande.js` : merci, affiche du trajet, « On remet ça ».
 - `public/manifest.webmanifest`, `public/sw.js`, `public/install.js` : installation sur l'écran d'accueil. Le serveur est toujours lu d'abord ; les copies ne servent que sans réseau.
@@ -32,7 +33,9 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 
 Talkie : jusqu'à quatre personnes parlent en même temps. Le serveur relaie le son sans le garder, chaque téléphone mélange les voix.
 
-Signalement « contrôle » : une zone de 3 km de large posée sur une grille fixe, sans nom, visible du groupe seulement (les autres membres peuvent deviner qui signale : ce n’est pas anonyme). Avant une ouverture au public en France, vérifier les règles en vigueur (zones de danger, interdictions temporaires de diffusion).
+Signalement « Zone de prudence » : une zone de 3 km de large posée sur une grille fixe, sans nom ni endroit exact, visible du groupe seulement (les autres membres peuvent deviner qui signale : ce n’est pas anonyme) et en France seulement. `CONTROLES=non` l'enlève partout. Avant une ouverture au public, vérifier les règles en vigueur (interdictions temporaires de diffusion).
+
+Fin de groupe : le chef peut terminer pour tout le monde ; chacun a deux minutes pour dire « On continue ». Avec son bras droit, il peut aussi envoyer deux consignes (arrêt, départ).
 
 En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
@@ -45,3 +48,9 @@ Les cinq fenêtres défilent au doigt, vers la gauche ou la droite (sur la carte
 Les kilomètres sont comptés par le serveur : au plus 162 km/h et 1 000 km par jour, rien à l'arrêt. Ils donnent un niveau, sans avantage ni score de vitesse.
 
 `render.yaml` crée aussi la base Postgres gratuite. Render l'efface 30 jours après sa création si elle n'est pas passée en formule payante.
+
+## Mise en ligne et retour en arrière
+
+Rien ne part tout seul : `autoDeployTrigger: off`. Lancer `npm test`, pousser, puis déployer à la main depuis Render.
+
+En cas de problème : Render, service, « Events », choisir le dernier déploiement qui marchait, « Rollback ». Les groupes ouverts se retrouvent seuls grâce au billet de chaque téléphone. La base n'est pas touchée : un changement de table doit donc rester lisible par la version d'avant. Le trafic du mois est affiché dans `/moderation`.

@@ -5,7 +5,7 @@ const WHY = ['code', 'full', 'closed', 'slow'];
 const DEAD = {
   code: ['Groupe introuvable', 'Il est peut-être terminé, ou ton lien est trop vieux. Réessaie dans un instant, ou demande un nouveau lien.'],
   full: ['Ce groupe est complet', 'Il faut attendre que quelqu’un parte, puis réessayer.'],
-  closed: ['Ce groupe est fermé', 'Il n’accepte plus personne. Demande au chef de file de le rouvrir.'],
+  closed: ['L’entrée du groupe est fermée', 'Il n’accepte plus personne. Demande au chef de file de la rouvrir.'],
   slow: ['Trop d’essais', 'Attends une minute, puis réessaie.'],
 };
 // Ce que le serveur dit d'un code : { host, n } ou { why }. Rien si on ne sait pas (réseau, ancien serveur) : on laisse alors essayer.
@@ -22,7 +22,7 @@ export const invitedNow = () => form().contains('invited') && !form().contains('
 export async function openInvite(code, back) { // back : on était déjà dans ce groupe, sa place est peut-être encore gardée
   if (now === code && seen) return;
   if (now !== code) { now = code; seen = false; form().remove('dead', 'all'); form().add('invited'); say(back ? 'Ton groupe t’attend' : 'On t’invite à rouler', ''); }
-  $('guest').hidden = $('deal').hidden = $('others').hidden = false; $('dealLaw').hidden = agreed();
+  $('guest').hidden = $('deal').hidden = $('others').hidden = false; $('dealLaw').hidden = $('guestW').hidden = agreed();
   $('join').classList.add('main'); $('create').classList.remove('main');
   if (busy === code) return; busy = code;
   const a = await look(code); busy = null; if (now !== code || !a) return;
@@ -30,7 +30,7 @@ export async function openInvite(code, back) { // back : on était déjà dans c
   seen = true; form().remove('dead'); $('deadBox').hidden = true;
   say(back ? 'Ton groupe t’attend' : `${a.host} t’invite à rouler`, a.n > 1 ? `${a.n} personnes sont dans le groupe.` : 'Son groupe t’attend.');
 }
-export function deadInvite(why, code) {
+export function deadInvite(why, code) { $('guestW').hidden = true;
   now = code; seen = false; form().add('invited', 'dead'); say(...(DEAD[why] ?? DEAD.code));
   $('guest').hidden = $('deadBox').hidden = false;
 }

@@ -7,15 +7,26 @@ const STEPS = {
   app: ['Appuie longtemps sur l’icône <b>Rallypote</b>, puis touche <b>Infos</b> ou le <b>i</b>.', 'Touche <b>Autorisations</b>, puis <b>Position</b> et <b>Autoriser</b>.', 'Vérifie que la <b>localisation</b> du téléphone est allumée.', 'Reviens ici et touche <b>Réessayer</b>.'],
   web: ['Touche l’icône à gauche de l’adresse, en haut de l’écran.', 'Touche <b>Autorisations</b>, puis <b>Position</b> et <b>Autoriser</b>.', 'Vérifie que la <b>localisation</b> du téléphone est allumée.', 'Reviens ici et touche <b>Réessayer</b>.'],
 };
-let hooks = {}, waiting = 0;
+let hooks = {}, waiting = 0, mic = false;
+const TITLE = $('placeT').textContent, ALONE = $('place').querySelector('p.note:last-child');
+// Même fiche pour le micro : mêmes gestes, autre mot.
+export function micHelp(retry) {
+  placeHelp({ retry: () => { $('place').close(); retry(); }, skip: () => {} }); mic = true;
+  $('placeT').textContent = 'Autoriser le micro'; $('placeSkip').hidden = ALONE.hidden = true;
+  const steps = ios ? ['Ouvre les <b>Réglages</b> de l’iPhone, puis ton navigateur (<b>Apps</b>, <b>Safari</b>).', 'Touche <b>Microphone</b>, puis <b>Autoriser</b> ou <b>Demander</b>.', 'Reviens ici et touche <b>Réessayer</b>.'] : STEPS[app() ? 'app' : 'web'].filter(t => !/localisation/.test(t)).map(t => t.replace('<b>Position</b>', '<b>Microphone</b>'));
+  $('placeSteps').replaceChildren(...steps.map(item));
+}
+const item = t => { const li = document.createElement('li'); li.innerHTML = t; return li; };
 export function placeHelp(h) {
-  hooks = h; $('placeSteps').replaceChildren(...STEPS[ios ? 'ios' : app() ? 'app' : 'web'].map(t => { const li = document.createElement('li'); li.innerHTML = t; return li; }));
+  mic = false; $('placeT').textContent = TITLE; $('placeSkip').hidden = ALONE.hidden = false;
+  hooks = h; $('placeSteps').replaceChildren(...STEPS[ios ? 'ios' : app() ? 'app' : 'web'].map(item));
   $('placeNote').textContent = ''; if (!$('place').open) $('place').showModal();
 }
 // Réponse du téléphone après « Réessayer ».
 export function placeAnswer(ok) {
+  if (mic) return; // la fiche parle du micro
   if (ok) { waiting = 0; if ($('place').open) $('place').close(); }
   else if (waiting) { waiting = 0; $('placeNote').textContent = 'Toujours refusée. Refais les étapes ci-dessus.'; }
 }
-$('placeRetry').addEventListener('click', () => { waiting = 1; $('placeNote').textContent = 'Je cherche ta position…'; hooks.retry(); });
+$('placeRetry').addEventListener('click', () => { if (!mic) { waiting = 1; $('placeNote').textContent = 'Je cherche ta position…'; } hooks.retry(); });
 $('placeSkip').addEventListener('click', () => { $('place').close(); hooks.skip(); });

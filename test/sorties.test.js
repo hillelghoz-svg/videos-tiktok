@@ -52,6 +52,13 @@ for (const [kind, make] of Object.entries(bases)) {
     await go(b, 'go'); await come(o, b, 'no'); assert.equal((await see(o, a)).people.find(p => p.name === 'Bob').go, undefined);
     assert.equal((await go(a, 'go', await plan(a, { at: Date.now() + 9 * H }))).status, 400, 'pas la veille');
   });
+  run('retiré de la sortie : sort aussi du groupe ouvert, présent ou non', async ({ api, sign, plan, see, come, start, group, join }) => {
+    const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')], o = await plan(a, { at: Date.now() + 10 * MIN }); await come(o, b); await come(o, c);
+    const g = await group(a), one = g.me.code; await start(o, a, one); const bob = await join(b, one); await until(() => g.last('state').members.length === 2, 'Bob entré');
+    const ref = async n => (await see(o, a)).people.find(p => p.name === n).ref; await api('outings', a, { what: 'out', id: o.id, ref: await ref('Bob') }); await until(bob.shut, 'exclu du groupe');
+    const two = await until(() => g.last('state').code !== one && g.last('state').code, 'nouveau code'); await until(async () => (await see(o, a)).code === two, 'code de la sortie à jour');
+    await api('outings', a, { what: 'out', id: o.id, ref: await ref('Zoé') }); await until(() => g.last('state').code !== two, 'absente : le code change aussi'); assert.equal((await see(o, c)).code, undefined); g.close();
+  });
   run('partir sans l’organisateur', async ({ s, api, sign, plan, see, come, start, group, join }) => {
     const [a, b, c, d] = [await sign('Ana'), await sign('Bob'), await sign('Zoé'), await sign('Dan')], far = await plan(a), o = await plan(a, { at: Date.now() + 10 * MIN });
     for (const x of [far, o]) { await come(x, b); await come(x, c); await come(x, d, 'maybe'); }

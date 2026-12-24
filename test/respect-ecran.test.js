@@ -23,7 +23,7 @@ test('respect à l’écran : signaler, bloquer, couper un micro, fermer, suppri
     const g = [...s.groups.values()].find(g => '#' + g.code === code); for (const end = Date.now() + 8000; Date.now() < end && [...g.members.values()].some(p => !p.account);) await a.waitForTimeout(50);
     // Fermer le groupe
     await a.locator('#lock button').scrollIntoViewIfNeeded(); await a.locator('#lock button').click(); await z.waitForSelector('#lock:not([hidden])', { state: 'attached' }); assert.equal(await z.locator('#lock button').isHidden(), true); await shot(a, '390-ferme');
-    const m = await phone('Max'); await m.goto(url + code); await m.waitForFunction(() => /Ce groupe est fermé/.test(document.body.textContent)); await m.context().close();
+    const m = await phone('Max'); await m.goto(url + code); await m.waitForFunction(() => /L’entrée du groupe est fermée/.test(document.body.textContent)); await m.context().close();
     // Bob écrit, Ana signale ce message précis
     await z.evaluate(() => document.querySelector('[data-open=group]').click()); await z.fill('#text', 'Un message insultant'); await z.locator('#write button').click();
     await a.evaluate(() => document.querySelector('[data-open=group]').click()); await a.waitForSelector('#lines .flag'); await shot(a, '390-discussion'); await a.locator('#lines .flag').click(); await a.locator('#flagGo').click(); assert.match(await a.textContent('#flagNote'), /motif/); await a.getByRole('radio', { name: 'Insultes ou haine' }).click(); await shot(a, '390-signaler');

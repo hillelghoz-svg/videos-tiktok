@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (text, act, cls) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', act); return b; };
 const day = t => new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const WHY = { ...FAIL, sortie: 'Cette sortie n’existe plus.', retire: 'L’organisateur t’a retiré de cette sortie.', plein: 'Cette sortie est complète.', trop: 'Tu as déjà dix sorties prévues.', incomplet: 'Il manque le nom, le lieu ou une date à venir.', groupe: 'Le groupe n’a pas pu être relié à la sortie.' };
+const WHY = { ...FAIL, sortie: 'Cette sortie n’existe plus.', retire: 'L’organisateur t’a retiré de cette sortie.', plein: 'Cette sortie est complète.', trop: 'Tu as déjà dix sorties prévues.', jour: 'Trop de sorties créées aujourd’hui. Réessaie demain.', incomplet: 'Il manque le nom, le lieu ou une date à venir.', groupe: 'Le groupe n’a pas pu être relié à la sortie.' };
 const note = (id, t) => { $(id).textContent = t ?? ''; };
 const SAID = { yes: 'vient', maybe: 'peut-être', ask: 'à reconfirmer', no: 'ne vient pas', invited: 'pas encore répondu' }, WAY = { go: 'en route', late: '10 min de retard', here: 'sur place' }, HOUR = 3600_000;
 const sure = (text, act, cls, again = 'Sûr ?') => { const b = button(text, () => { if (b.classList.contains('sure')) return act(); b.classList.add('sure'); b.textContent = again; setTimeout(() => { b.classList.remove('sure'); b.textContent = text; }, 5000); }, cls); return b; };
@@ -22,9 +22,18 @@ export async function paintOutings() {
   for (const box of document.querySelectorAll('.outings')) box.replaceChildren(...l.map(o => {
     const b = button('', () => openOuting(o.id), 'outing'), d = el('span', 'date'), t = el('span', 'what'), at = new Date(o.at);
     d.append(el('b', '', at.getDate()), el('small', '', at.toLocaleDateString('fr-FR', { month: 'short' })));
-    t.append(el('b', '', o.title), el('small', '', o.cancelled ? 'Annulée' : o.slots ? 'Quel jour te va ?' : o.me === 'ask' ? 'A changé : tu viens toujours ?' : o.me === 'invited' ? `${o.host} t’invite, ${hour(o.at)}` : `${hour(o.at)}, ${o.place}`));
+    t.append(el('b', '', o.title), el('small', '', o.cancelled ? 'Annulée' : o.slots ? o.at < Date.now() ? 'Créneaux passés' : 'Quel jour te va ?' : o.me === 'ask' ? 'A changé : tu viens toujours ?' : o.me === 'invited' ? `${o.host} t’invite, ${hour(o.at)}` : `${hour(o.at)}, ${o.place}`));
     const who = el('span', 'who3'); who.append(...(o.people ?? []).slice(0, 3).map(p => avatar(p))); b.append(d, t, who); return b;
   }));
+  tell(l);
+}
+// Une sortie annulée se dit une fois à ceux qui devaient venir. Tant que la carte n'est pas là, on attend.
+const TOLD = 'annulees', told = () => { try { return JSON.parse(localStorage.getItem(TOLD)) ?? []; } catch { return []; } };
+let telling;
+function tell(l) {
+  clearTimeout(telling); const seen = told(), o = l.find(o => o.cancelled && !o.own && ['yes', 'maybe', 'ask'].includes(o.me) && o.at > Date.now() && !seen.includes(o.id)); if (!o) return;
+  if (!$('drive').hidden && !document.hidden && !document.querySelector('dialog[open]')) { try { localStorage.setItem(TOLD, JSON.stringify([...seen, o.id].slice(-30))); } catch {} hooks.say?.(`Sortie annulée : ${o.title}`, `${day(o.at)} à ${hour(o.at)}`); }
+  telling = setTimeout(() => tell(l), 9000);
 }
 export async function openOuting(id) {
   note('outNote', 'Chargement…'); $('outBody').replaceChildren(); $('outTitle').textContent = 'Sortie'; if (!$('outing').open) $('outing').showModal();
@@ -33,9 +42,10 @@ export async function openOuting(id) {
 const see = id => ask('outing?id=' + encodeURIComponent(id), undefined, 'GET', true);
 // Le jour même, la fiche ouverte se relit chaque minute. Fermée, cachée ou un autre jour : jamais, pour laisser dormir la base.
 const near = o => !o.cancelled && !o.slots && !o.code && Date.now() > o.at - 3 * HOUR && Date.now() < o.at + 2 * HOUR;
+let shown = false; // la fiche dessinée est-elle celle du jour même ?
 async function reread() {
-  if (!$('outing').open || document.hidden || S.simulated || !now || !near(now) || $('outName') || $('outBody').querySelector('.sure')) return;
-  const was = now; try { const o = await see(was.id); if (now === was && $('outing').open && !$('outBody').querySelector('.sure') && JSON.stringify(o) !== JSON.stringify(was)) paint(o); } catch {}
+  if (!$('outing').open || document.hidden || S.simulated || !now || !(near(now) || shown) || $('outName') || $('outBody').querySelector('.sure')) return;
+  const was = now; try { const o = await see(was.id); if (now === was && $('outing').open && !$('outBody').querySelector('.sure') && (near(o) !== shown || JSON.stringify(o) !== JSON.stringify(was))) paint(o); } catch {}
 }
 setInterval(reread, 60_000); document.addEventListener('visibilitychange', reread);
 // Ouvre le groupe, sauf si quelqu'un vient de le faire : alors on le rejoint.
@@ -47,11 +57,12 @@ async function open(o) {
   $('outing').close(); hooks.create(o);
 }
 function paint(o) {
-  now = o; $('outTitle').textContent = o.title; const box = $('outBody'), row = (k, v) => { const p = el('p', 'fact'); p.append(el('small', '', k), el('b', '', v)); return p; };
+  now = o; shown = near(o); const past = Date.now() > o.at + 12 * HOUR; $('outTitle').textContent = o.title; const box = $('outBody'), row = (k, v) => { const p = el('p', 'fact'); p.append(el('small', '', k), el('b', '', v)); return p; };
   const act = async (body, after) => { try { const r = await ask('outings', { id: o.id, ...body }); note('outNote'); paint(r); after?.(r); paintOutings(); if (body.what === 'come') refresh(); } catch (e) { note('outNote', WHY[e.why] ?? FAIL.error); } };
   const parts = o.slots ? [] : [row(day(o.at), hour(o.at)), row('Rendez-vous', o.place)], mine = (o.people ?? []).filter(p => p.go);
   if (o.text) parts.push(el('p', 'say', o.text));
-  if (o.cancelled) parts.push(el('p', 'say off', 'Cette sortie est annulée.'));
+  if (o.cancelled) { parts.push(el('p', 'say off', 'Cette sortie est annulée.'), ...(o.me && o.me !== 'no' ? [button('Enlever de ma liste', async () => { try { await ask('outings', { id: o.id, what: 'come', answer: 'no' }); $('outing').close(); paintOutings(); } catch (e) { note('outNote', WHY[e.why] ?? FAIL.error); } })] : [])); if (o.own && (o.people ?? []).length > 1) parts.push(button('Prévenir mes amis', share, 'main')); }
+  else if (past) parts.push(el('p', 'say off', 'Cette sortie est passée.'));
   else {
     if (o.me === 'invited') parts.unshift(el('p', 'say', `${o.host} t’invite. Tu viens ?`));
     if (o.me === 'ask') parts.unshift(el('p', 'say warn', 'La sortie a changé. Tu viens toujours ?'));
@@ -66,9 +77,9 @@ function paint(o) {
       const sum = [there && `${there} sur place`, on && `${on} en route`, late.length && `${late.slice(0, 3).join(', ')}${late.length > 3 ? '…' : ''} : 10 min de retard`].filter(Boolean).join(', ');
       parts.push(g); if (sum) parts.push(el('p', 'say', sum)); if (my !== 'here' && my && o.lat != null) parts.push(button('Y aller', () => hooks.go({ name: o.place.split(',')[0].slice(0, 60), lat: o.lat, lon: o.lon })));
     }
-    if (o.slots) parts.push(button(o.own ? 'Envoyer le lien' : 'Partager le lien', share, o.own && !o.slots.some(s => s.n > 1) ? 'main' : ''));
+    if (o.slots) { if (o.slots.some(s => s.at > Date.now())) parts.push(button(o.own ? 'Envoyer le lien' : 'Partager le lien', share, o.own && !o.slots.some(s => s.n > 1) ? 'main' : '')); }
     else if (o.code) parts.push(button('Rejoindre le groupe', () => { $('outing').close(); hooks.join(o.code); }, 'main'));
-    else if (o.may) parts.push(sure('Ouvrir le groupe', () => open(o), 'main', `Appuie encore : ${o.host} n’est pas là`), el('p', 'note', `${o.host} n’a pas encore ouvert le groupe. Tu peux le faire à sa place : tu seras en tête.`));
+    else if (o.may) parts.push(sure('Ouvrir le groupe', () => open(o), 'main', `Appuie encore : ${o.host} n’est pas là`), el('p', 'note', `${o.host} n’a pas encore ouvert le groupe. Tu peux le faire à sa place : tu seras chef de file.`));
     else if (o.closed && !o.own) parts.push(el('p', 'note', `Le groupe n’est pas ouvert en ce moment. Reviens dans un instant, ou demande à ${o.host}.`));
     else if (o.own && Date.now() > o.at - 3 * 3600_000) parts.push(button(o.closed ? 'Relancer le groupe' : 'Lancer le groupe', () => open(o), 'main'));
     else if (o.own) parts.push(el('p', 'note', 'Le bouton pour lancer le groupe apparaît trois heures avant le départ.'));
@@ -86,6 +97,10 @@ const when = t => new Date(t).toDateString() === new Date().toDateString() ? new
 const chip = (t, on, act, more = '') => { const b = button('', act, 'slot'); b.append(el('b', '', when(t)), el('small', '', [hour(t), more].filter(Boolean).join(', '))); b.setAttribute('aria-pressed', on); return b; };
 function slots(o, parts, act) {
   o = { ...o, slots: o.slots.filter(s => s.at > Date.now()) };
+  if (!o.slots.length) {
+    parts.unshift(el('p', 'say', o.own ? 'Ces créneaux sont passés.' : `Ces créneaux sont passés. ${o.host} peut choisir un autre jour.`));
+    if (o.own) parts.push(button('Choisir un autre jour', () => { $('outing').close(); openPlan({ ...o, at: undefined, slots: undefined, title: o.title === HOT ? 'On roule !' : o.title }); }, 'main')); return;
+  }
   const best = Math.max(...o.slots.map(s => s.n)), many = n => `${n} ${n > 1 ? 'partants' : 'partant'}`;
   parts.unshift(el('p', 'say', o.own ? 'Tes amis cochent ce qui leur va. Quand c’est clair, choisis le jour.' : `${o.host} propose de rouler. Coche tout ce qui te va.`));
   if (o.own) { let main = false; for (const s of o.slots) { const top = !main && s.n === best && best > 1; main ||= top; parts.push(button(`On fait ${when(s.at).toLowerCase()} (${s.n})`, () => { $('outing').close(); openPlan({ ...o, at: s.at, title: o.title === HOT ? 'On roule !' : o.title }); }, top ? 'main' : '')); } return; }
@@ -109,9 +124,9 @@ function openHot() {
 $('hotOpen').addEventListener('click', () => { $('outingsBox').close(); openHot(); });
 const link = () => `${location.origin}/#s=${now.id}`;
 async function share() {
-  const text = now.slots ? `${now.title}\nCoche les jours qui te vont :` : `${now.title}\n${day(now.at)} à ${hour(now.at)}\nRendez-vous : ${now.place}\nTu viens ?`;
-  try { if (navigator.share) return void await navigator.share({ title: now.title, text, url: link() }); } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(`${text}\n${link()}`); note('outNote', 'Invitation copiée. Colle-la dans un message.'); } catch { note('outNote', link()); }
+  const off = now.cancelled, text = off ? `Sortie annulée : ${now.title}\n${day(now.at)} à ${hour(now.at)}` : now.slots ? `${now.title}\nCoche les jours qui te vont :` : `${now.title}\n${day(now.at)} à ${hour(now.at)}\nRendez-vous : ${now.place}\nTu viens ?`;
+  try { if (navigator.share) return void await navigator.share({ title: now.title, text, ...(!off && { url: link() }) }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(off ? text : `${text}\n${link()}`); note('outNote', off ? 'Message copié. Colle-le dans ta discussion.' : 'Invitation copiée. Colle-la dans un message.'); } catch { note('outNote', link()); }
 }
 function calendar() {
   const f = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), q = s => String(s).replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n');

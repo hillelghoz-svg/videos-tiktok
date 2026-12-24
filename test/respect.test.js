@@ -107,7 +107,7 @@ test('sans clé de modération : page introuvable, signalements gardés quand m�
   try {
     for (const p of ['/moderation', '/moderation.html', '/moderation.js', '/api/moderation']) assert.equal((await at(p)).status, 404, p);
     const x = await phone(s, { t: 'create', name: 'Ana' }), y = await phone(s, { t: 'join', code: x.me.code, name: 'Bob' }); x.send({ t: 'report', id: y.me.id, why: 'autre' }); assert.equal((await x.has(m => m.t === 'reported')).ok, true);
-    assert.deepEqual(await (await at('/api/infos')).json(), { contact: '', owner: '', ia: false, reports: false, old: false });
+    const { version, ...infos } = await (await at('/api/infos')).json(); assert.match(version, /^.{6}$/); assert.deepEqual(infos, { contact: '', owner: '', ia: false, reports: false, old: false });
     for (const p of ['/confidentialite', '/regles', '/suppression']) for (const e of ['', '.html']) { const r = await at(p + e); assert.equal(r.status, 200, p + e); assert.match(r.headers.get('content-type'), /html/); }
   } finally { s.close(); }
 });
