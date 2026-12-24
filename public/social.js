@@ -21,8 +21,8 @@ function demoApi() {
     if (p === 'friends') return body ? { why: 'code', ok: true } : [{ code: 'LEADEMO', name: 'Léa', skin: 6, state: 'ok', fresh, metres: 986e3 }, { code: 'MAXDEMO', name: 'Max', skin: 5, state: 'ok', fresh: 0, metres: 611e3 }];
     if (p === 'talk') { const l = talk[code] ??= []; if (body) { const n = { id: Math.random() + '', mine: true, text: body.text, at: Date.now() }; l.push(n); setTimeout(() => l.push({ id: Math.random() + '', mine: false, text: 'Reçu ! (réponse simulée)', at: Date.now() }), 2500); return n; } if (code === 'LEADEMO') fresh = 0; return l.filter(n => n.at > +(new URLSearchParams(q).get('after') ?? 0)); }
     if (p === 'outings' || p === 'outing') {
-      if (body?.what === 'plan') { const o = { id: 'demo' + Math.random(), own: true, me: 'yes', n: 1, host: 'Toi', people: [{ name: S.me.name || 'Toi', skin: S.me.skin, answer: 'yes' }], ...body }; trips.unshift(o); return o; }
-      const o = trips.find(x => x.id === (body?.id ?? new URLSearchParams(q).get('id'))); if (body?.what === 'come') { o.me = body.answer; } if (body?.what === 'cancel') o.cancelled = true;
+      if (body?.what === 'plan') { const o = { id: 'demo' + Math.random(), own: true, me: 'yes', n: 1, host: 'Toi', people: [{ name: S.me.name || 'Toi', skin: S.me.skin, answer: 'yes' }], ...body, ...(body.slots && { slots: body.slots.map(at => ({ at, n: 1, mine: true })) }) }, old = trips.find(x => x.id === body.id); if (old) { delete old.slots; return Object.assign(old, body); } trips.unshift(o); return o; }
+      const o = trips.find(x => x.id === (body?.id ?? new URLSearchParams(q).get('id'))); if (body?.what === 'come') { o.me = body.slots ? 'maybe' : body.answer; for (const s of (body.slots && o.slots) || []) { const y = body.slots.includes(s.at); s.n += y - !!s.mine; s.mine = y; } } if (body?.what === 'go') { const p = o.people?.find(p => p.name === (S.me.name || 'Toi')); if (p) p.go = body.go; } if (body?.what === 'cancel') o.cancelled = true;
       return o ?? trips;
     }
     if (p === 'me') return { me: { code: 'DEMO', shown: true }, fresh: { notes: fresh, asks: 0 } };
