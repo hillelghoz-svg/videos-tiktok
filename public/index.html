@@ -65,7 +65,7 @@
   <header>
     <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
     <p id="turnSay" class="sr" role="status"></p>
-    <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><b id="turnFar"></b><span id="turnName"></span><span id="turnNext" aria-hidden="true" hidden></span></div>
+    <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><span class="sr">Toucher pour voir les étapes suivantes. </span><b id="turnFar"></b><span id="turnName"></span><span id="turnNext" aria-hidden="true" hidden></span></div>
     <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosNext" hidden></button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>
@@ -245,6 +245,11 @@
   <button id="stopRoute" type="button">Arrêter seulement le guidage</button>
   <button id="stopOff" type="button" hidden>Tout éteindre</button>
   <button id="stopNo" type="button">Rester</button>
+</dialog>
+<dialog id="etapes" aria-labelledby="stepsT">
+  <div class="top"><h2 id="stepsT">Ton trajet</h2><button id="stepsSay" type="button">Répéter</button><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div class="tabs2" role="group" aria-label="Ce que tu veux voir"><button id="stepsTurns" type="button" aria-pressed="true">Étapes suivantes</button><button id="stepsNear" type="button" aria-pressed="false">Signalements proches</button></div>
+  <ol id="stepsList"></ol>
 </dialog>
 <dialog id="musique" aria-labelledby="musiqueT">
   <div class="top"><h2 id="musiqueT">Musique</h2><button class="x" type="button" aria-label="Fermer"></button></div>

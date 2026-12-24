@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { along, against, abreast, remaining, track } from '../public/logic.js';
 import { fresher, way, Stray } from '../public/guidage.js';
 import { search, route } from '../geo.js';
+import { brand } from '../enseignes.js';
 import { startServer } from '../server.js';
 
 const M = 111195, K = Math.cos(48 * Math.PI / 180), at = (x, y) => [2 + x / M / K, 48 + y / M], line = (...l) => l.map(p => at(...p));
@@ -64,6 +65,15 @@ test('adresses : deux villes voisines, l’étranger d’abord quand on y est, l
     const l = await search('corso francia', 48.9, 2.2); assert.equal(l.length, 8); assert.deepEqual(l.slice(6).map(r => r.name + ' ' + r.where), ['23 Corso Francia Turin, Piémont, Italie', '24 Corso Francia Turin, Piémont, Italie']);
     town = false; assert.equal((await search('rue neuve', 50.8, 4.3))[0].name, '23 Corso Francia', 'hors de France');
     town = true; here = [f('Lille', 50, .49, 'Rue de Bruxelles')]; assert.equal((await search('rue neuve 50', 48.9, 2.2))[0].name, '23 Corso Francia', 'rien de ressemblant en France');
+  });
+});
+test('enseignes : mal écrites, les plus proches d’abord, dans la ville demandée ou juste à côté', async () => {
+  for (const [q, n, rest = ''] of [['noroto', 'Norauto'], ['le roi merlin', 'Leroy Merlin'], ['un macdo à Nice', "McDonald's", 'Nice'], ['ochan', 'Auchan'], ['lidle', 'Lidl']]) assert.deepEqual(brand(q), { name: n, rest }, q);
+  for (const q of ['Cannes', 'Menton', 'rue de Rivoli', 'gare de Nice', 'Lens', 'piscine', 'la plage']) assert.equal(brand(q), null, q);
+  const p = (name, lat, city, o) => ({ geometry: { coordinates: [7, lat] }, properties: { name, city, osm_key: 'shop', osm_value: 'car_repair', countrycode: 'FR', ...o } }), t = (name, lat) => ({ geometry: { coordinates: [7, lat] }, properties: { name, postcode: '06400', city: name, score: .9 } });
+  await faked(u => (/photon/.test(u.host) ? { features: /Cannes/.test(u.searchParams.get('q')) ? [] : [p('Norauto', 44, 'Loin'), p('Norauto', 43.6, 'Mandelieu'), p('Norauto', 43.601, 'Mandelieu', { osm_value: 'parking', osm_key: 'amenity' })] } : /reverse/.test(u.pathname) ? { features: [] } : { features: [t('Cannes', 43.55)] }), async seen => {
+    assert.deepEqual((await search('noroto', 43.521, 7.014, true)).slice(0, 2).map(r => r.where), ['Mandelieu', 'Loin']); assert.ok(seen.every(u => !/43\.521|7\.014/.test(u.href)), 'position exacte jamais envoyée');
+    assert.equal((await search('noroto cannes', 43.521, 7.014, true))[0].where, 'Mandelieu'); seen.length = 0; await search('12 rue des Lilas', 43.521, 7.014, true); assert.ok(!seen.some(u => /photon/.test(u.host)), 'une adresse ne part pas chez Photon');
   });
 });
 test('trois pannes sans tracé : on réessaie, de plus en plus rarement', async () => {

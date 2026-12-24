@@ -476,7 +476,8 @@ const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m <
 function guide(me) {
   const road = own ?? path, on = road?.steps?.length && me?.lat != null && live(me) ? along(road, me) : null, at = on?.at;
   const s = on && on.off < 120 && !there ? road.steps.find(x => x.at > at - 5) : null;
-  corner = s; $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return;
+  corner = s; $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return void ($('etapes').open && $('etapes').close());
+  if ($('etapes').open) paintSteps();
   const d = Math.max(0, s.at - at), v = me.speed ?? 0, key = 'v-' + s.k, meet = homing(s);
   // Revenu en arrière (virage raté, tour du pâté) : il faudra le redire, mais seulement en s'en rapprochant pour de bon.
   if (d > (s.low ?? d) + 100) { s.told = 0; s.low = s.top = d; }
@@ -508,8 +509,30 @@ function repeat(turnOnly) {
   if (d < 30) { speech(PHRASES[key], true); return PHRASES[key]; }
   const w = turnWords(d, key, true); speech(...w); return w[0];
 }
-$('turn').addEventListener('click', () => repeat(true));
-$('turn').addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); repeat(true); } });
+$('turn').addEventListener('click', () => openSteps());
+$('stepsSay').addEventListener('click', () => repeat(true));
+$('turn').addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); openSteps(); } });
+// Toute la suite du trajet : distance depuis l'étape d'avant, comme sur les autres GPS. La première se compte depuis ma place.
+let stepsTab = 'turns', stepsKey = '';
+function openSteps() { stepsTab = 'turns'; stepsKey = ''; paintSteps(); if (!$('etapes').open) $('etapes').showModal(); $('stepsList').scrollTop = 0; }
+for (const [id, k] of [['stepsTurns', 'turns'], ['stepsNear', 'near']]) $(id).addEventListener('click', () => { stepsTab = k; stepsKey = ''; paintSteps(); $('stepsList').scrollTop = 0; });
+function stepRow(pic, far, name, tip) { const li = el('li'), i = el('span', 'pic'), t = el('div'); i.append(HAZARDS[pic] ? icon(pic) : line(pic)); if (tip) i.append(el('b', '', tip)); t.append(el('b', '', far), el('span', '', name)); li.append(i, t); return li; }
+function paintSteps() {
+  const road = own ?? path, me = myself(), at = road && me?.lat != null ? along(road, me).at : null; if (at == null || !road.steps?.length) return void $('etapes').close();
+  $('stepsTurns').setAttribute('aria-pressed', stepsTab === 'turns'); $('stepsNear').setAttribute('aria-pressed', stepsTab === 'near');
+  if (stepsTab === 'near') {
+    const l = (state?.hazards ?? []).filter(h => HAZARDS[h.k]).map(h => ({ h, on: along(road, h) })).filter(x => x.on.off < 150 && x.on.at > at - 30).sort((a, b) => a.on.at - b.on.at), key = 'near' + l.map(x => x.h.id + km(Math.max(0, x.on.at - at))).join();
+    if (key === stepsKey) return; stepsKey = key;
+    return $('stepsList').replaceChildren(...(l.length ? l.map(x => stepRow(x.h.k, km(Math.max(0, x.on.at - at)), HAZARDS[x.h.k][0])) : [el('li', 'none', 'Rien de signalé sur ta route par ton groupe.')]));
+  }
+  const l = road.steps.filter(s => s.at > at - 5), first = l[0] ? km(Math.max(0, l[0].at - at)) : '', key = l.length + '|' + l[0]?.at;
+  if (key === stepsKey) return void ($('stepsList').querySelector('div>b') && write($('stepsList').querySelector('div>b'), first));
+  stepsKey = key;
+  $('stepsList').replaceChildren(...l.map((s, i) => {
+    const round = s.k[0] === 'r', end = s.k === 'fin' ? (homing(s) ? 'Le groupe' : state.dest?.name || 'Arrivée') : '', way = (PHRASES['v-' + s.k] ?? '').slice(0, -1);
+    return stepRow(s.k === 'fin' ? 'drapeau' : round ? 'v-r' : 'v-' + s.k, i ? km(Math.max(0, s.at - l[i - 1].at)) : first, end || (round ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.name || way), round ? s.k[1] : '');
+  }));
+}
 let bend = Infinity; // secondes avant le prochain virage
 // Vrai si un son en plus gênerait : virage proche, voix du GPS, alerte rouge ou danger, appel à l'aide.
 function roadBusy() { return bend < 15 || performance.now() < red || IMPORTANT.includes(alerts.now?.type) || !!state?.members.some(p => p.sos) || speechSynthesis.speaking || aloud?.until > sound?.currentTime; }

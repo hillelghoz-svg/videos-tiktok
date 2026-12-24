@@ -1,8 +1,10 @@
 // Services de cartes externes (gratuits, OpenStreetMap). Ils ne reçoivent que l'adresse
 // cherchée, une zone arrondie et les deux bouts du trajet : ni prénom, ni code de groupe.
 import { shape, queue } from './trace.js';
+import { brand } from './enseignes.js';
 const NOMINATIM = process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
 const OSRM = process.env.OSRM_URL ?? 'https://router.project-osrm.org';
+const PHOTON = process.env.PHOTON_URL ?? 'https://photon.komoot.io';
 const GEOPF = process.env.GEOPF_URL ?? 'https://data.geopf.fr/geocodage';
 const get = async (url, ms = 8000) => {
   const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'user-agent': 'Rallypote/1.0 (+https://rallypote.com)' } });
@@ -76,20 +78,41 @@ const around = async ([, kind, label], near, lat, lon) => {
   let l = await ask(.1); if (l.length < 3) l = await ask(.4);
   return l.map(r => [apart(r, { lat, lon }), r]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1]);
 };
-// `typing` : propositions pendant la frappe, en France seulement.
+// Magasins et enseignes par leur nom : Photon (OpenStreetMap), qui accepte les propositions pendant la frappe. Les plus proches d'abord.
+const KINDS = new Set(['shop', 'amenity', 'tourism', 'leisure', 'office', 'craft', 'healthcare', 'historic', 'aeroway', 'railway']), TOWN = /^(city|town|country)$/, SKIP = /^(parking|parking_space|bicycle_parking|charging_station|atm|bench|waste_basket|recycling|post_box|platform|stop|tram_stop|vending_machine)$/;
+const shops = (q, near, lat, lon) => cached(`p${q.toLowerCase()}|${near?.lat}|${near?.lon}`, async () => {
+  const ask = () => quick(() => get(`${PHOTON}/api/?${new URLSearchParams({ q, limit: '15', lang: 'fr', ...near, ...(near && { zoom: '11', location_bias_scale: '0.1' }) })}`, 4000));
+  const j = await ask().catch(ask);
+  return parse({ features: (Array.isArray(j?.features) ? j.features : []).filter(f => TOWN.test(f?.properties?.osm_value) || (KINDS.has(f?.properties?.osm_key) && !SKIP.test(f.properties.osm_value))) }, a => ({ name: a.name, where: [[a.housenumber, a.street].filter(Boolean).join(' '), a.city ?? a.town ?? a.village, a.countrycode && a.countrycode !== 'FR' ? a.country : ''] }), a => (TOWN.test(a.osm_value) ? 1 : .5)).map(r => ({ ...r, town: r.score === 1 }));
+}).then(l => (near ? l.map(r => [apart(r, { lat, lon }), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]) : l));
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Une rue ou un numéro : c'est une adresse, inutile de chercher un magasin.
+const street = q => /^\d|\b(rue|avenue|av|boulevard|bd|chemin|impasse|allee|route|place|quai|cours|square)\b/.test(plain(q));
+// `typing` : propositions pendant la frappe.
 export async function search(q, lat, lon, typing) {
   const near = Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat.toFixed(1), lon: lon.toFixed(1) } : undefined, want = near && need(q);
   if (want) return typing ? [] : around(want, near, lat, lon);
-  const [f, w] = await Promise.allSettled([french(q, near, near && [lat.toFixed(2), lon.toFixed(2)]), typing ? [] : world(q, near)]);
+  const hit = brand(q), known = hit && `${hit.name} ${hit.rest}`.trim(), asks = known ?? q;
+  const [f, w, s] = await Promise.allSettled([french(q, near, near && [lat.toFixed(2), lon.toFixed(2)]), typing ? [] : world(asks, near), street(q) ? [] : shops(asks, near, lat, lon)]);
+  // Le magasin passe devant quand son nom contient ce qui est écrit. Une enseigne reconnue (« noroto ») vaut toujours.
+  const wanted = plain(asks).split(' '), fits = r => { const t = plain(`${r.name} ${r.where}`); return wanted.every(x => t.includes(x)) && plain(r.name).includes(wanted[0]); };
+  const whole = r => (plain(r.name) + ' ').startsWith(plain(hit?.name ?? q) + ' ');
+  let found = (s.value ?? []).filter(r => !r.town && fits(r)); found = [...found.filter(whole), ...found.filter(r => !whole(r))];
+  // « Norauto Cannes » alors que le magasin est dans la commune d'à côté : les plus proches de cette ville.
+  const city = hit?.rest && !found.length && (f.value ?? []).find(r => plain(r.name) === plain(hit.rest));
+  if (city) found = (await shops(hit.name, { lat: city.lat.toFixed(1), lon: city.lon.toFixed(1) }, city.lat, city.lon).catch(() => [])).filter(r => !r.town && plain(r.name).includes(plain(hit.name)) && apart(r, city) < 40);
+  if (found.length && f.status === 'rejected') { f.status = 'fulfilled'; f.value = []; }
   if (f.status === 'rejected' && (typing || w.status === 'rejected')) throw f.reason;
   const here = f.value ?? [], away = w.value ?? [], out = [], max = typing ? 6 : 8;
   // Hors de France, ou rien de ressemblant en France : l'étranger d'abord.
   const abroad = away.length && (!here.some(r => r.score >= .5) || (near && await town(lat.toFixed(2), lon.toFixed(2)).catch(() => 1)) === null);
   const foreign = r => r.away && !/France$/.test(r.where);
   // Deux services décrivent le même lieu : une seule ligne. Deux villes voisines ont la même rue : deux lignes.
-  for (const r of [...away.filter(r => (abroad && foreign(r)) || r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5 && (o.away || r.away || o.where === r.where)))) out.push(r);
+  // Une ville qui porte exactement ce nom reste en tête ; sinon les magasins, puis les adresses.
+  const exact = known && plain(known) !== plain(q) ? [] : [...here, ...(s.value ?? []).filter(r => r.town)].filter(r => (r.town || /^\d{5}$/.test(r.where) || (near && !street(q) && apart(r, { lat, lon }) < 40)) && plain(r.name) === plain(q)).slice(0, 1);
+  for (const r of [...exact, ...found.slice(0, known ? max : 4), ...away.filter(r => (abroad && foreign(r)) || r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5 && (o.away || r.away || o.where === r.where)))) out.push(r);
   let room = max - Math.min(3, out.filter(foreign).length); // trois places gardées hors de France
-  return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, ...r }) => r);
+  return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, town, ...r }) => r);
 }
 // Virages à annoncer : [sorte, mètres depuis le départ, rue]. Les simples changements de nom de rue sont ignorés.
 // `places`, si on le donne, reçoit l'endroit de chaque virage gardé.

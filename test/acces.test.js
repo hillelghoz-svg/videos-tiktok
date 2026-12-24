@@ -50,9 +50,10 @@ test('accès dans le navigateur : file des annonces, « Répète », aide, lecte
     assert.equal(await a.evaluate(() => document.querySelectorAll('#alert button').length), 0);
     await a.waitForFunction(() => /Attendez-moi/.test(document.getElementById('alert').textContent) && document.querySelector('#alert button'), null, { timeout: 12_000 }); await a.waitForTimeout(450);
     await a.evaluate(() => document.querySelector('#alert button').click()); await text(c, 'alert', 'Le groupe t’attend');
-    // « Répète » : distance recalculée ; toucher le bandeau aussi.
+    // Toucher le virage : toute la suite du trajet, et « Répéter » avec la distance recalculée.
     await a.evaluate(() => window.move(2, 48.024, 15, 0)); await text(a, 'turnFar', '^3[34]0 m'); await a.evaluate(() => { window.voiced.length = 0; });
-    await a.click('#turn'); await voiced(a, '^À 3[345]0 mètres, Tourne à droite');
+    await a.click('#turn'); await a.waitForSelector('#etapes[open]'); assert.ok(await a.evaluate(() => { const l = [...document.querySelectorAll('#stepsList li')].map(x => x.textContent); return l.length > 1 && /^3[345]0 m.*République/.test(l[0]) && /Le Col$/.test(l.at(-1)); })); await shot(a, 'etapes-390');
+    await a.click('#stepsNear'); assert.match(await a.textContent('#stepsList'), /Accident|Rien de signalé/); await shot(a, 'etapes-signalements'); await a.click('#stepsSay'); await voiced(a, '^À 3[345]0 mètres, Tourne à droite'); await a.click('#etapes .x');
     await a.evaluate(() => window.move(2, 48.0265, 12, 0)); await a.waitForFunction(() => document.getElementById('turn').classList.contains('soon'), null, { timeout: 9000 }); await shot(a, 'virage-390-jour');
     await ask(a, 'où je tourne'); await voiced(a, 'Tourne à droite'); await text(a, 'ears', 'Tourne à droite');
     // Pendant la confirmation d'un appel, « répète » repose la question.
