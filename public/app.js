@@ -4,10 +4,10 @@ import { fresher, way, sameWay, keeps, strays } from './guidage.js';
 import { Live, kept, pledge } from './live.js';
 import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgence.js';
 import { Demo, SPEEDUP } from './demo.js';
-import { CarMap, sunny } from './map.js';
+import { CarMap, sun, light } from './map.js';
 import { Talk } from './talk.js';
 import { Gate, pack, open as unfold } from './salon.js';
-import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
+import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed, outline, ROUTE_BOX } from './trip.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
 import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
@@ -516,6 +516,7 @@ function paintPodium() {
   $('steps').replaceChildren(...place.map((x, i) => { const d = el('div', 'step s' + [2, 1, 3][i]); if (x) { const p = state?.members.find(p => p.id === x.id) ?? x; d.append(dot(p), el('b', '', x.name), el('small', '', x.titles.join(', '))); } d.append(el('i', '', [2, 1, 3][i])); return d; }));
   $('steps').hidden = !top.length;
   const l = (state?.members ?? []).filter(p => p.id !== state.me); if (!l.some(p => p.id === thanked)) thanked = l[0]?.id;
+  $('podT').textContent = top.length || !l.length ? 'Bien roulé !' : 'Qui mérite un merci ?';
   $('thankTitle').textContent = l.length ? 'Dis merci à un ami' : 'Personne d’autre dans le groupe';
   $('thankWho').replaceChildren(...l.map(p => { const b = button([dot(p), el('span', '', p.name)], () => { thanked = p.id; paintPodium(); }); b.setAttribute('aria-pressed', p.id === thanked); return b; }));
   $('thankWhat').hidden = !l.length;
@@ -1207,11 +1208,11 @@ function toggle(b, key, base, done) {
 const COLORS_OF = { auto: 'Auto', jour: 'Jour', nuit: 'Nuit' }, VOLUMES = { bas: 'Bas', moyen: 'Moyen', fort: 'Fort' };
 const quiet = () => load('dangers', '').split(',').filter(Boolean);
 const mapPrefs = () => ({ flat: load('vue', '3d') === '2d', north: load('nord', '0') === '1', zoom: load('zoomauto', '1') === '1' });
-// En automatique, la carte est claire quand il fait jour là où tu es.
+// En automatique, la carte suit le soleil là où tu es : claire, dorée quand il est bas, sombre.
 function daylight() {
   if (!map) return;
   const me = state?.members.find(p => p.id === state.me), c = me?.lat != null ? me : { lat: 46.6, lon: 2.4 }, pick = load('couleurs', 'auto');
-  map.theme(pick === 'jour' || (pick !== 'nuit' && sunny(c.lat, c.lon)));
+  map.theme(pick !== 'auto' ? pick : demo ? 'doree' : light(sun(c.lat, c.lon), map.light)); // la démo s'ouvre au coucher du soleil
 }
 setInterval(daylight, 60_000);
 const remap = () => { if (!map) return; map.tune(mapPrefs()); paintView(); };
@@ -1285,12 +1286,20 @@ function label() { $('invite').textContent = demo ? 'Copier le code' : 'Inviter 
 /* Historique et affiche */
 let shown = null, picture = null, shot = null; // shot : photo choisie pour l'affiche, oubliée à la fermeture
 function countTrips() { const n = trips().length; $('history').lastChild.textContent = n ? `Trajets (${n})` : 'Trajets'; }
+const SVG = 'http://www.w3.org/2000/svg';
+// Le vrai tracé en petit, sans le début ni la fin (souvent la maison).
+function sketch(pts, w = 96, h = 64, box) {
+  const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'), Q = outline(trimmed(pts, 500), box ?? { x: w / 2, y: h / 2, w: w - 28, h: h - 24 });
+  s.setAttribute('viewBox', `0 0 ${w} ${h}`); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'sketch');
+  if (Q.length > 1) { p.setAttribute('d', 'M' + Q.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L')); p.setAttribute('pathLength', '1'); s.append(p); }
+  return s;
+}
 function listTrips() {
   const l = trips(), sum = k => l.reduce((a, t) => a + t[k], 0);
-  $('totals').replaceChildren(...[[time(sum('ms')), 'sur la route'], [km(sum('m')), 'parcourus'], [String(l.length), l.length > 1 ? 'trajets' : 'trajet']].map(([v, t]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', t)); return d; }));
+  $('totals').hidden = !l.length; $('totals').replaceChildren(...[[time(sum('ms')), 'sur la route'], [km(sum('m')), 'parcourus'], [String(l.length), l.length > 1 ? 'trajets' : 'trajet']].map(([v, t]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', t)); return d; }));
   const crew = bande(l).slice(0, 8); $('crew').hidden = !crew.length; $('crewList').replaceChildren(...crew.map(e => { const li = el('li'); li.append(el('b', '', e.name), el('span', '', summary(e))); return li; }));
-  $('tripList').replaceChildren(...l.map(t => { const li = el('li'), when = new Date(t.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); li.append(button([el('b', '', title(t)), el('span', '', `${t.demo ? 'Démo, ' : ''}${when} · ${time(t.ms)} · ${km(t.m)}`)], () => openTrip(t))); return li; }));
-  if (!l.length) $('tripList').append(el('li', 'none', 'Ton premier trajet apparaîtra ici, avec son temps, sa distance et son affiche.'));
+  $('tripList').replaceChildren(...l.map(t => { const li = el('li'), d = new Date(t.start), when = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); li.append(button([sketch(t.pts), el('b', '', title(t)), el('span', '', `${t.demo ? 'Démo, ' : ''}${when} · ${time(t.ms)} · ${km(t.m)}`)], () => openTrip(t))); return li; }));
+  if (!l.length) $('tripList').append(el('li', 'first', 'Ta première virée s’affichera ici'));
 }
 $('history').addEventListener('click', () => { listTrips(); $('trips').showModal(); });
 async function openTrip(t, fresh) {
@@ -1305,9 +1314,9 @@ async function openTrip(t, fresh) {
 }
 let painting = 0;
 async function paintPoster() {
-  const t = shown, n = ++painting; picture = null; $('poster').removeAttribute('src'); $('share').disabled = true; $('shot').textContent = shot ? 'Enlever la photo' : 'Votre photo';
+  const t = shown, n = ++painting, began = performance.now(); picture = null; $('poster').removeAttribute('src'); $('frame').querySelector('svg')?.remove(); if (!shot) $('frame').prepend(sketch(t.pts, 1080, 1920, ROUTE_BOX)); $('share').disabled = true; $('shot').textContent = shot ? 'Enlever la photo' : 'Votre photo';
   const blob = await poster(t, shot); if (n !== painting || !blob) return; picture = blob;
-  const r = new FileReader(); r.onload = () => { $('poster').src = r.result; $('share').disabled = false; }; r.readAsDataURL(picture);
+  const r = new FileReader(); r.onload = () => { $('frame').style.setProperty('--wait', `${Math.max(0, 1300 - performance.now() + began)}ms`); $('poster').src = r.result; $('share').disabled = false; }; r.readAsDataURL(picture);
 }
 $('shot').addEventListener('click', () => { if (!shot) return $('shotFile').click(); shot = null; $('shotFile').value = ''; paintPoster(); });
 $('shotFile').addEventListener('change', async () => {
