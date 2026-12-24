@@ -66,7 +66,7 @@
     <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
     <p id="turnSay" class="sr" role="status"></p>
     <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><b id="turnFar"></b><span id="turnName"></span></div>
-    <div id="sos" role="alert" hidden><b></b><span></span><div><button type="button" id="sosSee">Voir</button><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
+    <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
@@ -167,6 +167,7 @@
     <h2 id="t-menu" tabindex="-1">Menu</h2>
     <button type="button" class="profile-row" data-open="profile"><span class="me-face"></span><span>Mon profil<small class="my-level">Photo, personnage, code ami</small></span></button>
     <button id="helpToo" type="button">J'ai besoin d'aide</button>
+    <button id="urgOpen" type="button">Urgence : 112 et ma position</button>
     <details><summary>Son<small id="sumSon"></small></summary>
       <fieldset id="voices"><legend>Annonces</legend></fieldset>
       <p class="note" id="voicesNote"></p>
@@ -275,6 +276,17 @@
   <ol id="howOther"><li>Si tu vois une <b>croix</b> en haut à gauche, touche les <b>trois points</b>, puis <b>Ouvrir dans le navigateur</b> (ou <b>dans Chrome</b>).</li><li>Touche ensuite le menu du navigateur : <b>trois points</b> ou <b>trois traits</b>.</li><li>Choisis <b>Ajouter à l'écran d'accueil</b>, puis <b>Installer</b>.</li></ol>
   <p class="note">Une icône apparaît avec tes autres applications. Elle s'ouvre en plein écran.</p>
 </dialog>
+<dialog id="urgence" aria-labelledby="urgT">
+  <div class="top"><h2 id="urgT">Urgence</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <p id="urgNote" role="status" hidden></p>
+  <a class="call main" href="tel:112">Appeler le 112</a>
+  <a class="call" id="urgSms" href="sms:114">Écrire au 114 par SMS</a>
+  <p class="note">114 : en France, si tu ne peux pas parler ou entendre.</p>
+  <h3>Où tu es</h3>
+  <b id="urgWhere"></b><p id="urgAge" class="note"></p>
+  <button id="urgCopy" type="button">Copier ma position</button>
+  <p class="note">112 : toute l’Union européenne. Ailleurs, vérifie le numéro du pays. Rallypote n’appelle pas les secours à ta place, et tes amis ne reçoivent un appel à l’aide que si leur application est ouverte.</p>
+</dialog>
 <dialog id="messages" aria-labelledby="mt">
   <div class="top"><h2 id="mt">Dire au groupe</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="grid" id="quick"></div>
@@ -334,7 +346,9 @@
 <dialog id="person" aria-labelledby="personName">
   <div class="top"><span id="personFace"></span><h2 id="personName"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <p id="personNote" class="note" role="status"></p>
+  <p id="personLast" class="note" hidden></p>
   <button id="personSee" class="main" type="button">Voir sur la carte</button>
+  <button id="personGo" type="button" hidden>Y aller</button>
   <button id="personWrite" type="button">Écrire</button>
   <button id="personAdd" type="button">Ajouter à mes amis</button>
   <button id="personOut" type="button">Exclure du groupe</button>

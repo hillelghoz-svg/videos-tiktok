@@ -82,7 +82,8 @@ export class Demo {
     if (m.t === 'kick') this.cars = this.cars.filter(c => c.id !== m.id);
     else if (m.t === 'limit') this.max = m.limit;
     else if (m.t === 'say') this.soon(2.500, () => this.said('lea', 'ok'));
-    else if (m.t === 'sos') { const c = this.cars.find(c => c.id === (m.id ?? 'moi')); if (c) c.sos = m.on ? this.point(c.s) : null; if (m.on) this.soon(3, () => this.said('max', 'ok')); }
+    else if (m.t === 'sos') { const c = this.cars.find(c => c.id === (m.id ?? 'moi')); if (c) c.sos = m.on ? { ...this.point(c.s), n: 'demo', got: this.cars.filter(x => x !== c && x.from <= this.t).map(x => x.id), coming: [] } : null; if (m.on) this.soon(3, () => c.sos?.coming.push('max')); }
+    else if (m.t === 'saw') { const c = this.cars.find(c => c.id === m.id)?.sos; if (c?.coming && typeof m.go === 'boolean') c.coming = m.go ? ['moi'] : []; }
     else if (m.t === 'meet' && lead) this.meet = m.lat == null ? null : { lat: m.lat, lon: m.lon };
     else if (m.t === 'dest') { this.dest = null; this.on.event({ t: 'route', route: null }); }
     else if (m.t === 'hazard') this.warn('moi', m.k, 0);

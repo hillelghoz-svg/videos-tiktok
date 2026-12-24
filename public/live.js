@@ -1,5 +1,7 @@
 // Vrai groupe : positions GPS du téléphone, envoyées au serveur.
 import { metres } from './logic.js';
+import { OLD } from './urgence.js';
+export const pledge = token => { try { const c = JSON.parse(localStorage.getItem('appel')); return c?.token === token && token ? c : null; } catch { return null; } };
 // Le jeton d'un vrai groupe (« dernier ») et celui du trajet seul (« seul ») sont rangés à part : rouler seul ne fait pas perdre sa place dans le groupe.
 export const kept = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 // Temps écoulé même si l'heure du téléphone est corrigée en route ; la seconde horloge peut, elle, s'arrêter quand il dort : on croit la plus grande.
@@ -13,7 +15,7 @@ export function merge(full, list, gone) {
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
   create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
-  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
+  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.recall(token); this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
   open() {
     const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
     const ws = this.ws = new WebSocket(url);
@@ -25,6 +27,7 @@ export class Live {
       const dead = this.ws; dead.onmessage = dead.onopen = dead.onclose = null; dead.close();
       this.lost();
     }, 2000);
+    this.again ??= setInterval(() => this.push(), 3000);
     ws.onopen = () => ws.send(JSON.stringify({ ...this.hello, v: 2 })); // v : je sais lire le format court
     ws.onmessage = e => {
       this.heard = stamp();
@@ -39,16 +42,20 @@ export class Live {
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true); if (!this.vis) this.locate();
         if (this.vague) this.send({ t: 'vague' }); else if (this.last && since(this.fix) < 60_000) this.send(this.last);
-        if (this.urgent) this.send(this.urgent);
+        // Serveur redémarré : il a oublié l'appel que le groupe voyait encore, on le remet.
+        if (m.back) this.on.event({ t: 'back' });
+        if (m.back && this.call && !this.urgent) { this.urgent = { t: 'sos', on: true, ...this.call }; this.call = null; }
+        this.push();
       } else if (m.t === 'ticket') { if (!this.leaving) { this.hello.ticket = m.ticket; this.keep(); }
       } else if (m.t === 'state') {
         if (this.leaving) return;
         if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
         // L'appel à l'aide n'est considéré comme parti que lorsque le serveur le montre.
-        if (this.urgent && !!m.members.find(p => p.id === this.id)?.sos === this.urgent.on) this.urgent = null;
+        this.settle(m.members.find(p => p.id === this.id)?.sos);
         this.on.state({ ...m, me: this.id });
       }
       else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && (this.id || this.hello.token) ? 'gone' : m.why); }
+      else if (m.t === 'sosoff') { if (this.leaving || m.n !== (this.urgent?.n ?? this.call?.n)) return; this.urgent = this.call = null; this.note(); this.on.event(m); } // arrêté par le chef : on ne le renvoie plus
       else if (!this.leaving) this.on.event(m);
     };
     ws.onclose = e => {
@@ -67,12 +74,27 @@ export class Live {
   }
   // Le second exemplaire sert à revenir si l'onglet a été fermé par erreur.
   keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem(this.alone ? 'seul' : 'dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, ticket: this.hello.ticket, at: Date.now() })); } catch {} }
-  // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, repartira au retour du réseau.
+  // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, est répété jusqu'à ce que le serveur le montre.
   send(m) {
-    if (m.t === 'sos' && (m.on || m.id === this.id)) this.urgent = m;
+    if (m.t === 'sos' && (m.on || m.id === this.id)) { this.urgent = { ...m, n: m.on ? Math.random().toString(36).slice(2, 10) : this.urgent?.n ?? this.call?.n, at: Date.now() }; this.note(); return this.push(); }
     if (this.ws?.readyState !== 1) return false;
     this.ws.send(JSON.stringify(m)); return true;
   }
+  push() {
+    const u = this.urgent; if (!u || this.leaving || this.over) return false;
+    if (u.late || !this.id || this.ws?.readyState !== 1) return false;
+    const { at, late, ...m } = u, s = this.spot;
+    this.ws.send(JSON.stringify({ ...m, ...(!u.on && { id: this.id }), ...(u.on && s && { lat: s.lat, lon: s.lon, acc: s.acc, ago: Math.max(0, Date.now() - s.at) }) })); return true;
+  }
+  settle(sos) {
+    const u = this.urgent, now = Date.now();
+    if (u && (u.on ? sos && (!sos.n || sos.n === u.n) : !sos)) { this.urgent = null; this.call = u.on ? { n: u.n, at: now } : null; this.note(); }
+    else if (!u && sos) { if (sos.n && (this.call?.n !== sos.n || now - this.call.at > 60_000)) { this.call = { n: sos.n, at: now }; this.note(); } } // `at` : dernière fois que le groupe le voyait
+    else if (!u && this.call) { this.call = null; this.note(); }
+  }
+  // L'appel est gardé sur le téléphone : une page rechargée ne le perd pas.
+  note() { const u = this.urgent, c = u ? { on: u.on, n: u.n, at: u.at } : this.call && { n: this.call.n, at: this.call.at, sent: true }; try { c ? localStorage.setItem('appel', JSON.stringify({ ...c, token: this.hello?.token })) : localStorage.removeItem('appel'); } catch {} }
+  recall(token) { const c = pledge(token); if (!c) return; const late = (c.sent || c.on) && Date.now() - c.at > OLD && { late: true }, x = { n: c.n, at: c.at, ...late }; c.sent ? this.call = x : this.urgent = { t: 'sos', on: c.on, ...x }; } // `late` : application rouverte longtemps après, on demande avant d'envoyer
   sound(b) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(b); }
   follow() {
     if (this.geo != null) navigator.geolocation.clearWatch(this.geo);
@@ -83,6 +105,7 @@ export class Live {
       // et ne rajeunit pas l'ancien. `rough` : pour un appel à l'aide, où un lieu approximatif vaut mieux que rien.
       if (c.accuracy > 100) {
         this.rough = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy), at: Date.now() };
+        if (!(this.spot?.acc <= 100 && Date.now() - this.spot.at < 120_000)) this.spot = this.rough; // un point grossier n'en remplace pas un bon et récent
         if (this.vague) this.on.gps(false, false, c.accuracy); else { this.on.gps(true); this.haze ??= setTimeout(() => { this.vague = true; this.on.gps(false, false, this.rough.acc); if (this.id) this.send({ t: 'vague' }); }, 10_000); }
         return;
       }
@@ -90,6 +113,7 @@ export class Live {
       this.on.gps(true); this.fix = stamp();
       // Certains téléphones ne donnent pas la vitesse : on la déduit de deux points.
       const here = { lat: c.latitude, lon: c.longitude }, dt = since(this.was?.at) / 1000, v = c.speed ?? (dt < 10 && metres(this.was, here) > 5 ? Math.min(60, metres(this.was, here) / dt) : 0);
+      this.spot = { ...here, acc: c.accuracy ?? null, at: Date.now() }; // dernier point connu : il sert à l'appel à l'aide
       // À l'arrêt, le cap du GPS part dans tous les sens : on ne le croit qu'en roulant.
       const dir = v < 1.5 ? null : c.heading ?? (dt < 10 && metres(this.was, here) > 5 ? (Math.atan2((here.lon - this.was.lon) * Math.cos(here.lat * Math.PI / 180), here.lat - this.was.lat) * 180 / Math.PI + 360) % 360 : null);
       // L'application suit sa propre position sans attendre le serveur ni le réseau.
@@ -120,7 +144,7 @@ export class Live {
   }
   stop() {
     this.over = true;
-    clearInterval(this.guard);
+    clearInterval(this.guard); clearInterval(this.again);
     clearTimeout(this.timer);
     this.quiet();
     this.ws?.close();
@@ -130,6 +154,6 @@ export class Live {
     navigator.geolocation.clearWatch(this.geo);
     document.removeEventListener('visibilitychange', this.vis);
     this.lock?.release?.().catch(() => {});
-    try { sessionStorage.removeItem('groupe'); localStorage.removeItem(this.alone ? 'seul' : 'dernier'); } catch {}
+    try { sessionStorage.removeItem('groupe'); localStorage.removeItem(this.alone ? 'seul' : 'dernier'); if (pledge(this.hello?.token)) localStorage.removeItem('appel'); } catch {}
   }
 }
