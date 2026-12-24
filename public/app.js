@@ -689,6 +689,7 @@ function paint() {
   // Maison et Travail en un appui : seul, à l'arrêt, sans destination, et pas là où on est déjà.
   const near = k => !lieux[k] || (me?.lat != null && metres(me, lieux[k]) < 300), calm = solo && !demo && !s.dest && !!slow && !Object.keys(SLOTS).every(near); $('daily').hidden = !calm;
   if (calm) for (const k in SLOTS) $('go-' + k).hidden = near(k);
+  $('goto').classList.toggle('la', !!(there && s.dest));
   $('tellEta').hidden = !solo || !my;
   $('goto').classList.toggle('led', !picks); $('goto').classList.toggle('two', !picks && !s.dest);
   const came = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
@@ -1446,7 +1447,7 @@ twice($('leave'), 'Appuie encore pour terminer', goodbye);
 $('stop').addEventListener('click', () => {
   if (!link || !state) return; const crew = !demo && !solo && state.members.length > 1, chief = state.lead === state.me;
   write($('stopYes'), solo || demo ? 'Terminer le trajet' : 'Quitter le groupe');
-  write($('stopNote'), calling() ? 'Ton appel à l’aide s’arrêtera aussi.' : crew ? 'Les autres continuent sans toi. Ta position s’arrête tout de suite.' : solo ? 'Ton trajet est gardé dans Mes trajets.' : '');
+  write($('stopNote'), calling() ? 'Ton appel à l’aide s’arrêtera aussi.' : crew ? 'Les autres continuent sans toi. Ta position s’arrête tout de suite.' : solo ? 'Ton trajet est gardé dans Mes trajets, à partir de 300 m.' : '');
   $('stopAll').hidden = !crew || !chief || !!state.ends?.over; $('stopRoute').hidden = !state.dest || !able(); $('stopBox').showModal();
 });
 const stopping = (id, f) => $(id).addEventListener('click', () => { $('stopBox').close(); f(); });
@@ -1466,7 +1467,7 @@ if (natif) {
   let sureOff = 0; quand('eteindre', () => { if (calling() && Date.now() - sureOff > 15_000) { sureOff = Date.now(); return dire({ t: 'reste', texte: 'Ton appel à l’aide est en cours. Appuie encore sur Éteindre pour l’arrêter.' }); } shutdown(); });
   quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.open = 0; ears.halt(); hideEars(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
   quand('mini', m => { if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
-  quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else dire({ t: 'reduire' }); });
+  quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else if (calling()) $('stop').click(); else dire({ t: 'reduire' }); });
   // La musique baisse pendant qu'une voix parle.
   let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
 }

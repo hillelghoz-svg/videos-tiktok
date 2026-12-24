@@ -621,8 +621,6 @@ html{touch-action:pan-x pan-y}
 @media(orientation:landscape) and (max-height:520px){#turn.then{padding-right:58px}#turnNext{top:50%;translate:0 -50%;right:12px}#turnNext .i{width:30px;height:30px}}
 /* Quitter depuis la carte : une petite croix au-dessus des autres boutons ; la zone qui répond au doigt est plus grande que le dessin. */
 #tools #stop{position:relative;width:48px;height:44px;min-width:48px;min-height:44px;background:none;box-shadow:none;border:0;justify-self:center;-webkit-backdrop-filter:none;backdrop-filter:none}#stop::before{content:"";position:absolute;left:8px;top:6px;width:32px;height:32px;border-radius:50%;background:#141933e0;box-shadow:inset 0 0 0 1px #ffffff2b,0 3px 10px #0008}#tools #stop .i{position:relative;width:16px;height:16px;color:#fff}#tools #stop[hidden]{display:none}
-#stop{position:absolute;z-index:4;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:48px;height:48px;min-height:0;padding:0;border:0;background:none;box-shadow:none;display:grid;place-items:center}#stop::before{content:"";position:absolute;inset:7px;border-radius:50%;background:#141933e0;box-shadow:inset 0 0 0 1px #ffffff2b,0 3px 10px #0008}#stop .i{position:relative;width:17px;height:17px;color:#fff}#stop[hidden],.paged #stop,.busy #stop,.mini #stop{display:none}
-#stop{position:absolute;z-index:1;left:12px;bottom:calc(var(--foot,130px) + 108px);display:flex;align-items:center;gap:7px;min-height:48px;padding:0 16px 0 12px;border:0;border-radius:99px;background:#c4183c;color:#fff;font:600 15px/1 var(--num);box-shadow:0 6px 18px #0009}#stop[hidden],.paged #stop,.busy #stop,.mini #stop{display:none}#stop .i{width:20px;height:20px}
 #stopBox,#musique,#accordPos{gap:12px}#accordPos p{margin:0;line-height:1.45}#stopBox[open],#musique[open],#accordPos[open],#musiqueBox{display:grid;gap:12px}#stopBox p:empty{display:none}#stopYes{background:#c4183c!important;color:#fff!important}
 /* Musique. */
 .cover{display:grid;place-items:center;background:#2b3563 center/cover;border-radius:12px;color:var(--sun);flex:none}
@@ -633,9 +631,14 @@ html{touch-action:pan-x pan-y}
 .apps{display:grid;grid-template-columns:1fr 1fr;gap:10px}.apps>*{display:grid;place-items:center;min-height:52px;border-radius:16px;background:#232b55;color:#fff;text-decoration:none;font-weight:600;border:0;text-align:center}
 .app{display:none}.natif .app{display:inline}.natif .web{display:none}#accord .app{display:none}.natif #accord .app{display:inline}
 /* Carte réduite dans un coin de l'écran (Android) : la carte, le virage, l'arrivée. Tout le reste attend. */
-.mini :is(dialog,.page,.pills,#tools,#tabs,#strip,#inviteNow,.acts,#daily,#credit,#talking,#warn,#ready,#vote,#ears,#pick,#speed,#goto,#way,#backHome,#turnName,#turnNext,#sos>div,#sos>span,#alert>span,#alert button){display:none!important}
+.mini :is(dialog,.page,.pills,#tools,#tabs,#strip,#inviteNow,.acts,#daily,#credit,#talking,#warn,#ready,#vote,#ears,#pick,#speed,#goto:not(.la),#way,#backHome,#turnName,#turnNext,#sos>div,#sos>span,#alert>span,#alert button){display:none!important}
 .mini header{top:6px;left:6px;right:6px;max-width:none;justify-items:stretch}.mini #turn{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:0;border-radius:12px}.mini #turn[hidden]{display:none}.mini #turnIcon .i{width:28px;height:28px}.mini #turnFar{font-size:22px}
 .mini #sos,.mini #alert{padding:7px 10px;border-radius:12px;font-size:13px;line-height:1.2;max-width:none}.mini #sos b,.mini #alert b{font-size:13px}
 .mini #panel{display:block;border-radius:0;padding:5px 8px}.mini #panel:not(:has(#eta:not([hidden]))){display:none}.mini #eta{display:flex;justify-content:space-between;gap:6px}.mini #eta[hidden]{display:none}.mini #eta>div:nth-child(3),.mini #eta span{display:none}.mini #eta b{font-size:15px}
 .mini #eta *::after,.mini #eta *::before{content:none}
 @media(orientation:landscape) and (max-height:520px){#lecteur button{min-height:42px}}
+.mini #alert small{font-size:12px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini #eta>div:first-child b::after{content:none!important}.mini #panel:has(#goto.la:not([hidden])){display:block}.mini #goto{min-height:0;padding:2px 0;font-size:14px;background:none;box-shadow:none;border:0}
+@media(orientation:landscape) and (max-height:520px){.busy #lecteur,#drive:has(#alert:not([hidden])) #lecteur{display:none}}
+/* Petits écrans : la croix se met à côté du dernier bouton, sinon le panneau de virage la couvrirait. */
+@media(orientation:portrait) and (max-height:760px){#tools #stop{position:absolute;right:58px;bottom:3px}#drive:has(#strip:not([hidden])) #tools #stop,#drive:has(#inviteNow:not([hidden])) #tools #stop{bottom:61px}}
+#drive:has(#lecteur:not([hidden])) #music{display:none}
