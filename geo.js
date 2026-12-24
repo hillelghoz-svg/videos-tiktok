@@ -1,5 +1,6 @@
 // Services de cartes externes (gratuits, OpenStreetMap). Ils ne reçoivent que l'adresse
 // cherchée, une zone arrondie et les deux bouts du trajet : ni prénom, ni code de groupe.
+import { shape, queue } from './trace.js';
 const NOMINATIM = process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
 const OSRM = process.env.OSRM_URL ?? 'https://router.project-osrm.org';
 const GEOPF = process.env.GEOPF_URL ?? 'https://data.geopf.fr/geocodage';
@@ -22,7 +23,7 @@ const line = (max, gap) => {
     return p;
   };
 };
-const queued = line(20, 1100), asked = line(8, 1100), quick = f => (busy >= 30 ? Promise.reject(new Error('trop de demandes en attente')) : (busy++, f().finally(() => { busy--; })));
+const queued = queue(300, 1100), asked = line(8, 1100), quick = f => (busy >= 30 ? Promise.reject(new Error('trop de demandes en attente')) : (busy++, f().finally(() => { busy--; })));
 let busy = 0;
 const one = v => (Array.isArray(v) ? v[0] : v);
 const parse = (j, read, note) => {
@@ -71,24 +72,23 @@ export async function search(q, lat, lon, typing) {
   return out.slice(0, typing ? 6 : 8).map(({ score, ...r }) => r);
 }
 // Virages à annoncer : [sorte, mètres depuis le départ, rue]. Les simples changements de nom de rue sont ignorés.
-export function turns(legs) {
+// `places`, si on le donne, reçoit l'endroit de chaque virage gardé.
+export function turns(legs, places) {
   const out = []; let at = 0;
   for (const s of legs?.[0]?.steps ?? []) {
     const { type, modifier: m = '', exit } = s.maneuver ?? {}, side = /right/.test(m) ? 'd' : /left/.test(m) ? 'g' : '';
     const k = /^(roundabout|rotary)$/.test(type) ? 'r' + Math.max(1, Math.min(8, exit || 1)) : type === 'arrive' ? 'fin' : m === 'uturn' ? 'u' : !side || /^(depart|exit|merge|new name|notification)/.test(type ?? '') ? null : /^(fork|off ramp|on ramp)$/.test(type) || /slight/.test(m) ? 'l' + side : side;
-    if (k) out.push([k, Math.round(at), String(s.name || s.ref || '').slice(0, 60)]);
+    if (k) { out.push([k, Math.round(at), String(s.name || s.ref || '').slice(0, 60)]); places?.push(s.maneuver.location); }
     at += s.distance || 0;
   }
   return out.slice(0, 400);
 }
-export async function route(a, b) {
+// `opts` : voir `queue` (trace.js).
+export async function route(a, b, opts) {
   const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
-  const near = Math.hypot(a.lat - b.lat, a.lon - b.lon) < 1.5; // tracé détaillé seulement pour les trajets courts
-  const load = () => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${near ? 'full' : 'simplified'}&geometries=geojson${near ? '&steps=true' : ''}`));
-  // Le service public a parfois un raté : un second essai suffit le plus souvent.
-  let j; try { j = await load(); } catch { await new Promise(r => setTimeout(r, 1200)); j = await load(); }
-  const r = j.routes[0];
-  let line = r.geometry.coordinates;
-  if (line.length > 3000) { const k = Math.ceil(line.length / 3000); line = line.filter((_, i) => i % k === 0 || i === line.length - 1); }
-  return { line: line.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]), metres: r.distance, seconds: r.duration, steps: turns(r.legs) };
+  const load = (view, o) => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${view}&geometries=geojson&steps=true`, 15_000), o);
+  // Le service public a parfois un raté : un second essai suffit le plus souvent. Réponse énorme (milliers de km) : tracé simplifié.
+  let j; try { j = await load('full', opts); } catch (e) { if (e.busy || e.dropped) throw e; await new Promise(r => setTimeout(r, 1200)); j = await load(/trop grande/.test(e.message) ? 'simplified' : 'full', { ...opts, solo: false, wait: null }); }
+  const r = j.routes[0], places = [], steps = turns(r.legs, places), { line, at } = shape(r.geometry.coordinates, places, r.distance);
+  return { line, metres: r.distance, seconds: r.duration, steps: steps.map(([k, d, name], i) => [k, Math.round(at[i] ?? d), name]) };
 }

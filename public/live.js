@@ -75,14 +75,14 @@ export class Live {
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
       this.denied = false; this.on.gps(true); this.fix = now;
-      if (c.accuracy == null || c.accuracy < 100) this.on.fix({ lat: c.latitude, lon: c.longitude });
-      if (now - (this.sent ?? 0) < 900) return;
-      this.sent = now;
       // Certains téléphones ne donnent pas la vitesse : on la déduit de deux points.
       const here = { lat: c.latitude, lon: c.longitude }, dt = (now - (this.was?.at ?? 0)) / 1000, v = c.speed ?? (dt < 10 && metres(this.was, here) > 5 ? Math.min(60, metres(this.was, here) / dt) : 0);
       // À l'arrêt, le cap du GPS part dans tous les sens : on ne le croit qu'en roulant.
       const dir = v < 1.5 ? null : c.heading ?? (dt < 10 && metres(this.was, here) > 5 ? (Math.atan2((here.lon - this.was.lon) * Math.cos(here.lat * Math.PI / 180), here.lat - this.was.lat) * 180 / Math.PI + 360) % 360 : null);
-      this.was = { ...here, at: now };
+      // L'application suit sa propre position sans attendre le serveur ni le réseau.
+      if (c.accuracy == null || c.accuracy < 100) this.on.fix({ ...here, speed: v, heading: dir });
+      if (now - (this.sent ?? 0) < 900) return;
+      this.sent = now; this.was = { ...here, at: now };
       this.last = { t: 'pos', ...here, speed: v, heading: dir };
       if (this.id) this.send(this.last);
     }, e => { if (e.code !== 3) this.last = null; this.denied = e.code === 1; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });

@@ -7,6 +7,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as maps from './geo.js';
+import { track, remaining } from './public/logic.js';
 import { openStore, SKINS } from './store.js';
 import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
@@ -305,7 +306,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (!group.ready) return;
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
-      } else if (m.t === 'rejoin') { rejoin(me, group, send);
+      } else if (m.t === 'rejoin') { rejoin(me, group, send, m.to === 'dest');
+      } else if (m.t === 'wait' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) { // « On l'attend » : dit à cette personne seulement
+        const p = group.members.get(m.id); if (cut(me, p) || Date.now() - (p.waited ?? 0) < 10_000 || p.ws?.readyState !== 1) return;
+        p.waited = Date.now(); p.ws.send(JSON.stringify({ t: 'waited' }));
       } else if (m.t === 'thank') { thank(group, me, m);
       } else if (m.t === 'talk') {
         const now = Date.now(), all = group.talkers, t = all.get(me.id);
@@ -398,12 +402,29 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const n = new Map(); for (const x of g.thanks.values()) { const e = n.get(x.id + x.k) ?? { ...x, n: 0 }; e.n++; n.set(x.id + x.k, e); }
     return { t: 'podium', list: [...n.values()].sort((a, b) => b.n - a.n) };
   }
-  // Ramène une personne perdue : un itinéraire pour elle seule, vers le chef de file, sinon vers la destination.
-  async function rejoin(p, g, send) {
-    const lead = g.members.get(g.lead), to = lead !== p && lead?.pos ? lead.pos : g.dest;
-    if (!p.pos || !to || p.id === g.lead || p.seeking || Date.now() - (p.sought ?? 0) < 20_000) return;
-    p.seeking = true; p.sought = Date.now();
-    try { const r = await geo.route(p.pos, to); if (g.members.has(p.id)) send({ t: 'mine', route: r }); } catch (e) { console.error('retour', e.message); send({ t: 'mine', route: null }); } finally { p.seeking = false; }
+  // Attente annoncée seulement si elle se remarque.
+  const patience = say => n => { if (n > 10) say({ t: 'queue', s: n }); };
+  // Ramène une personne perdue : un itinéraire pour elle seule, vers le chef de file, sinon vers la destination (`goal` : directement la destination).
+  // Une réponse part toujours ; redemander trop vite renvoie le dernier calcul.
+  async function rejoin(p, g, send, goal) {
+    const lead = g.members.get(g.lead), to = !goal && lead !== p && lead?.pos ? lead.pos : g.dest, kind = goal && { to: 'dest' }, dest = g.dest;
+    if (p.id === g.lead) return;
+    if (!p.pos || !to) return send({ t: 'mine', route: null, ...kind });
+    if (p.seeking) { if (p.seeking !== (goal ? 'dest' : 'lead')) p.then = goal; return; } // la réponse arrive
+    const had = p.back; if (had && had.goal === !!goal && had.dest === dest && Date.now() - had.at < 20_000) return send({ t: 'mine', route: had.r, ...kind });
+    p.seeking = goal ? 'dest' : 'lead'; p.then = undefined; let r = null;
+    try {
+      // Plusieurs suiveurs partis par la même route : un seul calcul.
+      const near = goal && (g.tours ??= []).find(x => x.dest === dest && Date.now() - x.at < 300_000 && remaining(x.way, p.pos).off < 60);
+      r = near?.r ?? await geo.route(p.pos, to, { still: () => g.members.has(p.id), wait: patience(send) });
+      if (goal && !near) g.tours = [...g.tours.slice(-4), { r, dest, at: Date.now(), way: track(r.line) }];
+      p.back = { r, dest, goal: !!goal, at: Date.now() };
+    } catch (e) { if (!e.dropped) console.error('retour', e.message); p.back = { r, dest, goal: !!goal, at: Date.now() }; }
+    p.seeking = null;
+    if (!g.members.has(p.id)) return;
+    if (p.then !== undefined) return rejoin(p, g, send, p.then); // elle a changé d'avis entre-temps
+    if (goal && g.dest !== dest) r = null;
+    send({ t: 'mine', route: r, ...kind });
   }
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
   async function plan(g) {
@@ -411,9 +432,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!to || (g.route && !again) || g.fails >= 3 || g.planning || !from || Date.now() - (g.planned ?? 0) < (g.route ? 30_000 : 5000)) return;
     g.planning = true; g.planned = Date.now();
     try {
-      const r = await geo.route(from, to);
+      const r = await geo.route(from, to, { solo: g.members.size < 2, still: () => g.dest === to && groups.get(g.code) === g, wait: patience(m => tell(g, m)) });
       if (g.dest === to && groups.get(g.code) === g) { g.route = r; g.again = false; g.fails = 0; tell(g, { t: 'route', route: r }); }
-    } catch (e) { console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; g.fails = (g.fails ?? 0) + 1; } finally { g.planning = false; }
+    } catch (e) { if (e.busy) g.planned = Date.now() + 10_000; if (e.busy || e.dropped) return; // file pleine ou destination changée : pas un échec
+      console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; g.fails = (g.fails ?? 0) + 1; } finally { g.planning = false; }
   }
   function save(p) {
     const n = p.drove ?? 0; if (!p.account || n < 1) return;

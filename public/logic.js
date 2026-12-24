@@ -52,24 +52,28 @@ export const live = p => p.online && p.lat != null && p.age < STALE_MS;
 // Compare deux instants et dit ce qui vient de changer.
 // `status` garde l'état de chacun : ok | far | lost. On ne redevient « ok » qu'à 80 %
 // de la limite, sinon quelqu'un pile à la limite déclencherait des alertes en boucle.
-export function watch(status, state) {
+// `ms` : durée à confirmer avant de dire que quelqu'un a décroché (feu rouge, péage).
+export function watch(status, state, ms = 0, now = Date.now()) {
   const lead = state.members.find(p => p.id === state.lead), out = [];
   const sameLead = status.lead === state.lead, sameLimit = status.limit === state.limit;
   status.lead = state.lead; status.limit = state.limit;
   for (const p of state.members) {
     const was = status.get(p.id);
-    let now = was ?? 'ok', d = null;
+    let is = was ?? 'ok', d = null;
     if (p.lat == null) continue;
-    if (!live(p)) now = 'lost';
-    else if (p.id === state.lead) now = 'ok';
+    if (!live(p)) is = 'lost';
+    else if (p.id === state.lead) is = 'ok';
     else if (lead && live(lead)) {
       d = metres(p, lead);
-      now = d > state.limit ? 'far' : was === 'far' && sameLimit && d > state.limit * .8 ? 'far' : 'ok';
-    } else if (was === 'lost') now = 'ok';
+      is = d > state.limit ? 'far' : was === 'far' && sameLimit && d > state.limit * .8 ? 'far' : 'ok';
+    } else if (was === 'lost') is = 'ok';
+    const since = status.since ??= new Map();
+    if (is !== 'far' || was === 'far') since.delete(p.id);
+    else if (ms) { if (!since.has(p.id)) since.set(p.id, now); if (now - since.get(p.id) < ms) { if (was !== 'lost') continue; is = 'ok'; } else since.delete(p.id); }
     // Changement de chef : personne n'a « rattrapé » personne, on n'annonce rien.
-    if (now === 'ok' && was === 'far' && !sameLead) { status.set(p.id, now); continue; }
-    if (now !== (was ?? 'ok')) out.push({ id: p.id, name: p.name, type: now === 'ok' ? 'back' : now, was, d });
-    status.set(p.id, now);
+    if (is === 'ok' && was === 'far' && !sameLead) { status.set(p.id, is); continue; }
+    if (is !== (was ?? 'ok')) out.push({ id: p.id, name: p.name, type: is === 'ok' ? 'back' : is, was, d });
+    status.set(p.id, is);
   }
   for (const id of status.keys()) if (!state.members.some(p => p.id === id)) status.delete(id);
   return out;
