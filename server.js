@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as maps from './geo.js';
 import { track, remaining } from './public/logic.js';
-import { openStore, SKINS } from './store.js';
+import { firstName, openStore, SKINS } from './store.js';
 import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
 import { chatFor, cut, live, moderation, muted, setMute } from './respect.js';
@@ -63,7 +63,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const gone = (id, face) => {
     for (const g of groups.values()) {
       if (!face) { g.chat = g.chat.filter(l => l.who !== id && g.members.get(l.by)?.account !== id); g.mutes?.delete(id); }
-      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null }); g.dirty = true; }
+      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null, drove: 0 }); g.dirty = true; }
     }
     if (!face) driving.delete(id);
   };
@@ -154,7 +154,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const enter = (g, m, later) => { // later : son compte n'est pas encore lu, donc on ne sait pas encore qui est bloqué
       if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
       if (g.deputy === m.id) crown(g, m.id); // le chef d'origine est revenu
-      group = g; me = m; m.ws = ws; m.left = null; m.v = v; m.slip = null; m.behind = false;
+      group = g; me = m; m.ws = ws; m.left = null; m.v = v; m.vague = false; m.slip = null; m.behind = false;
       send({ t: 'in', code: g.code, id: m.id, token: m.token, v: 2 });
       send({ t: 'route', route: g.route, ...(!g.route && g.dest && { same: g.dest }) }); // même vide : l'ancien tracé a pu être retiré pendant une coupure ; `same` : à garder si c'est encore cette destination
       if (g.talkers.size) send(speaking(g));
@@ -170,6 +170,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       try {
         const s = await store(); if (!s) throw new Error('indisponible');
         const a = await s.who(key); if (!a || p.key !== key) return;
+        // Changement de compte en route : les kilomètres déjà faits vont à l'ancien.
+        if (p.account && p.account !== a.id) { save(p); if (driving.get(p.account) === p) driving.delete(p.account); }
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code });
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
         if (p === me) group.dirty = true;
@@ -245,8 +247,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (d <= 25) me.away = 0;
         else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) me.drove = (me.drove ?? 0) + d; me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         me.pos = { lat: near(m.lat, 1e5), lon: near(m.lon, 1e5), speed: inRange(m.speed, 150) ? near(Math.max(0, m.speed), 10) : 0, heading: inRange(m.heading, 360) ? Math.round(m.heading) : null }; // au mètre près
-        me.seen = Date.now(); group.moved = true;
+        me.seen = Date.now(); group.moved = true; if (me.vague) { me.vague = false; group.dirty = true; }
         if (me.sos && me.sos.lat == null) { me.sos = { lat: m.lat, lon: m.lon }; group.dirty = true; } // appel lancé avant le premier point GPS
+      } else if (m.t === 'vague') { if (!me.vague) { me.vague = true; group.dirty = true; } // son GPS est trop imprécis : aucun point n'est envoyé, les autres savent pourquoi
       } else if (m.t === 'limit' && me.id === group.lead && LIMITS.includes(m.limit)) {
         group.limit = m.limit;
         broadcast(group);
@@ -259,7 +262,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
         // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
-        if (group.members.size === 1) { if (clean(m.name, 16)) me.name = clean(m.name, 16); if (VEHICLES.includes(m.car)) me.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) me.color = m.color; }
+        if (group.members.size === 1) { me.name = firstName(m.name) || me.name; if (VEHICLES.includes(m.car)) me.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) me.color = m.color; }
         group.dirty = true; link(me, m.key);
       } else if (m.t === 'sos') {
         // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.
@@ -438,9 +441,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       console.error('itinéraire', e.message); g.planned = Date.now() + 25_000; g.fails = (g.fails ?? 0) + 1; } finally { g.planning = false; }
   }
   function save(p) {
-    const n = p.drove ?? 0; if (!p.account || n < 1) return;
+    const n = p.drove ?? 0, id = p.account; if (!id || n < 1) return; // `id` : le compte peut changer pendant l'attente
     p.drove = 0;
-    store().then(s => { if (!s) throw new Error('indisponible'); return s.drive(p.account, n); }).catch(e => { p.drove += n; console.error('kilomètres', e.message); });
+    store().then(s => { if (!s) throw new Error('indisponible'); return s.drive(id, n); }).catch(e => { if (p.account === id) p.drove += n; console.error('kilomètres', e.message); });
   }
   function tooMany(ip, max, span = 60_000) {
     const now = Date.now();
@@ -524,7 +527,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function whole(g) {
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
     return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
   }
 
@@ -600,8 +603,7 @@ function newCode(groups, former) {
   return c;
 }
 function person(g, m, old) { // old : billet de quelqu'un qui revient
-  // \p{C} : caractères invisibles, qui permettraient d'imiter le prénom d'un autre.
-  const short = clean(m.name, 16) || 'Anonyme';
+  const short = firstName(m.name) || 'Anonyme';
   const taken = new Set([...g.members.values()].map(p => p.name.toLowerCase()));
   let unique = short;
   for (let i = 2; taken.has(unique.toLowerCase()); i++) unique = `${short} ${i}`;

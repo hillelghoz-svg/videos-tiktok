@@ -8,7 +8,7 @@ const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'butt
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 export const avatar = (p, cls = 'dot') => { const d = el('span', cls); d.append(face(p)); if (p.tint) d.style.setProperty('--c', p.tint); return d; };
-export const FAIL = { off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
+export const FAIL = { efface: 'Tu n’as plus de compte. Tu peux en créer un dans ton profil.', off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
 
 function demoApi() {
   const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1;
@@ -42,13 +42,14 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
   if (r.ok) return j;
   throw Object.assign(new Error(j.why ?? 'error'), { status: r.status, why: j.why ?? 'error' });
 }
-// Crée le compte au premier besoin. Si la base a été remise à zéro, on le recrée avec le profil gardé ici.
+// Crée le compte au premier besoin. Mais un compte supprimé, d'ici ou d'ailleurs, ne renaît jamais tout seul : il faut « Créer un compte ».
 let making = null;
 export function ensure() {
   if (simulated) return Promise.resolve();
   return making ??= (async () => {
     if (S.key && S.account) return;
-    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); S.key = null; } }
+    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = null; S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
+    if (read('efface')) throw Object.assign(new Error('efface'), { why: 'efface' });
     const r = await call('account', { name: S.me.name, skin: S.me.skin });
     S.key = r.key; S.account = r.me; keep('compte', S.key);
     if (S.me.picture) S.account = (await call('me', { picture: S.me.picture })).me;
@@ -76,7 +77,7 @@ function badge() {
 
 /* Profil */
 let shownFace = null;
-export function openProfile() { paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => note('profileNote', FAIL[e.why] ?? FAIL.error)); }
+export function openProfile() { paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => { if (e.why !== 'efface') note('profileNote', FAIL[e.why] ?? FAIL.error); }); }
 function paintProfile() {
   $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? S.account?.photo ?? ''}`, photo = !!(S.me.picture || S.account?.photo);
   const lv = level(simulated ? 126e3 : S.account?.metres ?? 0); $('levelName').textContent = `Niveau ${lv.n} · ${lv.title}`; $('levelBar').value = lv.part; $('levelLeft').textContent = lv.left ? `Encore ${km(lv.left)} pour le niveau ${lv.n + 1}` : 'Dernier niveau atteint';
@@ -87,7 +88,8 @@ function paintProfile() {
   $('photoOff').hidden = !photo;
   $('mycode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '…';
   const on = S.me.shown !== false; $('shown').setAttribute('aria-checked', on); $('shown').textContent = on ? 'Oui' : 'Non';
-  $('account').hidden = simulated;
+  $('account').hidden = simulated; const none = !simulated && !S.key && !!read('efface');
+  $('noAccount').hidden = !none; for (const i of ['codeRow', 'shownRow', 'copyKey', 'eraseMe']) $(i).hidden = none;
 }
 // Réduit la photo sur le téléphone : carré de 160 points. Le lieu et la date contenus dans l'original disparaissent.
 async function shrink(file) {
@@ -193,14 +195,18 @@ $('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key
 $('restore').addEventListener('submit', async e => {
   e.preventDefault(); const k = $('oldKey').value.trim(), was = S.key; if (!k) return;
   S.key = k;
-  try { const r = await call('me'); keep('compte', k); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
+  try { const r = await call('me'); keep('compte', k); keep('efface', null); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { S.key = was; note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL.error); }
+});
+$('remake').addEventListener('click', async e => {
+  const b = e.currentTarget; if (b.disabled) return; b.disabled = true; note('profileNote'); keep('efface', null);
+  try { await ensure(); hooks.changed?.(); } catch (x) { if (!S.key) keep('efface', 1); note('profileNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; paintProfile(); }
 });
 let sure;
 $('eraseMe').addEventListener('click', async e => {
   const b = e.currentTarget;
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore : tout sera effacé'; clearTimeout(sure); sure = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Supprimer mon compte'; }, 4000); return; }
   clearTimeout(sure); b.classList.remove('sure'); b.textContent = 'Supprimer mon compte';
-  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('compte', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
+  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('efface', 1); keep('compte', null); keep('ancien', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
 });
 $('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
 $('unfriend').addEventListener('click', async e => {

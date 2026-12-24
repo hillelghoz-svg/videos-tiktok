@@ -576,3 +576,5 @@ html{touch-action:pan-x pan-y}
 #waitMe[hidden]{display:none}#waitMe .i{color:#6fe3ff}
 #alert button+button{margin-left:8px}#alert button{display:inline-block;min-height:52px;padding:0 18px;font-size:17px}
 @media(orientation:landscape) and (max-height:520px){#turn{grid-template-columns:auto auto 1fr;padding:7px 14px;gap:0 12px}#turnIcon{grid-row:auto}#turnIcon .i{width:42px;height:42px}#turnFar{font-size:30px}#turnName{font-size:16px}#speed{left:calc(100% + 12px);bottom:-64px}#strip{left:calc(100% + 88px);right:auto;width:210px;bottom:-58px}}
+#list .who>span:nth-child(2){min-width:0;overflow-wrap:anywhere}#list .who>b{flex:none}
+#noAccount:not([hidden]){display:grid;gap:8px;justify-items:start}
