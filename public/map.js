@@ -68,7 +68,7 @@ export class CarMap {
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
-    this.map.on('style.load', () => { this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
+    this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -87,7 +87,7 @@ export class CarMap {
   paint() {
     this.map.getContainer().classList.toggle('day', this.day);
     for (const [id, c] of Object.entries(this.day ? DAY : NIGHT)) { const l = this.map.getLayer(id); if (l) this.map.setPaintProperty(id, `${l.type}-color`, c); }
-    this.map.setSky?.(this.day ? { 'sky-color': '#7cc4f5', 'horizon-color': '#e8f3fb', 'fog-color': '#eef0f4', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 } : { 'sky-color': '#0b1030', 'horizon-color': '#5b3a78', 'fog-color': '#1b2140', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
+    if (this.ready) this.map.setSky?.(this.day ? { 'sky-color': '#7cc4f5', 'horizon-color': '#e8f3fb', 'fog-color': '#eef0f4', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 } : { 'sky-color': '#0b1030', 'horizon-color': '#5b3a78', 'fog-color': '#1b2140', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
     for (const id of ['names', 'places']) if (this.map.getLayer(id)) { this.map.setPaintProperty(id, 'text-color', this.day ? '#1b2140' : '#ffffff'); this.map.setPaintProperty(id, 'text-halo-color', this.day ? '#ffffff' : '#10142a'); }
   }
   // De près en ville et avant un virage, de loin sur autoroute.
