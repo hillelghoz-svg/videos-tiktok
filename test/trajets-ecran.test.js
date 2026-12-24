@@ -40,6 +40,7 @@ test('seul : Maison et Travail, trajet rangé à l’arrivée, habitude, raccour
     const g = [...s.groups.values()].find(g => g.dest); g.route = { line: [[7.3, 43.73], [7.28, 43.715], [7.26, 43.7]], km: 5, min: 9, steps: [], metres: 5000, seconds: 540 }; g.dirty = true;
     await q.goto(url + '?va=groupe'); await q.waitForFunction(() => !document.querySelector('#p-convoi').hidden); await q.locator('#tellEta').click(); assert.match(await q.waitForFunction(() => window.sent[0]).then(h => h.jsonValue()), /^J’arrive vers \d\d h \d[05]\. Envoyé avec rallypote\.com$/); await shot(q, '360-groupe');
     const { p: n } = await phone(360, 640); await n.goto(url + '?va=travail'); await n.waitForFunction(() => !document.querySelector('#p-lieux').hidden && /Travail/.test(document.querySelector('#findNote').textContent)); await shot(n, '360-ajouter');
+    await n.route('**/api/me', async r => { const x = await r.fetch(), j = await x.json(); if (j.me) j.me.rides = 7; await r.fulfill({ response: x, json: j }); }); await n.evaluate(async () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); (await import('./social.js')).openProfile(); }); await n.waitForTimeout(500); await n.locator('#profile .x').click(); await n.reload(); await n.waitForSelector('#drive:not([hidden])'); await n.evaluate(async () => (await import('./social.js')).openProfile()); await n.getByText('7 virées ensemble').waitFor(); await shot(n, '360-profil');
     assert.deepEqual(bad, []);
   } finally { await b.close(); s.close(); }
 });
