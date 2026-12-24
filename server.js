@@ -7,7 +7,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as maps from './geo.js';
-import { track, remaining } from './public/logic.js';
+import { metres, track, remaining } from './public/logic.js';
 import { firstName, openStore, SKINS } from './store.js';
 import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
@@ -44,7 +44,7 @@ const NEON = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(process.env.NEON_URL ?? '')?.[0
 const CONTACT = /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.exec((process.env.CONTACT ?? '').trim())?.[0] ?? '';
 // ADRESSE : la nouvelle adresse de l'application, que l'ancienne propose à ses habitués (public/arrive.js).
 const HOME = /^https:\/\/[a-z0-9.-]+$/.exec(process.env.ADRESSE ?? '')?.[0] ?? '';
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim() } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const dead = new Map(); // code d'un groupe terminé -> jusqu'à quand on refuse ses billets
@@ -158,6 +158,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       alive = false;
       ws.ping();
     }, 15_000);
+    const picks = () => me.id === group.lead || me.id === group.helper; // le chef, ou son bras droit
     const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
     const history = (g, p) => { const list = chatFor(g, p); if (list.length) p.ws?.readyState === 1 && p.ws.send(JSON.stringify({ t: 'chats', list })); };
     const enter = (g, m, later, back) => { // later : son compte n'est pas encore lu, donc on ne sait pas encore qui est bloqué
@@ -204,7 +205,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       t.heard = Date.now(); t.loud = true;
       const out = Buffer.concat([Buffer.of(t.slot), raw]), light = raw.length === 803; let old = out; // 803 : son léger, illisible pour les anciennes pages
       if (light && [...group.members.values()].some(p => p !== me && p.ws && p.v < 2)) { const f = unpack(raw); if (!f) return; old = Buffer.concat([Buffer.of(t.slot), shut(f)]); }
-      for (const p of group.members.values()) if (p !== me && !cut(me, p) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(p.v < 2 ? old : out, { binary: true });
+      for (const p of group.members.values()) if (p !== me && !cut(me, p) && !together(me, p) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(p.v < 2 ? old : out, { binary: true });
     }
     // Salon : la voix ne va qu'à ceux qui y sont, et pas à ceux qui ont coupé cette personne.
     function salon(raw) {
@@ -214,8 +215,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!on.has(me.id) && on.size >= MAX_VOICES) return;
       on.set(me.id, now);
       const out = Buffer.concat([Buffer.of(me.salon.slot), raw]);
-      for (const p of group.members.values()) if (p !== me && !cut(me, p) && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
+      for (const p of group.members.values()) if (p !== me && !cut(me, p) && !together(me, p) && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
+    // Lieu choisi par le chef, ou par son bras droit (`by`) : dans ce cas, un chef coupé garde le droit de reprendre son rôle.
+    function decided(m) { const p = place(m), own = me.id !== group.helper; if (own) group.deputy = null; else if (p) p.by = me.id; return p; }
     function read(raw) {
       if (raw.length > (me ? 2048 : 4096)) return; // un billet peut accompagner l'arrivée
       if (--budget < 0) { // des appuis rapides sont ignorés, un abus est coupé ; un appel à l'aide et un départ passent toujours
@@ -292,15 +295,27 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
           p.ended = p.sos.n; p.sos = null; if (p !== me) { p.off = { t: 'sosoff', n: p.ended, name: me.name }; tellOff(p); }
         }
         group.dirty = true;
+      } else if (m.t === 'helper' && me.id === group.lead && (m.id == null || (m.id !== me.id && group.members.has(m.id)))) { // le bras droit choisit où l'on va à la place du chef, qui conduit
+        group.helper = m.id ?? null; group.deputy = null; broadcast(group);
+      } else if (m.t === 'lead' && me.id === group.lead && m.id !== me.id && group.members.get(m.id)?.ws) { // tête confiée : pas de retour automatique
+        group.helper = null; crown(group, m.id); if (group.tail === m.id) group.tail = null; broadcast(group);
+      } else if (m.t === 'ride') { // « Je suis dans sa voiture » ; `off` : le conducteur dit que non
+        const d = group.members.get(m.id), out = group.members.get(m.off), all = [...group.members.values()];
+        if (out?.ride === me.id) out.ride = null;
+        else if (m.off != null) return;
+        else if (m.id == null) me.ride = null;
+        else if (!d || d === me || d.ride || all.some(p => p.ride === me.id) || cut(me, d) || (me.pos && d.pos && metres(me.pos, d.pos) > 300)) return;
+        else me.ride = d.id;
+        (out ?? me).apart = 0; group.dirty = true;
       } else if (m.t === 'saw') { // le téléphone de l'ami a reçu l'appel ; `go` : il y va
         const p = group.members.get(m.id), c = p?.sos; if (!c || p === me || m.n !== c.n) return;
         if (typeof m.go === 'boolean' && c.coming.has(me.id) !== m.go) { m.go ? c.coming.add(me.id) : c.coming.delete(me.id); group.dirty = true; }
         if (!c.got.has(me.id)) { c.got.add(me.id); group.dirty = true; }
-      } else if (m.t === 'meet' && me.id === group.lead) {
-        group.meet = place(m); group.deputy = null;
+      } else if (m.t === 'meet' && picks()) {
+        group.meet = decided(m);
         broadcast(group);
-      } else if (m.t === 'dest' && me.id === group.lead) {
-        group.dest = place(m); group.route = null; group.fails = 0; group.again = false; group.deputy = null;
+      } else if (m.t === 'dest' && picks()) {
+        group.dest = decided(m); group.route = null; group.fails = 0; group.again = false;
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
@@ -332,7 +347,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         v[m.yes === true ? 'yes' : 'no'].push(me.id);
         count(group);
       } else if (m.t === 'ready') { // « Tout le monde est prêt ? » : lancé par le chef, chacun répond
-        if (m.ask === true) { if (me.id !== group.lead || group.ready) return; group.ready = { ok: [me.id], until: Date.now() + readyMs }; }
+        if (m.ask === true) { if (!picks() || group.ready) return; group.ready = { ok: [me.id], until: Date.now() + readyMs }; }
         else if (!group.ready) return;
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
@@ -485,11 +500,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   }
   function remove(g, id) {
     const gone = g.members.get(id); if (gone) { save(gone); if (driving.get(gone.account) === gone) driving.delete(gone.account); }
-    g.members.delete(id); hush(g, id);
+    g.members.delete(id); hush(g, id); for (const p of g.members.values()) if (p.ride === id) p.ride = null;
     if (!g.members.size) return end(g);
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.deputy === id) g.deputy = null;
-    if (g.lead === id) crown(g, ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id, g.deputy);
+    if (g.lead === id) crown(g, (heir(g) ?? g.members.values().next().value).id, g.deputy);
+    if (g.helper === id || (g.helper === g.lead && !g.deputy)) g.helper = null;
     if ([id, g.lead].includes(g.tail)) g.tail = null;
     if (g.ready) gather(g);
     if (g.vote) { for (const k of ['yes', 'no']) g.vote[k] = g.vote[k].filter(x => x !== id); return count(g); }
@@ -501,10 +517,21 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     groups.delete(g.code); dead.set(g.code, Date.now() + mostMs);
     for (const [c, x] of former) if (x === g) { former.delete(c); dead.set(c, Date.now() + mostMs); }
   }
-  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), tail: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
+  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), helper: null, tail: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
   // `led` : depuis quand ce chef l'est. `claimed` vaut 0 tant que le chef d'un groupe retrouvé n'est pas revenu.
   // `deputy` : chef coupé, remplacé en attendant ; il reprend son rôle au retour, sauf si le remplaçant a décidé quelque chose.
   function crown(g, id, deputy = null) { g.lead = id; g.deputy = deputy; if (g.claimed) g.led = g.claimed = Date.now(); }
+  // Même voiture : la voix ne passe pas d'un téléphone à l'autre, elle reviendrait en écho.
+  const together = (a, b) => !!(a.ride || b.ride) && (a.ride ?? a.id) === (b.ride ?? b.id);
+  // Personne ne pense à dire qu'il est descendu : deux positions fraîches qui restent loin l'une de l'autre séparent les téléphones.
+  function parted(g, now) {
+    for (const p of g.members.values()) {
+      const d = p.ride && g.members.get(p.ride); if (!d?.pos || !p.pos || Math.max(now - d.seen, now - p.seen) > 15_000) continue;
+      if (metres(p.pos, d.pos) < 500) p.apart = 0; else if (now - (p.apart ||= now) >= apartMs) { p.ride = null; p.apart = 0; g.dirty = true; }
+    }
+  }
+  // Qui remplace le chef : son bras droit s'il est là, sinon le plus ancien encore connecté.
+  const heir = g => { const h = g.members.get(g.helper); return h?.ws && h.id !== g.lead ? h : [...g.members.values()].find(p => p.ws); };
   const lapsed = (p, now = Date.now()) => !p.ws && !p.sos && now - p.left > absentMs;
   // Une place pour un nouveau : au besoin, celle de l'absent parti depuis le plus longtemps.
   function seat(g) {
@@ -562,8 +589,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function whole(g) {
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
-    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...(p.ride && { ride: p.ride }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
+    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), helper: g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
   }
 
   let n = 0, saved = Date.now(), swept = 0;
@@ -578,11 +605,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // Les absents gardent leur place jusqu'à la fin du groupe (pause déjeuner, téléphones verrouillés), sans position.
       const folk = [...g.members.values()], empty = folk.every(p => !p.ws);
       if (empty) { for (const p of folk) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null; if (folk.every(p => lapsed(p, now))) g.route = null; continue; } // personne à prévenir ; le tracé, lourd, sera recalculé
-      const lead = g.members.get(g.lead), next = [...g.members.values()].find(p => p.ws);
+      const lead = g.members.get(g.lead), next = heir(g);
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { crown(g, next.id, g.deputy ?? lead.id); g.dirty = true; } // chef injoignable
       const alive = g.hazards.filter(h => h.until > now);
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
       for (const [id, x] of g.talkers) if (now >= x.until || now - x.heard > 4000) hush(g, id); // temps écoulé, ou plus aucun son
+      parted(g, now);
       if (g.vote && now >= g.vote.until) count(g);
       if (g.ready && now >= g.ready.until) gather(g);
       if (g.dest && (!g.route || g.again)) plan(g);
@@ -648,7 +676,7 @@ function person(g, m, old) { // old : billet de quelqu'un qui revient
   // Deux amis de la même couleur se confondent sur la carte : le second reçoit la couleur libre suivante.
   const used = new Set([...g.members.values()].map(p => p.color)); let color = Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : g.members.size % COLORS;
   for (let i = 0; used.has(color) && used.size < COLORS && i < COLORS; i++) color = (color + 1) % COLORS;
-  const p = { id: old?.id ?? randomUUID().slice(0, 8), token: old?.token ?? randomUUID(), name: unique, car: VEHICLES.includes(m.car) ? m.car : 'auto', color, skin: Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS ? m.skin : 0, sos: null, pos: null, seen: 0, ws: null, left: null };
+  const p = { id: old?.id ?? randomUUID().slice(0, 8), token: old?.token ?? randomUUID(), name: unique, car: VEHICLES.includes(m.car) ? m.car : 'auto', color, skin: Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS ? m.skin : 0, sos: null, ride: old?.ride ?? null, pos: null, seen: 0, ws: null, left: null };
   g.members.set(p.id, p);
   return p;
 }

@@ -1,5 +1,5 @@
 import { moving } from './arrive.js'; // en premier : il range les réglages venus de l'ancienne adresse
-import { metres, km, live, watch, remaining, ahead, onRoad } from './logic.js';
+import { metres, km, live, watch, carpool, remaining, ahead, onRoad } from './logic.js';
 import { fresher, way, sameWay, keeps, strays } from './guidage.js';
 import { Live, kept, pledge } from './live.js';
 import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgence.js';
@@ -312,7 +312,7 @@ function onState(s, local) {
   trip.met(s.members.filter(p => p !== me).map(p => p.name)); trip.meet(s.members.filter(p => p !== me));
   for (const p of s.members) if (!known.has(p.id)) { known.add(p.id); if (joined && p !== me) say(`${p.name} a rejoint le groupe`, 'back'); }
   joined = true; loadVoice(); closing(s);
-  const apart = local || demo || s.lead !== s.me || !path ? [] : strays(astray, s.members, [path, before].filter(Boolean), s.lead, Date.now()).filter(id => status.get(id) !== 'far');
+  const apart = local || demo || s.lead !== s.me || !path ? [] : strays(astray, s.members.filter(p => !carpool(s).hidden.has(p.id)), [path, before].filter(Boolean), s.lead, Date.now()).filter(id => status.get(id) !== 'far');
   const events = (local ? [] : watch(status, s, demo ? 0 : 8000)).filter(e => !(e.id === s.me && e.type === 'back' && e.was !== 'far'));
   for (const e of events) if (e.type === 'far') trip.far(e.name);
   const gone = events.filter(e => e.type === 'far' && e.id !== s.me);
@@ -329,9 +329,15 @@ function onState(s, local) {
   }
   for (const id of apart) { say(`${nameOf(id)} a pris une autre route`, 'info', me?.lat != null ? `à ${km(metres(me, s.members.find(p => p.id === id)))} de toi` : '', ''); act('On l’attend', () => waitFor(id)); act('Voir', () => find(id)); }
   if (!first) {
-    if (s.meet && (s.meet.lat !== old.meet?.lat || s.meet.lon !== old.meet?.lon)) { arrived = false; say('Point de regroupement placé', 'info', me?.lat != null ? `à ${km(metres(me, s.meet))} de toi` : ''); }
-    if (s.dest && (s.dest.lat !== old.dest?.lat || s.dest.lon !== old.dest?.lon)) there = false, say(`Direction ${s.dest.name}`, 'info', '', performance.now() - chosen < 6000 ? '' : undefined);
+    if (s.meet && (s.meet.lat !== old.meet?.lat || s.meet.lon !== old.meet?.lon)) { arrived = false; say('Point de regroupement placé', 'info', [picked(s.meet, s), me?.lat != null && `à ${km(metres(me, s.meet))} de toi`].filter(Boolean).join(', ')); }
+    if (s.dest && (s.dest.lat !== old.dest?.lat || s.dest.lon !== old.dest?.lon)) there = false, say(`Direction ${s.dest.name}`, 'info', picked(s.dest, s), performance.now() - chosen < 6000 ? '' : undefined);
     if (s.lead !== old.lead) say(s.lead === s.me ? 'Tu es le nouveau chef de file' : `${nameOf(s.lead)} est le nouveau chef de file`, 'info');
+    else if (s.helper !== old.helper && [s.helper, old.helper].includes(s.me)) s.helper === s.me ? say(`Tu es le bras droit ${of(nameOf(s.lead))}`, 'info', 'choisis où va le groupe') : say('Tu n’es plus le bras droit', 'info', '', '');
+    for (const p of s.members) {
+      const was = old.members.find(x => x.id === p.id)?.ride, now = p.ride; if (was === now) continue;
+      if (now === s.me) say(`${p.name} est dans ta voiture`, 'info', '', ''); else if (p === me && now) say(`Tu es avec ${nameOf(now)}`, 'info', 'son téléphone dit les virages', '');
+      else if (p === me) say(`Tu n’es plus avec ${old.members.find(x => x.id === was)?.name ?? 'cette voiture'}`, 'info', 'ton téléphone redit les virages'); else if (was === s.me) say(`${p.name} n’est plus avec toi`, 'info', '', '');
+    }
     if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`); }
   }
   for (const p of s.members) {
@@ -377,11 +383,17 @@ function onState(s, local) {
   detour(me); roam(me); guide(me); rest(me);
 }
 let lit = false; // couleurs de jour ou de nuit calées sur la vraie position
+const of = n => (/^[aeiouyhœ]/i.test(n.normalize('NFD')) ? 'd’' : 'de ') + n;
+const plus = (pool, p) => (pool.more.has(p.id) ? ` +${pool.more.get(p.id)}` : ''); // « Ana +2 »
+// Passager d'une voiture suivie : le téléphone du conducteur guide, celui-ci se tait et ne demande pas de route à lui.
+const seated = () => { const d = myself()?.ride; return !!d && live(state.members.find(p => p.id === d) ?? {}); };
 let facing = null; // dernier sens de marche connu : à l'arrêt, le GPS n'en donne plus
 function cars(s) {
   const me = s.members.find(p => p.id === s.me);
-  map.update(s.members.map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: p !== me && p.lat != null && !live(p) ? 'lost' : status.get(p.id), tag: !live(p) && p.lat != null ? `${p.name}, ${ago(p)}` : p.name, talking: talkers.includes(p.id) || airing(p.id) })));
+  const pool = carpool(s);
+  map.update(s.members.filter(p => !pool.hidden.has(p.id)).map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: p !== me && p.lat != null && !live(p) ? 'lost' : status.get(p.id), tag: !live(p) && p.lat != null ? `${p.name}, ${ago(p)}` : p.name + plus(pool, p), talking: talkers.includes(p.id) || airing(p.id) })));
 }
+const picked = (x, s) => (x.by && x.by !== s.me && s.me === s.lead ? `choisi par ${nameOf(x.by)}` : ''); // le chef sait qui a décidé
 function onEvent(m) {
   if (!map || heed(m)) return;
   if (m.t === 'route') { if (!m.route && m.same && path && state?.dest?.lat === m.same.lat && state.dest.lon === m.same.lon) return; // serveur redémarré : même destination, on garde le tracé
@@ -424,6 +436,7 @@ function guide(me) {
   write($('turnDir'), dir + ', '); write($('turnSay'), [dir, $('turnName').textContent].filter(Boolean).join(', ')); // la direction n'était qu'un dessin
   $('turn').classList.toggle('soon', d < soon);
   if (v < 1.5) return;
+  if (seated()) return;
   if (d < soon && s.told < 2) { s.told = 2; speech(PHRASES[key], 'turn'); }
   else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(...turnWords(d, key)); }
 }
@@ -459,7 +472,7 @@ function goalRoute(r) {
   own = way(r); own.goal = true; map.route(own.line); say('Nouvel itinéraire', 'info', '', PHRASES.detour);
 }
 function roam(me) {
-  if (demo || there || !path || me?.lat == null || !live(me) || state.lead === me.id || (own && !own.goal) || seeking) return void (roamed = 0);
+  if (demo || there || seated() || !path || me?.lat == null || !live(me) || state.lead === me.id || (own && !own.goal) || seeking) return void (roamed = 0);
   const off = remaining(path, me).off;
   if (own && off < 40) letGo(); // l'ancien tracé rejoint le nouveau
   if (Math.min(off, own ? remaining(own, me).off : Infinity) < 150) return void (roamed = 0);
@@ -482,7 +495,7 @@ function ownRoute(r) {
 function letGo() { own = null; seeking = 0; if (map) map.route(path?.line); }
 function homeward(me) {
   const lead = state?.members.find(p => p.id === state.lead), b = $('backHome');
-  if (demo || !me || !lead || lead === me || me.lat == null) { if (own && !(own.goal && lead && lead !== me)) letGo(); return void (b.hidden = true); }
+  if (demo || !me || !lead || lead === me || seated() || me.lat == null) { if (own && !(own.goal && lead && lead !== me)) letGo(); return void (b.hidden = true); }
   const gap = lead.lat != null ? metres(me, lead) : null, off = path ? remaining(path, me).off : null;
   if (own && !own.goal && ((gap != null && gap < 300) || (off != null && off < 50 && Date.now() - seeking > 15_000 && remaining(own, me).off > 40))) { letGo(); say('Tu as retrouvé le groupe', 'back'); }
   // Le groupe avance : on refait le calcul de temps en temps, ou si je quitte la route proposée.
@@ -497,7 +510,7 @@ $('backHome').addEventListener('click', () => {
 
 /* Tout le monde est prêt ? */
 function paintReady(s) {
-  const r = s.ready; $('ready').hidden = !r; $('readyAsk').hidden = s.lead !== s.me || s.members.length < 2; if (!r) return;
+  const r = s.ready; $('ready').hidden = !r; $('readyAsk').hidden = !able(s) || s.members.length < 2; if (!r) return;
   const mine = r.ok.includes(s.me), n = s.members.filter(p => p.online !== false).length; $('readyYes').hidden = mine; write($('ready').children[1], `${r.ok.length} sur ${n}`);
   const key = r.ok.join() + s.members.map(p => p.id).join(), ul = $('ready').querySelector('ul');
   if (ul.dataset.k !== key) { ul.dataset.k = key; ul.replaceChildren(...s.members.map(p => { const li = el('li', r.ok.includes(p.id) ? 'ok' : ''); li.append(dot(p)); li.title = p.name; return li; })); }
@@ -569,11 +582,11 @@ let goal = null; // longueur au départ, pour que la barre ne recule pas après 
 // Le serveur efface une position au bout de deux minutes : au-delà, plus de lieu, donc plus de « vu il y a ».
 const ago = p => `vu il y a ${p.age < 60_000 ? Math.max(1, Math.floor(p.age / 10_000)) * 10 + ' s' : Math.floor(p.age / 60_000) + ' min'}`;
 function paint() {
-  const s = state, me = s.members.find(p => p.id === s.me), leading = s.me === s.lead, lead = s.members.find(p => p.id === s.lead);
+  const s = state, me = s.members.find(p => p.id === s.me), leading = s.me === s.lead, picks = able(s), lead = s.members.find(p => p.id === s.lead);
   const urgent = p => ['far', 'lost'].indexOf(status.get(p.id)) >>> 0;
-  const others = s.members.filter(p => p !== me).sort((a, b) => urgent(a) - urgent(b)); // ceux qui décrochent d'abord
+  const pool = carpool(s), others = s.members.filter(p => p !== me).sort((a, b) => urgent(a) - urgent(b)); // ceux qui décrochent d'abord
   const dist = p => !live(p) ? (p.lat != null ? ago(p) : p.vague ? 'GPS imprécis' : p.online ? 'sans position' : 'hors ligne') : me?.lat == null ? '' : km(metres(me, p));
-  $('online').textContent = `${s.members.filter(p => p === me || live(p)).length}/${s.members.length} en ligne`;
+  $('online').textContent = `${s.members.filter(p => p === me || live(p)).length}/${s.members.length} en ligne${pool.cars < s.members.length ? `, ${pool.cars} voiture${pool.cars > 1 ? 's' : ''}` : ''}`;
   $('codeTop').textContent = s.code;
   $('bigcode').textContent = s.code.slice(0, 4) + ' ' + s.code.slice(4); if (!$('qr').hidden) drawQr();
   $('clock').textContent = `Trajet ${time(trip.d.ms)} · ${km(trip.d.m)}`;
@@ -586,19 +599,19 @@ function paint() {
   if (my) { const total = startOf(`${s.code}${s.dest?.lat},${s.dest?.lon}`, my.left); $('way').value = Math.max(0, Math.min(1, 1 - my.left / Math.max(total, my.left, 1))); }
   $('way').hidden = !my; $('eta').hidden = !my; $('goto').hidden = !!my;
   if (my) { const c = $('eta').classList; write($('etaAt'), hour(my.at)); write($('etaKm'), km(my.left)); write($('etaMin'), lasts(my.at - Date.now())); c.toggle('long', my.at - Date.now() > 36e5); }
-  else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.noRoute ? 'Itinéraire indisponible' : 'Calcul de l’itinéraire…') : leading ? 'Où va-t-on ?' : `${lead?.name ?? 'Le chef'}\nchoisit`);
-  $('goto').classList.toggle('led', !leading); $('goto').classList.toggle('two', !leading && !s.dest);
+  else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.noRoute ? 'Itinéraire indisponible' : 'Calcul de l’itinéraire…') : picks ? 'Où va-t-on ?' : `${lead?.name ?? 'Le chef'}\nchoisit`);
+  $('goto').classList.toggle('led', !picks); $('goto').classList.toggle('two', !picks && !s.dest);
   const came = s.meet ? s.members.filter(p => live(p) && metres(p, s.meet) < 150).length : 0;
-  $('sum').lastChild.textContent = !others.length ? 'Partage le code avec tes amis' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${came}/${s.members.length} arrivés` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : `Chef de file : ${lead?.name ?? ''}`;
+  $('sum').lastChild.textContent = !others.length ? 'Partage le code avec tes amis' : s.meet && me?.lat != null ? `Regroupement à ${km(metres(me, s.meet))}, ${came}/${s.members.length} arrivés` : s.dest ? `Direction ${s.dest.name}` : leading ? 'Tu es le chef de file' : picks ? `Tu es le bras droit ${of(lead?.name ?? 'ton chef')}` : `Chef de file : ${lead?.name ?? ''}`;
   // Ordre sur la route : seulement si tout le monde suit l'itinéraire.
-  const spots = path && s.members.every(live) ? s.members.map(p => ({ id: p.id, ...remaining(path, p) })) : [];
+  const road = s.members.filter(p => !pool.hidden.has(p.id)), spots = path && road.every(live) ? road.map(p => ({ id: p.id, ...remaining(path, p) })) : [];
   const line = spots.length > 1 && spots.every(x => x.off < 200) ? spots.sort((a, b) => a.left - b.left).map(x => x.id) : [];
   const place = p => (line.length ? line.indexOf(p.id) + 1 : 0), rankOf = p => (place(p) ? `${place(p)}${place(p) === 1 ? 'er' : 'e'}` : '');
   // Pastilles mises à jour sur place, sinon un appui pourrait se perdre.
   const chips = new Map([...$('strip').children].map(li => [li.dataset.id, li]));
-  others.forEach((p, i) => {
+  others.filter(p => !pool.hidden.has(p.id)).forEach((p, i) => {
     let li = chips.get(p.id); if (!li) { li = el('li'); li.dataset.id = p.id; li.append(button([dot(p), el('span')], () => find(p.id))); }
-    fresh(li, p); chips.delete(p.id); li.className = status.get(p.id) ?? ''; write(li.firstChild.lastChild, `${place(p) ? place(p) + '. ' : ''}${p.name} ${dist(p)}`);
+    fresh(li, p); chips.delete(p.id); li.className = status.get(p.id) ?? ''; write(li.firstChild.lastChild, `${place(p) ? place(p) + '. ' : ''}${p.name}${plus(pool, p)}${pool.more.has(p.id) ? ',' : ''} ${dist(p)}`);
     if ($('strip').children[i] !== li) $('strip').insertBefore(li, $('strip').children[i] ?? null);
   });
   for (const li of chips.values()) li.remove();
@@ -617,12 +630,12 @@ function paint() {
 
   if (tab === 'carte') return;
   const all = s.members.map(eta).filter(e => e), last = Math.max(...all.map(e => e.at));
-  $('destText').textContent = $('destToo').textContent = there && s.dest ? `${s.dest.name}, tu es arrivé` : !s.dest ? (leading ? 'Aucune pour l’instant' : 'Pas encore choisie') : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, ${s.noRoute ? 'itinéraire indisponible' : 'itinéraire en cours de calcul'}`;
-  write($('t-lieux'), leading ? 'Où va-t-on ?' : 'Tes lieux'); $('led').hidden = leading; $('onMap').hidden = !leading && !slotting;
-  if (!leading) write($('led'), `${lead?.name ?? 'Le chef de file'} choisit la destination du groupe. Ici, tu peux préparer tes adresses pour plus tard.`);
+  $('destText').textContent = $('destToo').textContent = there && s.dest ? `${s.dest.name}, tu es arrivé` : !s.dest ? (picks ? 'Aucune pour l’instant' : 'Pas encore choisie') : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, ${s.noRoute ? 'itinéraire indisponible' : 'itinéraire en cours de calcul'}`;
+  write($('t-lieux'), picks ? 'Où va-t-on ?' : 'Tes lieux'); $('led').hidden = picks; $('onMap').hidden = !picks && !slotting;
+  if (!picks) write($('led'), `${lead?.name ?? 'Le chef de file'} choisit la destination du groupe. Ici, tu peux préparer tes adresses pour plus tard.`);
   $('meetText').textContent = s.meet ? `${came}/${s.members.length} arrivés` : 'Aucun';
-  $('destSet').hidden = $('meetSet').hidden = !leading;
-  $('destOff').hidden = !leading || !s.dest; $('meetOff').hidden = !leading || !s.meet;
+  $('destSet').hidden = $('meetSet').hidden = !picks;
+  $('destOff').hidden = !picks || !s.dest; $('meetOff').hidden = !picks || !s.meet;
   // On met à jour les lignes au lieu de les recréer, sinon un appui sur « Retirer » pourrait se perdre.
   const rows = new Map([...$('list').children].map(li => [li.dataset.id, li]));
   for (const p of s.members) {
@@ -635,9 +648,9 @@ function paint() {
     }
     rows.delete(p.id); fresh(li, p); const called = li.firstChild.children[1].firstChild; if (called.data !== p.name) called.data = p.name; // prénom écrit en ouvrant le groupe
     li.className = `${status.get(p.id) ?? ''}${p === me ? ' me' : ''}`; li.style.setProperty('--c', colorOf(p)); li.firstChild.dataset.place = place(p) || '';
-    li.querySelector('small').hidden = p.id !== s.lead;
+    const role = li.querySelector('small'); role.hidden = ![s.lead, s.helper].includes(p.id); write(role, p.id === s.lead ? 'chef de file' : 'bras droit');
     li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
-    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : !live(p) ? (p === me && denied ? 'le groupe ne te voit pas' : p !== me && p.vague && p.lat != null ? 'GPS imprécis' : p !== me && p.lat == null && lately.has(p.id) ? `${p.online ? 'sans position' : 'sans nouvelles'} depuis ${lasting(Date.now() - lately.get(p.id).at)}` : '') : [place(p) === 1 ? 'en tête' : rankOf(p), e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
+    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : !live(p) ? (p === me && denied ? 'le groupe ne te voit pas' : p !== me && p.vague && p.lat != null ? 'GPS imprécis' : p !== me && p.lat == null && lately.has(p.id) ? `${p.online ? 'sans position' : 'sans nouvelles'} depuis ${lasting(Date.now() - lately.get(p.id).at)}` : '') : pool.rides(p) !== p.id ? `avec ${pool.rides(p) === s.me ? 'toi' : nameOf(pool.rides(p))}` : [place(p) === 1 ? 'en tête' : rankOf(p), e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
   }
   for (const li of rows.values()) li.remove();
   if ($('person').open) paintPerson();
@@ -925,7 +938,7 @@ $('pickNo').addEventListener('click', () => { slotting = null; pick(null); map.s
 $('meetSet').addEventListener('click', () => pick('meet')); $('onMap').addEventListener('click', () => (slotting || mayGo()) && pick('dest'));
 $('meetOff').addEventListener('click', () => post({ t: 'meet' })); twice($('destOff'), 'Sûr ?', () => post({ t: 'dest' }));
 for (const e of ['click', 'keydown']) $('eta').addEventListener(e, x => { if (e === 'click' || ['Enter', ' '].includes(x.key)) { x.preventDefault(); show('lieux'); } });
-for (const i of ['destSet', 'goto']) $(i).addEventListener('click', () => { show('lieux'); if (state?.lead === state?.me) $('q').focus(); });
+for (const i of ['destSet', 'goto']) $(i).addEventListener('click', () => { show('lieux'); if (able()) $('q').focus(); });
 
 /* Lieux : recherche, maison, travail, favoris, derniers. Gardés sur ce téléphone. */
 const SLOTS = { maison: 'Maison', travail: 'Travail' };
@@ -935,8 +948,9 @@ const lieux = (() => { try { const l = JSON.parse(load('lieux', '{}')); return {
 const keepPlaces = () => store('lieux', JSON.stringify(lieux));
 const same = (a, b) => metres(a, b) < 30;
 const myself = () => state?.members.find(p => p.id === state.me);
+const able = (s = state) => !!s && (s.me === s.lead || (s.helper != null && s.me === s.helper)); // chef, ou son bras droit
 function mayGo() {
-  if (state?.lead === state?.me) return true;
+  if (able()) return true;
   say(`${nameOf(state?.lead)} choisit la destination`, 'info', '', PHRASES.cheffile); return false;
 }
 // Renvoie vrai si la destination est partie.
@@ -1004,7 +1018,7 @@ function showEars(title, text, ms) { write($('ears').firstChild, title); write($
 const reply = (text, spoken = text) => { showEars(pilot(), text, Math.max(7000, text.length * 90)); speech(spoken, true); };
 const ears = new Ears({
   state: s => {
-    if (s === 'listen' || s === 'wake') { chime('info'); showEars('Je t’écoute', pending ? 'Réponds oui ou non' : state && state.lead !== state.me ? `Exemple : où est ${nameOf(state.lead)} ?` : 'Exemple : emmène-nous à Monaco', 12_000); }
+    if (s === 'listen' || s === 'wake') { chime('info'); showEars('Je t’écoute', pending ? 'Réponds oui ou non' : state && !able() ? `Exemple : où est ${nameOf(state.lead)} ?` : 'Exemple : emmène-nous à Monaco', 12_000); }
     else if (s === 'idle') { pending = null; if ($('ears').firstChild.textContent === 'Je t’écoute') showEars(pilot(), 'Je n’ai rien entendu. Appuie pour réessayer.', 4000); }
     else if (s === 'network') showEars(pilot(), 'La reconnaissance vocale a besoin du réseau.', 6000);
     else { if (load('micro', '') === 'non') store('mainslibres', ''); store('micro', 'non'); paintHands(); // deux refus : on ne redemande plus
@@ -1032,7 +1046,7 @@ async function obey(c, raw = '') {
   if (was && (c.do === 'yes' || (c.do === 'sos' && was.sos) || (c.yes && c.do !== 'go') || /^\s*(oui|ouais|vas-y|confirme)\b/i.test(raw) && c.do !== 'go')) return was();
   if (c.do === 'no' || (was && ['unknown', 'none'].includes(c.do))) return reply(PHRASES.annule);
   if (c.do === 'go') {
-    if (s.lead !== s.me) return reply(PHRASES.cheffile);
+    if (!able(s)) return reply(PHRASES.cheffile);
     if (c.slot) return lieux[c.slot] ? arrive(lieux[c.slot]) : reply(PHRASES.maison);
     showEars(pilot(), `Je cherche ${c.place}…`, 12_000);
     let list; try { list = await places(c.place); } catch { return reply('La recherche ne répond pas.', PHRASES.reseau); }
@@ -1049,7 +1063,7 @@ async function obey(c, raw = '') {
     find(p.id); return reply(`${p.name} est à ${km(Math.max(10, metres(me, p)))} de toi`);
   }
   if (c.do === 'status') { if (s.members.length === 1) return reply(PHRASES.seul); return reply(s.members.every(p => p === me || (live(p) && !status.has(p.id)) || status.get(p.id) === 'ok') ? PHRASES.complet : PHRASES.manque); }
-  if (c.do === 'clear') { if (s.lead !== s.me) return reply(PHRASES.cheffile); if (post({ t: 'dest' })) reply(PHRASES.retire); return; }
+  if (c.do === 'clear') { if (!able(s)) return reply(PHRASES.cheffile); if (post({ t: 'dest' })) reply(PHRASES.retire); return; }
   if (c.do === 'stop') { if (s.vote) return reply(PHRASES.vote); if (post({ t: 'vote', k: c.k })) reply(`Je propose un arrêt : ${STOPS[c.k]}`, PHRASES.propose); return; }
   if (solo && c.do === 'sos') urgence();
   if (solo && ['hazard', 'say', 'stop', 'sos'].includes(c.do)) return reply(c.do === 'sos' ? 'Tu roules seul, personne ne serait prévenu. En cas de danger, appelle le 112.' : 'Tu roules seul pour l’instant. Ouvre un groupe pour prévenir tes amis.', PHRASES.seul);
@@ -1170,18 +1184,37 @@ $('alert').addEventListener('click', e => { if (!e.target.closest('button')) ale
 let person = null;
 const them = () => state?.members.find(p => p.id === person);
 let unarm;
-function openPerson(id) { if (id === state?.me) return openProfile(); person = id; unarm(); if (!demo && S.key) loadFriends().then(() => { if ($('person').open) paintPerson(); }).catch(() => {}); const p = them(); if (!p) return; write($('personNote'), personNote(p)); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
+function openPerson(id) { if (id === state?.me) return openProfile(); person = id; unarm(); if (!demo && S.key) loadFriends().then(() => { if ($('person').open) paintPerson(); }).catch(() => {}); const p = them(); if (!p) return; unarmLead(); write($('personNote'), personNote(p)); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
 function paintPerson() {
   const p = them(); if (!p) return void $('person').close();
   const f = p.uid && S.friends.find(x => x.code === p.uid);
   const w = !live(p) && lately.get(p.id); $('personLast').hidden = !w; if (w) write($('personLast'), p.online ? `Connecté, mais sans position depuis ${lasting(Date.now() - w.at)}.` : `Sans nouvelles depuis ${lasting(Date.now() - w.at)}. Son écran est peut-être verrouillé, ou le réseau absent.`);
-  write($('personSee'), w ? 'Dernier endroit connu' : 'Voir sur la carte'); $('personGo').hidden = !w || demo || state.lead !== state.me;
-  $('personSee').hidden = p.lat == null && !w; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me || !!p.boss; paintRespect(p); const t = personNote(p); if (t || /^(Personne bloquée|Micro)/.test($('personNote').textContent)) write($('personNote'), t);
+  write($('personSee'), w ? 'Dernier endroit connu' : 'Voir sur la carte'); $('personGo').hidden = !w || demo || !able();
+  $('personSee').hidden = p.lat == null && !w; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me || !!p.boss; paintRole(p); paintRide(p); paintRespect(p); const t = personNote(p); if (t || /^(Personne bloquée|Micro)/.test($('personNote').textContent)) write($('personNote'), t);
 }
 $('personSee').addEventListener('click', () => { $('person').close(); find(person); });
 $('personGo').addEventListener('click', () => { const w = lately.get(person), p = them(); if (!w || !p) return; $('person').close(); if (post({ t: 'dest', name: `Dernier endroit de ${p.name}`, lat: w.lat, lon: w.lon })) show('carte'); /* pas `travel` : ce lieu n'entre pas dans les lieux récents */ });
 $('personWrite').addEventListener('click', () => { const p = them(); $('person').close(); openChat(S.friends.find(x => x.code === p?.uid) ?? { code: 'DEMO' + p?.id, name: p?.name, skin: p?.skin }); });
 $('personAdd').addEventListener('click', async () => { const p = them(); if (!p) return; $('personAdd').disabled = true; write($('personNote'), await addFriend(p.uid)); $('personAdd').disabled = false; if (them()) paintPerson(); });
+// Rôles : le chef confie le choix du trajet à un passager, ou toute la tête du groupe. Absents si le serveur ne les connaît pas.
+function paintRole(p) {
+  const on = state.helper === p.id, off = demo || solo || state.helper === undefined || state.lead !== state.me; $('roles').hidden = off; if (off) return;
+  $('roleHelper').setAttribute('aria-pressed', on); $('roleLead').hidden = !p.online;
+  write($('roleNote'), on ? `${p.name} peut choisir la destination et le regroupement à ta place.` : 'Bras droit : un passager choisit où va le groupe pendant que tu conduis.');
+}
+// « Je suis dans sa voiture » : proposé si aucun des deux n'est déjà passager ailleurs, ou n'a de passager à moi.
+function paintRide(p) {
+  const me = myself(), mine = me?.ride === p.id, hers = p.ride === state.me, b = $('personRide');
+  b.hidden = demo || solo || state.helper === undefined || !(mine || hers || (!me?.ride && !p.ride && !state.members.some(x => x.ride === state.me)));
+  write(b, mine ? `Je ne suis plus avec ${p.name}` : hers ? `${p.name} n’est pas dans ma voiture` : 'Je suis dans sa voiture');
+}
+$('personRide').addEventListener('click', () => {
+  const me = myself(), p = them(); if (!me || !p) return; const mine = me.ride === p.id, hers = p.ride === me.id;
+  if (!mine && !hers && me.lat != null && p.lat != null && metres(me, p) > 300) return write($('personNote'), `${p.name} est trop loin d’ici. Réessaie quand vous êtes ensemble.`);
+  if (post(hers ? { t: 'ride', off: p.id } : { t: 'ride', id: mine ? null : p.id })) $('person').close();
+});
+$('roleHelper').addEventListener('click', () => post({ t: 'helper', id: state.helper === person ? null : person }));
+const unarmLead = twice($('roleLead'), 'Appuie encore', () => { post({ t: 'lead', id: person }); $('person').close(); });
 unarm = twice($('personOut'), 'Appuie encore pour exclure', () => { post({ t: 'kick', id: person }); $('person').close(); });
 
 respect({ say, send: m => post(m), state: () => state, person: them, alone: () => demo || solo, hush: () => { endTalk(true); if (party?.mic) setMic(false); }, forgetLines: ids => groupForget(ids), paint: () => { if ($('person').open) { write($('personNote'), personNote(them())); paintPerson(); } paintParty(); } });

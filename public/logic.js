@@ -50,6 +50,16 @@ export function ahead(me, h) {
 export const live = p => p.online && p.lat != null && p.age < STALE_MS;
 
 // Compare deux instants et dit ce qui vient de changer.
+// Plusieurs téléphones dans une voiture : un seul est montré. `rides(p)` dit dans quelle voiture est quelqu'un,
+// `hidden` qui ne pas montrer, `more` combien de personnes en plus. On remontre un passager si son conducteur n'a plus de position, ou s'il demande de l'aide.
+export function carpool(s) {
+  const by = new Map(s.members.map(p => [p.id, p])), me = by.get(s.me), rides = p => (by.has(p.ride) ? p.ride : p.id), hidden = new Set(), more = new Map();
+  for (const p of s.members) {
+    const face = me && live(me) && rides(me) === rides(p) ? me : by.get(rides(p)); // dans ma voiture, c'est moi qu'on montre
+    if (p !== face && p !== me && !p.sos && live(face)) { hidden.add(p.id); more.set(face.id, (more.get(face.id) ?? 0) + 1); }
+  }
+  return { rides, hidden, more, cars: new Set(s.members.map(rides)).size };
+}
 // `status` garde l'état de chacun : ok | far | lost. On ne redevient « ok » qu'à 80 %
 // de la limite, sinon quelqu'un pile à la limite déclencherait des alertes en boucle.
 // `ms` : durée à confirmer avant de dire que quelqu'un a décroché (feu rouge, péage).
@@ -60,6 +70,9 @@ export function watch(status, state, ms = 0, now = Date.now()) {
   for (const p of state.members) {
     const was = status.get(p.id);
     let is = was ?? 'ok', d = null;
+    // Une seule alerte par voiture : le passager se tait si son conducteur est suivi ; il compte pour lui si le téléphone du conducteur s'est tu.
+    const d0 = p.ride && state.members.find(x => x.id === p.ride);
+    if (d0 ? live(d0) || !live(p) : !live(p) && state.members.some(x => x.ride === p.id && live(x))) { status.delete(p.id); status.since?.delete(p.id); continue; }
     if (p.lat == null) continue;
     if (!live(p)) is = 'lost';
     else if (p.id === state.lead) is = 'ok';
