@@ -65,6 +65,18 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (tooMany((typing ? '~' : '?') + network(address(req)), typing ? 200 : 40)) return json(429, []);
         try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')), typing)); } catch (e) { console.error('recherche', e.message); return json(502, []); }
       }
+      // Avant d'entrer : qui invite, et le groupe existe-t-il encore ? Mêmes freins que pour entrer, pour ne pas aider à deviner les codes.
+      if (path === '/api/apercu') {
+        const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), who = network(address(req));
+        if (req.method !== 'POST' || !sameOrigin(req)) return res.writeHead(403).end();
+        if (tooMany('^' + who, 120) || (tries.get(who)?.until > Date.now() && tries.get(who).n >= joinsPerMinute)) return json(429, { why: 'slow' });
+        let b; try { b = await readBody(req, 200); } catch { return json(400, { why: 'illisible' }); }
+        const g = groups.get(text(b.code).toUpperCase());
+        if (!g) { tooMany(who, joinsPerMinute); return json(404, { why: 'code' }); }
+        if (g.closed) return json(403, { why: 'closed' });
+        if (g.members.size >= MAX_MEMBERS) return json(403, { why: 'full' });
+        return json(200, { host: g.members.get(g.lead)?.name ?? 'Un ami', n: g.members.size });
+      }
       if (path === '/api/ask') {
         const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), who = network(address(req));
         if (req.method !== 'POST' || !sameOrigin(req)) return res.writeHead(403).end();

@@ -3,7 +3,7 @@ import { metres } from './logic.js';
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
   create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
-  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; this.open(); this.locate(); }
+  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
   open() {
     const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
     const ws = this.ws = new WebSocket(url);
@@ -25,7 +25,7 @@ export class Live {
         this.hello = { ...this.hello, t: 'join', code: m.code, token: m.token };
         if (!this.leaving) this.keep();
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
-        this.on.link(true);
+        this.on.link(true); if (!this.vis) this.locate();
         if (this.last && Date.now() - this.fix < 60_000) this.send(this.last);
         if (this.urgent) this.send(this.urgent);
       } else if (m.t === 'state') {
@@ -64,7 +64,7 @@ export class Live {
     if (this.geo != null) navigator.geolocation.clearWatch(this.geo);
     this.geo = navigator.geolocation.watchPosition(p => {
       const c = p.coords, now = Date.now();
-      this.on.gps(true); this.fix = now;
+      this.denied = false; this.on.gps(true); this.fix = now;
       if (c.accuracy == null || c.accuracy < 100) this.on.fix({ lat: c.latitude, lon: c.longitude });
       if (now - (this.sent ?? 0) < 900) return;
       this.sent = now;
@@ -75,13 +75,15 @@ export class Live {
       this.was = { ...here, at: now };
       this.last = { t: 'pos', ...here, speed: v, heading: dir };
       if (this.id) this.send(this.last);
-    }, e => { if (e.code !== 3) this.last = null; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
+    }, e => { if (e.code !== 3) this.last = null; this.denied = e.code === 1; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
   }
   locate() {
     this.follow(); this.awake();
     // Écran verrouillé, le téléphone coupe le GPS : on le relance au retour.
     this.vis = () => { if (document.visibilityState === 'visible') { this.awake(); this.follow(); } };
     document.addEventListener('visibilitychange', this.vis);
+    // Refusée puis accordée sans quitter la page : on repart tout seul.
+    navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (this.over || this.leaving) return; this.perm = p; p.onchange = () => { if (this.denied && p.state !== 'denied') this.follow(); }; }).catch(() => {});
     // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
     this.beat = setInterval(() => { if (this.last && this.id && Date.now() - this.sent > 8000 && Date.now() - this.fix < 60_000 && document.visibilityState === 'visible') { this.sent = Date.now(); this.send(this.last); } }, 4000);
@@ -101,7 +103,7 @@ export class Live {
     this.ws?.close();
   }
   quiet() {
-    clearInterval(this.beat);
+    clearInterval(this.beat); if (this.perm) this.perm.onchange = null;
     navigator.geolocation.clearWatch(this.geo);
     document.removeEventListener('visibilitychange', this.vis);
     this.lock?.release?.().catch(() => {});

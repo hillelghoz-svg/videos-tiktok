@@ -23,6 +23,8 @@
   <img id="brand" src="img/nom.webp?v=1" alt="Rallypote" width="808" height="250">
   <form id="start" autocomplete="off">
     <h1>Roulez groupés,<br>sans perdre personne</h1>
+    <div id="guest" hidden><h1 id="guestT"></h1><p id="guestN" role="status"></p></div>
+    <div id="deadBox" hidden><button id="deadRetry" class="main" type="button">Réessayer</button><button id="deadCode" type="button">Entrer un code</button><button id="deadAlone" type="button">Continuer seul</button></div>
     <label for="name">Ton prénom</label>
     <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
     <details id="mycar"><summary><span id="carNow"></span><b>Mon véhicule</b></summary>
@@ -36,6 +38,8 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
+    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. <span id="dealLaw">En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
+    <button id="others" type="button" class="link" hidden>Autres choix</button>
     <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
     <div class="trio"><button id="outingsOpen" type="button"><i data-i="sorties"></i>Sorties</button><button id="history" type="button"><i data-i="trajets"></i>Trajets</button><button type="button" data-open="ranking"><i data-i="trophee"></i>Classement</button><button type="button" data-open="friends"><i data-i="amis"></i>Amis<i class="badge count" hidden></i></button></div>
     <button id="install" type="button" hidden>Installer sur mon téléphone</button>
@@ -55,7 +59,7 @@
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
     <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">Je suis prêt</button></div>
     <button id="backHome" type="button" hidden><i data-i="convoi"></i><span></span></button>
-    <div id="warn" role="status" hidden></div>
+    <div id="warn" role="status" hidden><span></span><button id="warnHow" type="button" hidden>Comment faire</button></div>
   </header>
   <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
   <div id="tools">
@@ -96,6 +100,7 @@
   <section class="page" id="p-lieux" aria-labelledby="t-lieux" hidden>
     <h2 id="t-lieux" tabindex="-1">Où va-t-on ?</h2>
     <div class="goal"><span><b>Destination</b><span id="destText"></span></span><button id="destOff" type="button" aria-label="Retirer la destination">Retirer</button></div>
+    <p id="led" class="note" hidden></p>
     <form id="find"><label for="q" class="sr">Adresse ou lieu</label><input id="q" type="search" placeholder="Adresse, ville, lieu" maxlength="100" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"><button type="submit">Chercher</button></form>
     <p id="findNote" class="note" role="status"></p>
     <ul id="found" class="places"></ul>
@@ -111,6 +116,7 @@
   <section class="page" id="p-convoi" aria-labelledby="t-convoi" hidden>
     <h2 id="t-convoi" tabindex="-1">Ton groupe</h2>
     <div id="soloBox"></div>
+    <ul id="list" aria-label="Dans le groupe"></ul>
     <div id="bigcode"></div>
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
@@ -130,12 +136,11 @@
     <fieldset id="limits"><legend>Alerter si quelqu'un est à plus de</legend></fieldset>
     <p id="limitNote" class="note"></p>
     </details>
+    <div id="leaveGroup"><p class="note">Les autres continuent sans toi. Ta position s’arrête tout de suite.</p></div>
   </section>
 
   <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
     <h2 id="t-amis" tabindex="-1">Amis</h2>
-    <h3 class="among">Dans le groupe</h3>
-    <ul id="list"></ul>
     <h3>Prochaines sorties</h3>
     <div class="outings"></div>
     <button type="button" data-plan>Prévoir une sortie</button>
@@ -172,13 +177,33 @@
     <button id="install2" type="button" hidden>Installer sur mon téléphone</button>
     <button id="tripsOpen" type="button">Mes trajets</button>
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
-    <button id="leave" type="button">Terminer le trajet</button>
+    <div id="leaveSolo"><button id="leave" type="button">Terminer le trajet</button></div>
+    <p class="law"><a href="regles.html" target="_blank" rel="noopener">Règles</a><a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a><a href="suppression.html" target="_blank" rel="noopener">Supprimer mes données</a></p>
     <p class="note">Les voix du GPS sont des voix de synthèse.</p>
   </section>
   <div id="ears" role="status" hidden><b></b><span></span><button type="button" id="earsOff" aria-label="Arrêter l'écoute"></button></div>
   <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
 </section>
 
+<dialog id="accord" aria-labelledby="accordT">
+  <h2 id="accordT">Avant de rouler</h2>
+  <ul>
+    <li><i data-i="carte"></i><span><b>Ta position</b>Elle sert à te guider, avec un service de cartes extérieur. En groupe, les autres la voient jusqu’à ce que tu quittes.</span></li>
+    <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. On te demandera à ce moment-là.</span></li>
+    <li><i data-i="amis"></i><span><b>Le respect</b>Pas d’insultes ni de menaces. Au volant, laisse un passager toucher l’écran.</span></li>
+  </ul>
+  <button id="accordYes" class="main" type="button">J’accepte</button>
+  <button id="accordNo" type="button">Pas maintenant</button>
+  <p class="note">En acceptant, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</p>
+</dialog>
+<dialog id="place" aria-labelledby="placeT">
+  <div class="top"><h2 id="placeT">Autoriser ta position</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <ol id="placeSteps"></ol>
+  <p id="placeNote" class="note" role="status"></p>
+  <button id="placeRetry" class="main" type="button">Réessayer</button>
+  <button id="placeSkip" type="button">Continuer sans ma position</button>
+  <p class="note">Passager ? Tu peux rester dans le groupe sans être vu.</p>
+</dialog>
 <dialog id="outingsBox" aria-labelledby="obT">
   <div class="top"><h2 id="obT">Sorties prévues</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="outings"></div>
