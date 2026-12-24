@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nom">Rallypote</string>
-    <string name="oreille">Rallypote : titre de la musique</string>
     <color name="nuit">#0d1022</color>
     <color name="rose">#ff4d6d</color>
     <style name="Nuit" parent="@android:style/Theme.Material.NoActionBar">

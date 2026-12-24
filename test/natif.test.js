@@ -29,10 +29,9 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     assert.equal(await a.isHidden('#stop'), true, 'seul et sans destination : rien à quitter'); assert.equal(await a.isHidden('#install2'), true, 'déjà installée');
 
     // Musique : le bandeau suit le lecteur du téléphone et le commande.
-    await tell(a, { e: 'musique', joue: true, titre: 'Nightcall', artiste: 'Kavinsky', apps: ['spotify'], acces: true }); await shown(a, '#lecteur'); assert.match(await a.textContent('#lecteur'), /Nightcall/);
+    await tell(a, { e: 'musique', apps: ['spotify'] }); await shown(a, '#lecteur'); assert.match(await a.textContent('#lecteur'), /Ta musique/);
     await a.click('#lecteur .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture');
     await a.click('#lecteur .song'); await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
-    await tell(a, { e: 'musique', joue: false, apps: [], acces: true }); await a.waitForSelector('#lecteur', { state: 'hidden' });
 
     // Voix du téléphone : l'état « en train de parler » suit ses réponses.
     assert.equal(await a.evaluate(async () => { const u = new SpeechSynthesisUtterance('Tourne à droite'); u.volume = .5; const end = new Promise(r => { u.onend = r; }); speechSynthesis.speak(u); const during = speechSynthesis.speaking; await end; return during && !speechSynthesis.speaking; }), true);

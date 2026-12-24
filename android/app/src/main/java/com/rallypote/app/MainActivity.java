@@ -69,12 +69,12 @@ public class MainActivity extends Activity {
     private PictureInPictureParams petit() {
         Page p = Page.prends(this); List<RemoteAction> l = new ArrayList<>();
         l.add(new RemoteAction(Icon.createWithResource(this, R.drawable.ic_off), "Éteindre", "Éteindre Rallypote", RouteService.action(this, RouteService.ETEINDRE)));
-        l.add(new RemoteAction(Icon.createWithResource(this, R.drawable.ic_musique), p.joue ? "Pause" : "Lecture", p.joue ? "Mettre la musique en pause" : "Lancer la musique", RouteService.action(this, RouteService.MUSIQUE)));
+        l.add(new RemoteAction(Icon.createWithResource(this, R.drawable.ic_musique), "Musique", "Lecture ou pause de la musique", RouteService.action(this, RouteService.MUSIQUE)));
         PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(2, 3)).setActions(l);
         if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(RouteService.marche() && !sansPetit).setSeamlessResizeEnabled(false);
         return b.build();
     }
-    /** À rappeler quand le trajet commence ou finit, et quand la musique change. */
+    /** À rappeler quand le trajet commence ou finit. */
     void reduction() { if (boite != null && peut() && !isFinishing()) try { setPictureInPictureParams(petit()); } catch (RuntimeException e) { /* fenêtre en train de se fermer */ } }
     /** Partage, réglages, photo : on revient tout de suite, pas de petite carte (Android 12L l'ouvrirait et fermerait les fiches). */
     private boolean sansPetit;

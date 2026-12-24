@@ -52,12 +52,11 @@ class Page {
 
     static Page prends(Context c) { if (seule == null) seule = new Page(c.getApplicationContext()); return seule; }
     static Page ouverte() { return seule; }
-    static void surMusique() { new Handler(Looper.getMainLooper()).post(() -> { if (seule != null) seule.musique.etat(); }); }
 
     final Context c; final Voix voix; final Musique musique;
     private final MutableContextWrapper enveloppe; private final Handler main = new Handler(Looper.getMainLooper());
     WebView web; MainActivity ecran; // null : plus d'écran, mais la page vit
-    boolean prete, panne, allume, micro, fond, mini, joue; private String lien; // lien touché avant que la page soit prête
+    boolean prete, panne, allume, micro, fond, mini; private String lien; // lien touché avant que la page soit prête
     String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute, veutGps;
     private ValueCallback<Uri[]> fichier;
     private Runnable arret; private boolean reprise; private final Runnable muette = this::enPanne; private long mort; private int morts;
@@ -97,7 +96,6 @@ class Page {
     }
     void surFond(boolean on) { if (fond == on) return; fond = on; envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); if (veutGps && situe()) { if (RouteService.marche()) RouteService.reprends(); else suis(); } } }
     void surMini(boolean on) { if (mini == on) return; mini = on; envoie("mini", "on", on); }
-    void surLecture(boolean on) { if (joue == on) return; joue = on; if (ecran != null) ecran.reduction(); }
     void recharge() { panne = false; if (ecran != null) ecran.panne(false); web.loadUrl(adresse()); main.removeCallbacks(muette); main.postDelayed(muette, 25_000); }
     void ouvre(Uri u) {
         String f = u == null ? null : u.getEncodedFragment(); if (f == null || f.isEmpty() || f.length() > 200) return; lien = "#" + f;
@@ -141,7 +139,7 @@ class Page {
             case "taire": voix.taire(); break;
             case "ecoute": veutEcoute = on; if (on && !a(Manifest.permission.RECORD_AUDIO)) demande("micro", new String[]{Manifest.permission.RECORD_AUDIO}, () -> { if (!veutEcoute) return; if (a(Manifest.permission.RECORD_AUDIO)) voix.ecoute(true); else envoie("sourd", "erreur", "not-allowed"); }); else voix.ecoute(on); break;
             case "baisse": voix.baisse(on); break;
-            case "musique": switch (m.getString("fait")) { case "etat": musique.etat(); break; case "acces": musique.demander(d); break; case "ouvre": musique.ouvre(m.getString("app"), d); break; default: musique.fait(m.getString("fait")); } break;
+            case "musique": switch (m.getString("fait")) { case "etat": musique.etat(); break; case "ouvre": musique.ouvre(m.getString("app"), d); break; default: musique.fait(m.getString("fait")); } break;
             case "partage": lance(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TITLE, m.optString("titre")).putExtra(Intent.EXTRA_TEXT, m.getString("texte")), null)); break;
             case "copie": copie(m.getString("texte")); break;
             case "fichier": fichier(m); break;
@@ -202,7 +200,7 @@ class Page {
     void eteindre() { if (!prete) { fini(); return; } if (arret != null) return; arret = this::fini; c.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "rallypote:fin").acquire(6000); main.postDelayed(arret, 4000); envoie("eteindre"); }
     void fini() {
         if (arret != null) main.removeCallbacks(arret); arret = null; RouteService.arrete(c); c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE);
-        voix.fini(); musique.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
+        voix.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
     }
 
     void choisis(ValueCallback<Uri[]> r, Intent i) { if (fichier != null) fichier.onReceiveValue(null); fichier = r; if (ecran == null || !ecran.fichier(i.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))) { r.onReceiveValue(null); fichier = null; } }

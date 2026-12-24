@@ -61,9 +61,9 @@ Le dossier `android/` contient l'application Android (Java, sans bibliothèque).
 
 - `RouteService` garde GPS, réseau et groupe en vie quand l'application est réduite ou l'écran éteint, avec une notification permanente et son bouton « Éteindre » ;
 - `MainActivity` montre la petite carte par-dessus les autres applications (« picture-in-picture ») ;
-- `Musique` commande le lecteur déjà ouvert (Spotify, Deezer…). Le titre et la pochette demandent l'accès aux notifications, facultatif ; `Oreille` est vide exprès, aucune notification n'est lue ;
+- `Musique` commande le lecteur déjà ouvert (Spotify, Deezer…). Pas de titre affiché : il faudrait l'accès aux notifications, et Play Protect bloque alors l'installation à la main ; `Oreille` est vide exprès, aucune notification n'est lue ;
 - `Page` tient la page et le pont : la page envoie `{ t: … }` par `RallypoteNatif.dire`, le téléphone répond par `natifRecoit({ e: … })`. Le pendant côté site est `public/natif.js`. Un message inconnu est ignoré des deux côtés : le site peut avancer plus vite que l'application installée.
 
 Compiler : `cd android && gradle assembleRelease` (JDK 17 ou plus, SDK Android 36). Signature : `RALLYPOTE_CLE` (chemin du fichier de clé) et `RALLYPOTE_PASSE`, jamais dans ce dépôt, qui est public. Avec la clé, définir sur le serveur `ANDROID_PAQUET=com.rallypote.app` et `ANDROID_EMPREINTES` (empreintes SHA-256) pour que les invitations s'ouvrent dans l'application.
 
-Play Store : déclarer les services au premier plan « position » et « micro », avec une vidéo pour chacun montrant la personne qui lance l'action, et décrire le lecteur de musique (accès aux notifications) dans la fiche et les notes pour l'examinateur. La position exacte se déclare à partir de l'API 37.
+Play Store : déclarer les services au premier plan « position » et « micro », avec une vidéo pour chacun montrant la personne qui lance l'action. La position exacte se déclare à partir de l'API 37.
