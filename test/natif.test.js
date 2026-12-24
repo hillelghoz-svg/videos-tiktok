@@ -31,7 +31,7 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     // Musique : le bandeau suit le lecteur du téléphone et le commande.
     await tell(a, { e: 'musique', joue: true, titre: 'Nightcall', artiste: 'Kavinsky', apps: ['spotify'], acces: true }); await shown(a, '#lecteur'); assert.match(await a.textContent('#lecteur'), /Nightcall/);
     await a.click('#lecteur .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture');
-    await a.click('#music'); await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
+    await a.click('#lecteur .song'); await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
     await tell(a, { e: 'musique', joue: false, apps: [], acces: true }); await a.waitForSelector('#lecteur', { state: 'hidden' });
 
     // Voix du téléphone : l'état « en train de parler » suit ses réponses.
