@@ -74,7 +74,7 @@ export class CarMap {
     this.prefs = prefs; this.day = false;
     this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
+    this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, 2) });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
     this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
