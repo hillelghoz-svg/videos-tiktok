@@ -26,16 +26,19 @@ export function unpack(b) {
   for (let n = 0; n < f.length; n++) { const x = b[3 + (n >> 1)]; next(s, n & 1 ? x & 15 : x >> 4); f[n] = s.v / 32768; }
   return f;
 }
-// Laisse passer la voix et retient le bruit de fond : le seuil suit le bruit de la voiture.
+// Laisse passer la voix et retient le bruit de fond. Le niveau se mesure au-dessus de 300 Hz (vent, moteur et basses sont en dessous)
+// et se compare au moment le plus calme des 3 dernières secondes : une voix a des creux, la route et la radio presque pas.
 // Paquets de 0,1 s ; on garde les deux d'avant (début du mot) et 0,6 s après (fin de phrase).
+const LOW = 1 - Math.exp(-2 * Math.PI * 300 / 16000);
 export class Gate {
-  constructor() { this.floor = .004; this.left = 0; this.back = []; this.i = 0; }
-  // heard : quelqu'un d'autre parle dans le haut-parleur, on exige une voix plus nette pour ne pas renvoyer son écho.
-  push(f, heard = false) {
-    let e = 0; for (const x of f) e += x * x; const level = Math.sqrt(e / f.length);
-    this.floor = level < this.floor ? this.floor * .8 + level * .2 : Math.min(.05, this.floor * 1.012 + .00002);
-    const was = this.left > 0; if (level > Math.max(heard ? .03 : .012, this.floor * (heard ? 4 : 2.6))) this.left = 7; else if (this.left) this.left--;
-    if (!this.left) { this.back = [...this.back, f].slice(-2); return []; }
+  constructor() { this.last = []; this.left = 0; this.back = []; this.i = this.a = this.b = 0; }
+  // heard : un ami parle dans le haut-parleur, on exige une voix plus nette pour ne pas renvoyer son écho.
+  // gps : l'application parle ; une porte fermée le reste, mais celui qui parlait déjà n'est pas coupé.
+  push(f, heard = false, gps = false) {
+    let e = 0; for (const x of f) { this.a += LOW * (x - this.a); const y = x - this.a; this.b += LOW * (y - this.b); e += (y - this.b) ** 2; }
+    const level = Math.sqrt(e / f.length), was = this.left > 0, near = heard || gps; this.last = [...this.last, level].slice(-30);
+    if (level > Math.max(near ? .015 : .006, Math.min(...this.last) * (near ? 5.2 : 3.4)) && (was || !gps)) this.left = 7; else if (this.left) this.left--;
+    if (!this.left) { this.back = gps ? [] : [...this.back, f].slice(-2); return []; }
     const list = was ? [f] : [...this.back, f]; this.back = [];
     return list.map(x => { const p = pack(x, this.i); this.i = p.i; return p.bytes; });
   }

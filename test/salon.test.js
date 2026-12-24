@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { startServer } from '../server.js';
 import { Gate, pack, unpack } from '../public/salon.js';
+import { Talk } from '../public/talk.js';
 const wait = ms => new Promise(r => setTimeout(r, ms)), tone = (a, n = 1600, f = 220) => Float32Array.from({ length: n }, (_, i) => a * Math.sin(i * 2 * Math.PI * f / 16000));
 test('salon : le son compressé reste fidèle, et tient dans la moitié de la place', () => {
   const t = tone(.4), a = pack(t), b = pack(t, a.i), back = unpack(b.bytes); assert.equal(b.bytes.length, 803);
@@ -14,6 +15,19 @@ test('salon : le bruit de la route n’est pas envoyé, la voix oui', () => {
   for (let i = 0; i < 60; i++) n += g.push(noise()).length; assert.ok(n < 10, 'bruit envoyé : ' + n);
   n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2)).length; assert.equal(n, 12); // les deux paquets d'avant partent aussi
   n = 0; for (let i = 0; i < 20; i++) n += g.push(noise()).length; assert.ok(n <= 7);
+});
+test('salon : radio continue et vent grave retenus, voix du GPS aussi, sans couper qui parle déjà', () => {
+  const f = 1600, radio = i => tone(.08, f, 500 + i % 3 * 90), wind = () => tone(.3, f, 40); let g = new Gate(), n = 0;
+  for (let i = 0; i < 100; i++) { const k = g.push(radio(i)).length; if (i > 40) n += k; } assert.equal(n, 0, 'radio');
+  g = new Gate(); for (let i = 0; i < 10; i++) g.push(tone(.001)); n = 0; for (let i = 0; i < 40; i++) n += g.push(wind()).length; assert.equal(n, 0, 'vent');
+  g = new Gate(); const calm = () => { for (let i = 0; i < 12; i++) g.push(tone(.001)); }; calm();
+  n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2), false, true).length; assert.equal(n, 0, 'GPS envoyé');
+  calm(); assert.equal(g.push(tone(.2)).length, 3); n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2), false, true).length; assert.equal(n, 10, 'phrase coupée');
+});
+test('salon : le retard se rattrape dans les silences, jamais sur la voix ni juste avant un mot', () => {
+  const t = new Talk({ currentTime: 0 }), calm = tone(.002), rise = calm.map((x, i) => i > 1200 ? x * 15 : x); t.next.set(32, .3);
+  assert.deepEqual([tone(.2), calm, calm, rise, tone(.2)].map(f => t.late(32, f)), [false, false, true, false, false]);
+  t.next.set(32, .1); assert.deepEqual([calm, calm].map(f => t.late(32, f)), [false, false]); // plus de retard : on garde tout
 });
 test('salon : on entend ceux qui ont le micro ouvert, sauf ceux qu’on a coupés', async () => {
   const s = await startServer({ base: null, tickMs: 30 });
