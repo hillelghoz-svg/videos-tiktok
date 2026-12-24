@@ -190,6 +190,14 @@ export class CarMap {
     if (Math.abs(at.lng - lon) + Math.abs(at.lat - lat) < 2e-7 && Math.abs(m.getZoom() - want.zoom) < .002 && Math.abs(turn(m.getBearing(), want.bearing)) < .05 && Math.abs(m.getPitch() - want.pitch) < .01 && Object.keys(want.padding).every(k => Math.abs((pad[k] ?? 0) - want.padding[k]) < .5)) return;
     m.jumpTo(want);
   }
+  // Ma voiture. À plat : vue de dessus, posée sur la carte. En relief : vraie vue de derrière, dessinée sous 24 angles, debout face à l'écran ; la vue de dessus, écrasée par l'inclinaison, semblait se cabrer.
+  pose(c) {
+    const up = this.map.getPitch() > 25;
+    if (c.up !== up) { c.up = up; c.turned = c.view = null; c.el.classList.toggle('up', up); c.m.setPitchAlignment(up ? 'viewport' : 'map'); c.m.setRotationAlignment(up ? 'viewport' : 'map'); if (up) c.m.setRotation(0); }
+    if (!up) { if (c.turned == null || Math.abs(turn(c.h, c.turned)) >= .05) c.m.setRotation(c.turned = c.h); return; }
+    const a = ((c.h - this.map.getBearing()) % 360 + 360) % 360; if (c.view != null && Math.abs(turn(a, c.view * 15)) < 9) return; // un peu de marge : pas d'hésitation entre deux angles
+    c.view = Math.round(a / 15) % 24; const s = c.el.style; s.setProperty('--a', c.view * 15 + 'deg'); s.setProperty('--x', c.view % 6); s.setProperty('--y', Math.floor(c.view / 6));
+  }
   tick(dt) {
     if (this.covered()) { this.slept = true; return; }
     const k = this.slept ? 1 : 1 - Math.exp(-dt * 5); this.slept = false;
@@ -199,7 +207,7 @@ export class CarMap {
       c.lat += (to.lat - c.lat) * (jump ? 1 : k); c.lon += (to.lon - c.lon) * (jump ? 1 : k);
       if (c.to.heading != null) c.h += turn(c.h, c.to.heading) * k * .6;
       if (Math.abs(c.lat - (c.at?.[1] ?? 99)) + Math.abs(c.lon - (c.at?.[0] ?? 999)) > 1e-7) c.m.setLngLat(c.at = [c.lon, c.lat]);
-      if (c.mine) { if (!(Math.abs(turn(c.h, c.turned)) < .05)) c.m.setRotation(c.turned = c.h); me = c; }
+      if (c.mine) { this.pose(c); me = c; }
     }
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche

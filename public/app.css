@@ -504,6 +504,10 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 
 /* Voiture à l'échelle de la carte */
 .car.me{width:46px;height:46px}.car.me .veh{width:40px;height:40px}.car.me i{inset:0}
+.t-auto{--r:url(img/r-auto.webp?v=1)}.t-van{--r:url(img/r-van.webp?v=1)}.t-moto{--r:url(img/r-moto.webp?v=1)}.t-scoot{--r:url(img/r-scoot.webp?v=1)}
+/* En relief : planche de 6 × 4 vues ; le sol sous la voiture est aux 62 % de la hauteur. */
+.car.me.up .veh{width:88px;height:88px;margin:-21px;translate:0 -10.5px;background:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat,var(--c,#fff);-webkit-mask:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat;mask:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat;background-blend-mode:multiply}.car.me.up i{transform:scale(1.25,.75)}
+.car.me.up::before{content:'';position:absolute;inset:0;margin:auto;width:26px;height:62px;border-radius:9px;background:#000c;filter:blur(3px);transform:scaleY(.59) rotate(var(--a,0deg))}.car.me.up:has(.t-moto,.t-scoot)::before{width:13px;height:58px}
 /* Seul au volant : rien que la carte et la recherche */
 .boot #start>*:not(h1,#err){display:none}
 .solo :is(.pills,#talk,#chat,#report,#helpToo,.among,#list){display:none}

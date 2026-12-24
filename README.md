@@ -39,7 +39,7 @@ Fin de groupe : le chef peut terminer pour tout le monde ; chacun a deux minutes
 
 En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
-Cartes : © OpenStreetMap (ODbL), Overture Maps (carte de démo, magasins de France), OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT). Écoute du nom du copilote : Vosk (Apache-2.0).
+Cartes : © OpenStreetMap (ODbL), Overture Maps (carte de démo, magasins de France), OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT). Écoute du nom du copilote : Vosk (Apache-2.0). Véhicules en relief (`public/img/r-*.webp`, 24 angles, vus à 36° de haut, sol aux 62 % de la hauteur) : « Generic passenger car pack » de Comrade1280, https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5, « Vespa 150 highpoly » de Alex_Z, https://sketchfab.com/3d-models/7ca014ea716c4439bbc504ecdcd33629, « Motorcycle » de animanyarty, https://sketchfab.com/3d-models/38404e2077ca4b209cd2f1db30541b94 (CC BY 4.0, repeints en blanc).
 
 ## Réglages et navigation
 
