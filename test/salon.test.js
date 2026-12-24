@@ -19,7 +19,7 @@ test('salon : on entend ceux qui ont le micro ouvert, sauf ceux qu’on a coupé
   const s = await startServer({ base: null, tickMs: 30 });
   const phone = async m => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), p = { ws, snd: [], send: x => ws.send(JSON.stringify(x)) }; ws.on('message', (d, bin) => { if (bin) return p.snd.push(d[0]); d = JSON.parse(d); if (d.t === 'in') p.me = d; if (d.t === 'state') p.state = d; }); await new Promise(r => ws.on('open', r)); p.send(m); while (!p.me) await wait(5); return p; };
   try {
-    const a = await phone({ t: 'create', name: 'Ana' }), [b, c, d] = await Promise.all(['Bob', 'Zoé', 'Max'].map(name => phone({ t: 'join', code: a.me.code, name }))), all = [a, b, c, d];
+    const a = await phone({ t: 'create', name: 'Ana' }), join = name => phone({ t: 'join', code: a.me.code, name }), b = await join('Bob'), c = await join('Zoé'), d = await join('Max'), all = [a, b, c, d];
     const talk = async p => { for (const x of all) x.snd = []; p.ws.send(Buffer.alloc(803)); await wait(60); return all.map(x => x.snd.length).join(''); };
     a.send({ t: 'salon', on: true, mic: true }); b.send({ t: 'salon', on: true, mic: false }); c.send({ t: 'salon', on: true, mic: true, deaf: [a.me.id] }); await wait(60);
     assert.deepEqual(a.state.members.map(p => p.salon), [2, 1, 2, undefined]); assert.equal(new Set(a.state.members.filter(p => p.slot).map(p => p.slot)).size, 3);
