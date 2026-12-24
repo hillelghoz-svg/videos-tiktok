@@ -3,7 +3,7 @@ import { metres, km, live, watch, remaining, ahead, onRoad } from './logic.js';
 import { fresher, way, sameWay, keeps, strays } from './guidage.js';
 import { Live, kept } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
-import { CarMap, sunny } from './map.js';
+import { CarMap, sun, light } from './map.js';
 import { Talk } from './talk.js';
 import { Gate, pack, open as unfold } from './salon.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed, outline, ROUTE_BOX } from './trip.js';
@@ -1153,11 +1153,11 @@ function toggle(b, key, base, done) {
 const COLORS_OF = { auto: 'Auto', jour: 'Jour', nuit: 'Nuit' }, VOLUMES = { bas: 'Bas', moyen: 'Moyen', fort: 'Fort' };
 const quiet = () => load('dangers', '').split(',').filter(Boolean);
 const mapPrefs = () => ({ flat: load('vue', '3d') === '2d', north: load('nord', '0') === '1', zoom: load('zoomauto', '1') === '1' });
-// En automatique, la carte est claire quand il fait jour là où tu es.
+// En automatique, la carte suit le soleil là où tu es : claire, dorée quand il est bas, sombre.
 function daylight() {
   if (!map) return;
   const me = state?.members.find(p => p.id === state.me), c = me?.lat != null ? me : { lat: 46.6, lon: 2.4 }, pick = load('couleurs', 'auto');
-  map.theme(pick === 'jour' || (pick !== 'nuit' && sunny(c.lat, c.lon)));
+  map.theme(pick !== 'auto' ? pick : demo ? 'doree' : light(sun(c.lat, c.lon), map.light)); // la démo s'ouvre au coucher du soleil
 }
 setInterval(daylight, 60_000);
 const remap = () => { if (!map) return; map.tune(mapPrefs()); paintView(); };

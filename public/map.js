@@ -23,7 +23,7 @@ const demoStyle = () => ({
     { id: 'bg', type: 'background', paint: { 'background-color': '#1b2140' } },
     { id: 'green', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'green'], paint: { 'fill-color': '#1d3f46' } },
     { id: 'sea', type: 'fill', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'fill-color': '#0f3d6b' } },
-    { id: 'coast', type: 'line', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'line-color': '#3f86c4', 'line-width': 1.5 } },
+    { id: 'coast', type: 'line', source: 'z', filter: ['==', ['get', 'k'], 'sea'], paint: { 'line-color': '#3f86c4', 'line-width': 2 } },
     ...[0, 1, 2, 3].map(r => ({ id: 'c' + r, type: 'line', source: 'z', minzoom: r ? 0 : 12.5, filter: ['all', ['==', ['get', 'k'], 'road'], ['==', ['get', 'r'], r]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#10142a', 'line-width': width(ROAD[r][1] * 1.45) } })),
     ...[0, 1, 2, 3].map(r => ({ id: 'r' + r, type: 'line', source: 'z', minzoom: r ? 0 : 12.5, filter: ['all', ['==', ['get', 'k'], 'road'], ['==', ['get', 'r'], r]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROAD[r][0], 'line-width': width(ROAD[r][1]) } })),
     ...overlayLayers,
@@ -48,15 +48,23 @@ const worldStyle = () => {
     ],
   };
 };
-// Couleurs de jour et de nuit, calque par calque : changer tout le style effacerait le trajet.
-const DAY = { bg: '#eef0f4', green: '#c9e8bd', sea: '#8fd3f7', water: '#8fd3f7', coast: '#ffffff', r0: '#ffffff', r1: '#ffffff', r2: '#ffffff', r3: '#ffc96b', c0: '#d5dae6', c1: '#c3cadb', c2: '#b4bdd3', c3: '#e08f2c', blocks: '#dfe3ee' };
-const NIGHT = { bg: '#1b2140', green: '#1d3f46', sea: '#0f3d6b', water: '#0f3d6b', coast: '#3f86c4', c0: '#12172f', c1: '#12172f', c2: '#12172f', c3: '#12172f', blocks: '#2f3860', r0: ROAD[0][0], r1: ROAD[1][0], r2: ROAD[2][0], r3: ROAD[3][0] };
-// Le soleil est-il levé ici ? (formule simple, à quelques minutes près)
-export function sunny(lat, lon, now = Date.now()) {
+// Trois lumières, calque par calque : changer tout le style effacerait le trajet. `glow` : bord du trajet, `text` et `edge` : noms, `sky` : ciel, horizon, brume.
+export const LIGHTS = {
+  jour: { bg: '#eef0f4', green: '#c9e8bd', sea: '#8fd3f7', water: '#8fd3f7', coast: '#ffffff', r0: '#ffffff', r1: '#ffffff', r2: '#ffffff', r3: '#ffc96b', c0: '#d5dae6', c1: '#c3cadb', c2: '#b4bdd3', c3: '#e08f2c', blocks: '#dfe3ee', glow: '#5c0f2c', text: '#1b2140', edge: '#ffffff', sky: ['#7cc4f5', '#e8f3fb', '#eef0f4'] },
+  doree: { bg: '#2e1a44', green: '#33403f', sea: '#4d326c', water: '#4d326c', coast: '#ffb37a', r0: '#6f4f85', r1: '#95608c', r2: '#c07f8c', r3: '#f5a75c', c0: '#1b1030', c1: '#1b1030', c2: '#1b1030', c3: '#1b1030', blocks: '#4a3163', glow: '#ffffff', text: '#ffffff', edge: '#1b1030', sky: ['#5a3a86', '#ff9a62', '#7d4468'] },
+  nuit: { bg: '#1b2140', green: '#1d3f46', sea: '#0f3d6b', water: '#0f3d6b', coast: '#3f86c4', r0: ROAD[0][0], r1: ROAD[1][0], r2: ROAD[2][0], r3: ROAD[3][0], c0: '#12172f', c1: '#12172f', c2: '#12172f', c3: '#12172f', blocks: '#2f3860', glow: '#ffffff', text: '#ffffff', edge: '#10142a', sky: ['#0b1030', '#5b3a78', '#1b2140'] },
+};
+// Hauteur du soleil ici, en degrés (formule simple, à quelques minutes près).
+export function sun(lat, lon, now = Date.now()) {
   const rad = Math.PI / 180, day = (now - Date.UTC(new Date(now).getUTCFullYear(), 0, 1)) / 864e5, g = 2 * Math.PI * day / 365;
   const tilt = -23.44 * rad * Math.cos(g + 2 * Math.PI * 10 / 365), eq = 9.87 * Math.sin(2 * g - 2.78) - 7.53 * Math.cos(g - 1.41) - 1.5 * Math.sin(g - 1.41);
   const hour = ((now / 36e5) % 24 + lon / 15 + eq / 60 - 12) * 15 * rad;
-  return Math.sin(lat * rad) * Math.sin(tilt) + Math.cos(lat * rad) * Math.cos(tilt) * Math.cos(hour) > -.0145;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(tilt) + Math.cos(lat * rad) * Math.cos(tilt) * Math.cos(hour)) / rad;
+}
+// Carte dorée soleil bas, de +3° à -6°. Plus haut il éblouit : la carte claire se lit mieux. `was` : la lumière en place tient un demi-degré de plus, pour ne pas clignoter.
+export function light(h, was) {
+  const up = was === 'jour' ? 2.5 : 3, down = was === 'nuit' ? -5.5 : -6;
+  return h > up ? 'jour' : h > down ? 'doree' : 'nuit';
 }
 const turn = (a, b) => ((((b - a + 540) % 360) + 360) % 360) - 180;
 
@@ -68,7 +76,7 @@ export function glide(p, s) {
 }
 export class CarMap {
   constructor(box, { demo, onFree, prefs = {} }) {
-    this.prefs = prefs; this.day = false;
+    this.prefs = prefs; this.light = 'nuit';
     this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
@@ -89,12 +97,13 @@ export class CarMap {
   pitch() { return this.prefs.flat ? 0 : 54; }
   relief() { if (this.map.getLayer('blocks')) this.map.setPaintProperty('blocks', 'fill-extrusion-height', this.prefs.flat ? 0 : TALL); }
   tune(prefs) { this.prefs = prefs; this.relief(); this.show('me'); }
-  theme(day) { if (day !== this.day) { this.day = day; this.paint(); } }
+  theme(l) { if (l !== this.light) { this.light = l; this.paint(); } }
   paint() {
-    this.map.getContainer().classList.toggle('day', this.day);
-    for (const [id, c] of Object.entries(this.day ? DAY : NIGHT)) { const l = this.map.getLayer(id); if (l) this.map.setPaintProperty(id, `${l.type}-color`, c); }
-    if (this.ready) this.map.setSky?.(this.day ? { 'sky-color': '#7cc4f5', 'horizon-color': '#e8f3fb', 'fog-color': '#eef0f4', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 } : { 'sky-color': '#0b1030', 'horizon-color': '#5b3a78', 'fog-color': '#1b2140', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
-    for (const id of ['names', 'places']) if (this.map.getLayer(id)) { this.map.setPaintProperty(id, 'text-color', this.day ? '#1b2140' : '#ffffff'); this.map.setPaintProperty(id, 'text-halo-color', this.day ? '#ffffff' : '#10142a'); }
+    const L = LIGHTS[this.light], [sky, horizon, fog] = L.sky, set = (id, k, c) => { if (this.map.getLayer(id)) this.map.setPaintProperty(id, k, c); };
+    this.map.getContainer().classList.toggle('day', this.light === 'jour'); this.map.getContainer().classList.toggle('gold', this.light === 'doree');
+    for (const id in L) { const l = this.map.getLayer(id); if (l) set(id, `${l.type}-color`, L[id]); }
+    for (const id of ['names', 'places']) { set(id, 'text-color', L.text); set(id, 'text-halo-color', L.edge); }
+    if (this.ready) this.map.setSky?.({ 'sky-color': sky, 'horizon-color': horizon, 'fog-color': fog, 'sky-horizon-blend': this.light === 'jour' ? .6 : .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
   }
   // De près en ville et avant un virage, de loin sur autoroute.
   auto(speed, dt) {
