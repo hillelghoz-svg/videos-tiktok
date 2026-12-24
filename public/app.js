@@ -11,7 +11,8 @@ import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
-import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, openProfile, openChat, ask } from './social.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask } from './social.js';
+import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, refuses, rebaptize, fitName } from './assistant.js';
 
 const $ = id => document.getElementById(id);
@@ -26,7 +27,7 @@ const HAZARDS = { controle: ['Contrôle', 'Contrôle sur votre trajet', 'un cont
 const VOICES = { tout: 'Toutes', important: 'Importantes', alertes: 'Alertes seules', muet: 'Aucune' };
 const VOICE_NOTES = { tout: 'Virages, alertes, messages et nouvelles du groupe.', important: 'Virages et alertes.', alertes: 'Quelqu’un décroche, danger ou appel à l’aide. Pas de virages.', muet: 'Aucune voix. Les bips des alertes restent.' };
 const LOUD = { bas: .35, moyen: .65, fort: 1 };
-const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
+const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', closed: 'Le chef a fermé ce groupe. Demande-lui de le rouvrir.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, down = false, joined = false, pinged = 0, later, red = 0;
 let status = new Map(), known = new Set(), sound, alertTimer, trip = null, path = null, talk = null, talkers = [], tab = 'carte', aloud = null;
 let told = new Set(), helped = new Set(), arrived = false, choosing = null, helping = null, there = false, lastWord = 0, warned = -1e9;
@@ -111,7 +112,7 @@ const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? 
   server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();
-  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
+  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }), flag: openFlag, chat: paintChat }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
   $('mode').textContent = down ? '' : server ? "En groupe, tes amis voient ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
 let resumed = false;
@@ -179,7 +180,7 @@ async function go(what, code, who, token, simulate = false) {
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
   const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { trip?.add(p, Date.now()); if (!state) map?.update([{ id: 'moi', name: 'Toi', mine: true, car: mine.car, color: COLORS[mine.color], speed: 0, heading: null, ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
   status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = null; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; strayed = 0; groupReset(); setTalkers([]); leaveParty(true); show('carte');
-  link = {};
+  respectReset(); link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on);
     $('home').hidden = true; $('drive').hidden = false; history.pushState(null, '', location.href); wheel = Date.now();
@@ -223,7 +224,7 @@ function onState(s) {
   if (!map) return;
   const first = !state, me = s.members.find(p => p.id === s.me);
   if (!demo && !solo && state?.code !== s.code) { store('ouvert', s.code); history.replaceState(null, '', '#' + s.code); } // un rechargement revient dans ce groupe
-  const old = state; state = s;
+  const old = state; state = s; respectState(s, me);
   trip ??= (!demo && Trip.resume(s.code)) || new Trip({ demo });
   if (trip.d.code !== s.code) { trip.d.code = s.code; trip.save(); } trip.d.dest = s.dest?.name ?? trip.d.dest;
   trip.add((demo || first) && me && live(me) ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
@@ -293,7 +294,7 @@ function cars(s) {
   map.update(s.members.map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: status.get(p.id), talking: talkers.includes(p.id) || airing(p.id) })));
 }
 function onEvent(m) {
-  if (!map) return;
+  if (!map || heed(m)) return;
   if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds };
     if (path) path.steps = (m.route.steps ?? []).map(([k, at, name]) => ({ k, name, at: at * path.len / (m.route.metres || path.len), told: 0 })); if (!own) map.route(m.route?.line); if (state) { paint(); cars(state); } }
   else if (m.t === 'mine') ownRoute(m.route);
@@ -613,7 +614,7 @@ async function joinParty(mic) {
   if (fresh) { tellParty(); if (!mic) say('Tu es dans le salon', 'back', 'tu écoutes, micro coupé', ''); }
   setMic(mic);
 }
-function setMic(on) { if (!party) return; party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
+function setMic(on) { if (!party) return; if (on && state?.members.find(p => p.id === state.me)?.muted) { on = false; say('Le chef a coupé ton micro', 'info', 'tu peux écouter', ''); } party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
 function leaveParty(quiet) { if (!party) return; party = null; heard.clear(); partyMic(); hush(); if (!quiet) tellParty(); beat(); paintParty(); }
 // Ouvre ou ferme vraiment le micro : fermé pendant le talkie et quand on parle au copilote.
 async function partyMic() {
@@ -640,7 +641,7 @@ function callParty(s) { // un ami ouvre le salon : on le propose une fois
 function paintParty() {
   $('party').hidden = demo || solo || !state; const b = $('partyMic'); b.hidden = !party; $('talk').hidden = !!party; $('partyTop').hidden = $('party').hidden;
   if (!state || demo) return;
-  const all = state.members.filter(p => p.salon), mic = !!party?.mic, key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, airing(p.id)])]);
+  const all = state.members.filter(p => p.salon), mic = !!party?.mic, key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, p.muted, isBlocked(p.id), airing(p.id)])]);
   if ($('party').dataset.key === key) return; $('party').dataset.key = key;
   b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé')); $('partyTop').lastChild.textContent = all.length || 'Salon'; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `Salon vocal${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
   $('partyN').textContent = all.length ? `${all.length} dedans` : '';
@@ -650,7 +651,7 @@ function paintParty() {
   const focus = document.activeElement?.dataset?.hear;
   $('partyList').replaceChildren(...all.map(p => {
     const li = el('li', airing(p.id) ? 'air' : ''), me = p.id === state.me, off = party?.deaf.has(p.id), n = el('span', '', me ? 'Toi' : p.name);
-    n.append(el('small', '', off ? 'coupé pour toi' : airing(p.id) ? 'parle' : p.salon === 2 ? 'micro ouvert' : 'écoute')); li.append(dot(p), n);
+    n.append(el('small', '', isBlocked(p.id) ? 'bloqué par toi' : p.muted ? 'micro coupé par le chef' : off ? 'coupé pour toi' : airing(p.id) ? 'parle' : p.salon === 2 ? 'micro ouvert' : 'écoute')); li.append(dot(p), n);
     if (party && !me) { const x = button([line(off ? 'microff' : 'casque')], () => { off ? party.deaf.delete(p.id) : party.deaf.add(p.id); heard.delete(p.id); tellParty(); paintParty(); }, off ? 'off' : ''); x.dataset.hear = p.id; x.setAttribute('aria-pressed', !!off); x.setAttribute('aria-label', off ? `Réentendre ${p.name}` : `Ne plus entendre ${p.name}`); li.append(x); }
     return li;
   }));
@@ -940,17 +941,18 @@ $('alert').addEventListener('click', e => { if (!e.target.closest('button')) $('
 let person = null;
 const them = () => state?.members.find(p => p.id === person);
 let unarm;
-function openPerson(id) { if (id === state?.me) return openProfile(); person = id; unarm(); if (!demo && S.key) loadFriends().then(() => { if ($('person').open) paintPerson(); }).catch(() => {}); const p = them(); if (!p) return; write($('personNote'), ''); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
+function openPerson(id) { if (id === state?.me) return openProfile(); person = id; unarm(); if (!demo && S.key) loadFriends().then(() => { if ($('person').open) paintPerson(); }).catch(() => {}); const p = them(); if (!p) return; write($('personNote'), personNote(p)); $('personFace').replaceChildren(dot(p)); $('personName').textContent = p.name; paintPerson(); $('person').showModal(); }
 function paintPerson() {
   const p = them(); if (!p) return void $('person').close();
   const f = p.uid && S.friends.find(x => x.code === p.uid);
-  $('personSee').hidden = p.lat == null; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me;
+  $('personSee').hidden = p.lat == null; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me; paintRespect(p); const t = personNote(p); if (t || /^(Personne bloquée|Micro)/.test($('personNote').textContent)) write($('personNote'), t);
 }
 $('personSee').addEventListener('click', () => { $('person').close(); find(person); });
 $('personWrite').addEventListener('click', () => { const p = them(); $('person').close(); openChat(S.friends.find(x => x.code === p?.uid) ?? { code: 'DEMO' + p?.id, name: p?.name, skin: p?.skin }); });
 $('personAdd').addEventListener('click', async () => { const p = them(); if (!p) return; $('personAdd').disabled = true; write($('personNote'), await addFriend(p.uid)); $('personAdd').disabled = false; if (them()) paintPerson(); });
 unarm = twice($('personOut'), 'Appuie encore pour exclure', () => { post({ t: 'kick', id: person }); $('person').close(); });
 
+respect({ say, send: m => post(m), state: () => state, person: them, alone: () => demo || solo, hush: () => { endTalk(true); if (party?.mic) setMic(false); }, forgetLines: ids => groupForget(ids), paint: () => { if ($('person').open) { write($('personNote'), personNote(them())); paintPerson(); } paintParty(); } });
 /* Fiches */
 const CROSS = 'M6 6l12 12M18 6L6 18';
 for (const b of [...document.querySelectorAll('.x'), $('meetOff'), $('earsOff')]) b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${CROSS}"/></svg>`;

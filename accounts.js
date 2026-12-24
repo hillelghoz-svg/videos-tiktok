@@ -1,3 +1,4 @@
+import { routes } from './respect.js';
 // Comptes par internet : profil, amis, messages, classement. L'identité est une clé secrète gardée par le téléphone.
 export const body = (req, max) => new Promise((ok, no) => {
   let s = '', n = 0;
@@ -5,7 +6,7 @@ export const body = (req, max) => new Promise((ok, no) => {
   req.on('end', () => { try { const v = JSON.parse(Buffer.from(s, 'latin1').toString('utf8') || '{}'); ok(v && typeof v === 'object' ? v : {}); } catch { no(Object.assign(new Error('illisible'), { code: 400 })); } });
   req.on('error', no);
 });
-export function accounts(store, tooMany, gone = () => {}, convoi = { live: () => true, start: () => {} }) {
+export function accounts(store, tooMany, gone = () => {}, changed = async () => {}, convoi = { live: () => true, start: () => {} }) {
   // Le groupe d'une sortie a pu disparaître : son code ne mène plus à rien, l'organisateur peut en relancer un.
   const view = o => { if (!o?.code || convoi.live(o.code)) return o; const { code, ...rest } = o; return { ...rest, closed: true }; };
   const DAY = 86_400_000;
@@ -31,6 +32,7 @@ export function accounts(store, tooMany, gone = () => {}, convoi = { live: () =>
         if (m === 'DELETE') { await s.erase(id); gone(id); return json(200, {}); }
         if (m === 'POST') { if (tooMany('%' + id, 60, DAY / 24)) return json(429, { why: 'slow' }); const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
       }
+      if (await routes({ s, id, me, path, method: m, body: n => body(req, n), json, slow: tooMany, changed })) return;
       if (path === '/api/ranking' && m === 'GET') return json(200, await s.ranking(id));
       if (path === '/api/friends') {
         if (m === 'GET') return json(200, await s.friends(id));

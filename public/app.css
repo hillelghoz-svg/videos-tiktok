@@ -538,3 +538,13 @@ html{touch-action:pan-x pan-y}
 #byeWhat .i3{width:48px;height:48px}#byeWhat button{min-height:104px}#pInvite[hidden],#crew[hidden]{display:none}#pInvite{display:grid;gap:8px;min-width:0}
 #crew{display:grid;gap:8px}#crewList{list-style:none;margin:0;padding:0;display:grid;gap:6px}#crewList li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:14px;background:#ffffff0f}#crewList b{overflow:hidden;text-overflow:ellipsis}#crewList span{color:var(--sun);white-space:nowrap}
 #recapNote{text-align:center}
+
+/* lot4 : respect */
+#respectMenu>button,#respectMenu>.row{width:100%;min-height:52px;display:flex;align-items:center;justify-content:flex-start;padding:0 16px;border-radius:14px;background:var(--plum);border:0;color:var(--ink);font-weight:600;text-decoration:none}#respectMenu>*+*{margin-top:8px}
+.respect-row[hidden]{display:none}#chatRespect button{min-height:44px;font-size:14px;color:var(--soft)}#personBlock{color:#ff9d9d}
+#lines .flag{display:inline-block;min-height:44px;margin:0 -14px -8px 4px;padding:0 14px;border:0;background:none;box-shadow:none;color:var(--soft);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.respect-box{display:grid;gap:12px}.respect-box p{margin:0}.respect-box blockquote{margin:0;padding:10px 14px;border-left:3px solid var(--rose);background:#0d102280;border-radius:0 12px 12px 0;overflow-wrap:anywhere}
+.reasons{display:grid;gap:8px}.reasons button{min-height:48px;padding:6px 14px;text-align:left;font-size:15.5px}.reasons [aria-checked=true]{background:var(--ink);color:var(--night)}
+.respect-box textarea{width:100%;font:inherit;color:inherit;background:#0d1022;border:1px solid #5a659a;border-radius:14px;padding:12px 14px;resize:none}
+#blockList{list-style:none;margin:0;padding:0;display:grid;gap:8px}#blockList li{display:flex;align-items:center;gap:12px}#blockList span:nth-child(2){flex:1;font-weight:700;overflow-wrap:anywhere}
+#outBody>.link{border:0;background:none;box-shadow:none;min-height:44px}

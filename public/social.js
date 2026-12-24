@@ -135,7 +135,7 @@ async function paintFriends() {
   } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); }
 }
 async function answer(f, what) { try { await ask('friends', { code: f.code, what }); } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); } paintFriends(); }
-const ASKED = { sent: 'Demande envoyée. Vous pourrez vous écrire dès qu’elle est acceptée.', ok: 'Vous êtes amis !', code: 'Aucun compte avec ce code. Vérifie les sept caractères.', self: 'C’est ton propre code.', full: 'Ta liste d’amis est pleine.' };
+const ASKED = { sent: 'Demande envoyée. Vous pourrez vous écrire dès qu’elle est acceptée.', ok: 'Vous êtes amis !', code: 'Aucun compte avec ce code. Vérifie les sept caractères.', self: 'C’est ton propre code.', blocked: 'Tu as bloqué cette personne. Débloque-la d’abord dans Menu, Respect et vie privée.', full: 'Ta liste d’amis est pleine.' };
 export async function addFriend(code) { try { const r = await ask('friends', { code }); await loadFriends().catch(() => {}); return simulated ? 'Dans la démo, on ne peut pas ajouter d’amis.' : ASKED[r.why] ?? FAIL.error; } catch (e) { return FAIL[e.why] ?? FAIL.error; } }
 
 /* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
@@ -145,13 +145,14 @@ const disarm = () => { clearTimeout(calmDown); $('unfriend').classList.remove('s
 export function openChat(f) {
   disarm();
   chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
-  $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated;
+  $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated; hooks.chat?.(f);
   $('lines').replaceChildren(); note('chatNote', f ? '' : 'Effacé à la fin du trajet.');
   open('chatbox'); clearTimeout(poll);
   if (f) load(); else { S.group.forEach(line); S.groupFresh = 0; badge(); }
 }
 function line(n) {
   const li = el('li', n.mine ? 'mine' : ''); if (chat.group && !n.mine) li.append(el('b', '', n.name)); li.append(el('p', '', n.text), el('time', '', when(n.at)));
+  if (chat.group && !n.mine && !simulated && hooks.flag) { const b = button('Signaler', () => hooks.flag({ id: n.by, line: n.id, name: n.name, text: n.text }), 'flag'); b.setAttribute('aria-label', `Signaler ce message de ${n.name}`); li.append(b); } li.dataset.by = n.by ?? '';
   const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; box.append(li); if (low || n.mine) box.scrollTop = box.scrollHeight;
 }
 async function load() {
@@ -167,10 +168,13 @@ async function load() {
 export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
 export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
 
+export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
   try { const r = await ask('me'); if (!simulated) S.account = r.me; const trips = S.fresh.trips ?? 0; S.fresh = r.fresh; badge(); paintProfile(); if ((S.fresh.trips ?? 0) !== trips) hooks.trips?.(); } catch {}
 }
+// Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
+addEventListener('storage', e => { if (e.key === 'compte' && !e.newValue && S.key) { S.key = S.account = null; S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); hooks.changed?.(); } });
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
   paintProfile(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 25_000);

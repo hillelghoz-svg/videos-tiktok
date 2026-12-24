@@ -1,5 +1,6 @@
 // Sorties prévues : on propose un jour et un lieu, les amis répondent, et le jour venu le convoi s'ouvre en un appui.
 import { ask, avatar, S, FAIL, loadFriends, refresh } from './social.js';
+import { openFlag } from './respect.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -44,6 +45,7 @@ function paint(o) {
   const l = o.people ?? []; parts.push(el('h3', '', `${o.n} ${o.n > 1 ? 'viennent' : 'vient'}`));
   if (l.length) { const ul = el('ul', 'comers'); for (const p of l) { const li = el('li', p.answer), b = el('b', '', p.name); li.append(avatar(p), b, el('small', '', { yes: 'vient', maybe: 'peut-être', no: 'ne vient pas', invited: 'pas encore répondu' }[p.answer])); if (p.ref) { const x = button('Retirer', () => { if (x.classList.contains('sure')) return act({ what: 'out', ref: p.ref }); x.classList.add('sure'); x.textContent = 'Sûr ?'; }); li.append(x); } ul.append(li); } parts.push(ul); }
   if (o.own && !o.cancelled) { const g = el('div', 'duo-row'), x = button('Annuler la sortie', () => { if (x.classList.contains('sure')) return act({ what: 'cancel' }); x.classList.add('sure'); x.textContent = 'Sûr ?'; }); g.append(button('Modifier', () => { $('outing').close(); openPlan(o); }), x); parts.push(g); }
+  if (!o.own && !S.simulated) parts.push(button('Signaler cette sortie', () => { $('outing').close(); openFlag({ outing: o.id, name: o.host }); }, 'link'));
   box.replaceChildren(...parts);
 }
 const link = () => `${location.origin}/#s=${now.id}`;

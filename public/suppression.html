@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supprimer mon compte - Rallypote</title>
+<meta name="description" content="Supprimer son compte Rallypote et ses données, sans ouvrir l’application.">
+<link rel="icon" href="img/app-192.png?v=2">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="pages.css">
+<script src="pages.js" type="module"></script>
+<script src="suppression.js" type="module"></script>
+</head>
+<body>
+<main>
+<a class="brand" href="./">Rallypote</a>
+<h1>Supprimer mon compte Rallypote</h1>
+<p>Tu peux le faire ici, tout de suite, sans ouvrir l’application.</p>
+<div class="card" id="box">
+<p id="state" role="status">Recherche de ton compte sur ce téléphone…</p>
+<form id="keyForm" hidden><label for="key">Ta clé secrète</label><input id="key" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="submit">Trouver mon compte</button><p class="soft">Dans l’application : Menu, Mon profil, Copier ma clé secrète.</p></form>
+<button id="go" class="danger" type="button" hidden></button>
+</div>
+<h2>Ce qui est effacé tout de suite</h2>
+<ul><li>ton prénom, ta photo, ton personnage, tes kilomètres et ta place au classement ;</li><li>tes amis, tes messages privés (aussi chez l’autre personne) et tes blocages ;</li><li>tes sorties prévues et tes réponses à celles des autres ;</li><li>tes messages encore gardés par le serveur dans un groupe ouvert.</li></ul>
+<h2>Ce qui reste</h2>
+<ul><li>Un signalement te concernant reste jusqu’à 90 jours, avec ton prénom et les messages joints. Ceux que tu as envoyés restent aussi, sans lien avec toi.</li><li>Tes trajets et tes lieux favoris sont sur ton téléphone, pas chez nous. Efface-les dans l’application, ou en effaçant les données du site.</li><li data-if="old">Une ancienne base de données, d’avant un changement d’hébergeur, est encore gardée à part. Un compte créé à cette époque peut y rester.</li></ul>
+<p class="soft">Un compte vide est recréé si tu utilises de nouveau les fonctions entre amis.</p>
+<h2>Clé perdue, ou un problème</h2>
+<p>Ton compte n’a ni e-mail ni mot de passe : seule la clé prouve qu’il est à toi. Un compte inutilisé pendant un an est supprimé.</p>
+<p data-if="contact" hidden>Écris à <a data-contact></a>.</p><p data-if="!contact">L’adresse de contact n’est pas encore en place. Elle sera affichée ici.</p>
+<nav aria-label="Autres pages"><a href="confidentialite.html">Confidentialité</a><a href="regles.html">Règles</a><a href="suppression.html">Supprimer mon compte</a></nav>
+</main>
+</body>
+</html>

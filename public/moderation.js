@@ -1,0 +1,25 @@
+// Page de traitement des signalements. La clé reste dans la mémoire de l'onglet : elle n'est écrite nulle part.
+const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const WHY = { harcelement: 'Harcèlement ou menaces', insultes: 'Insultes ou haine', danger: 'Conduite ou rendez-vous dangereux', photo: 'Photo ou contenu choquant', identite: 'Se fait passer pour quelqu’un', mineur: 'Un mineur est en danger', autre: 'Autre chose' };
+const WHERE = { groupe: 'dans un groupe', messages: 'en messages privés ou depuis le profil', sortie: 'dans une sortie prévue' };
+let key = '';
+async function load(body) {
+  $('state').textContent = 'Chargement…';
+  try {
+    const r = await fetch('api/moderation', { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { authorization: 'Bearer ' + key }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status === 401 ? 'Clé refusée.' : r.status === 429 ? 'Trop d’essais. Attends un moment.' : 'Le service ne répond pas. Réessaie dans une minute.');
+    const l = await r.json(); $('door').hidden = true; const n = l.filter(x => !x.done).length; $('state').textContent = !l.length ? 'Aucun signalement.' : n ? `${n} à lire.` : 'Tout est classé.'; $('list').replaceChildren(...l.map(card));
+  } catch (e) { $('state').textContent = e.message; }
+}
+function act(text, what, id, twice) { const b = el('button', twice ? 'danger' : '', text); b.type = 'button'; b.addEventListener('click', () => { if (twice && !b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore'; return setTimeout(() => { b.classList.remove('sure'); b.textContent = text; }, 4000); } load({ id, what }); }); return b; }
+function card(r) {
+  const c = el('section', 'card' + (r.done ? ' done' : '')), when = t => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }), acts = el('div', 'acts');
+  c.append(el('h2', '', WHY[r.why] ?? r.why), el('p', '', `${r.name}, ${WHERE[r.place] ?? r.place}, le ${when(r.at)}.`), el('p', 'soft', `${r.now == null ? 'Compte inconnu ou supprimé.' : r.now !== r.name ? `S’appelle maintenant ${r.now}.` : ''} ${r.n > 1 ? `${r.n} signalements en tout contre cette personne.` : ''} ${r.by ? `Plaignant ${r.by}.` : 'Plaignant sans compte.'}`.trim()));
+  if (r.photo) { const i = el('img', 'face'); i.src = 'api/photo/' + r.photo; i.alt = 'Photo au moment du signalement'; i.addEventListener('error', () => i.replaceWith(el('p', 'soft', 'La photo a été changée ou retirée depuis.'))); c.append(i); }
+  if (r.text) c.append(el('p', '', `Explication : ${r.text}`));
+  for (const p of r.proof) { const q = el('blockquote', p.this ? 'this' : '', p.text); q.append(el('br'), el('small', 'soft', (r.place === 'sortie' ? 'prévu le ' : '') + when(p.at) + (p.this ? ', message signalé' : ''))); c.append(q); }
+  if (!r.proof.length) c.append(el('p', 'soft', 'Aucun message écrit joint.'));
+  if (r.done) acts.append(act('Rouvrir', 'open', r.id)); else { acts.append(act('Classer', 'done', r.id)); if (r.now != null) acts.append(act('Retirer prénom et photo', 'clean', r.id, true), act('Supprimer le compte', 'erase', r.id, true)); }
+  c.append(acts); return c;
+}
+$('door').addEventListener('submit', e => { e.preventDefault(); key = $('key').value.trim(); $('key').value = ''; if (key) load(); });
