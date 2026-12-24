@@ -622,7 +622,7 @@ function paint() {
   const chips = new Map([...$('strip').children].map(li => [li.dataset.id, li]));
   others.filter(p => !pool.hidden.has(p.id)).forEach((p, i) => {
     let li = chips.get(p.id); if (!li) { li = el('li'); li.dataset.id = p.id; li.append(button([dot(p), el('span')], () => find(p.id))); }
-    fresh(li, p); chips.delete(p.id); li.className = status.get(p.id) ?? ''; write(li.firstChild.lastChild, rearNow && p.id === s.tail && rearNow.gap != null && !['far', 'lost'].includes(li.className) ? (rearNow.passed ? `${p.name} est passé` : `${p.name} ${rearNow.waiting ? 'arrive' : 'ferme'}, ${km(rearNow.gap)}`) : `${place(p) ? place(p) + '. ' : ''}${p.name}${plus(pool, p)}${pool.more.has(p.id) ? ',' : ''} ${dist(p)}`);
+    fresh(li, p); chips.delete(p.id); li.className = status.get(p.id) ?? ''; write(li.firstChild.lastChild, rearNow && p.id === s.tail && rearNow.gap != null && !['far', 'lost'].includes(li.className) ? (rearNow.passed ? `${p.name} est passé` : `${p.name} ${km(rearNow.gap)}, ${rearNow.waiting ? 'arrive' : 'ferme'}`) : `${place(p) ? place(p) + '. ' : ''}${p.name}${plus(pool, p)}${pool.more.has(p.id) ? ',' : ''} ${dist(p)}`);
     if ($('strip').children[i] !== li) $('strip').insertBefore(li, $('strip').children[i] ?? null);
   });
   for (const li of chips.values()) li.remove();
@@ -659,9 +659,9 @@ function paint() {
     }
     rows.delete(p.id); fresh(li, p); const called = li.firstChild.children[1].firstChild; if (called.data !== p.name) called.data = p.name; // prénom écrit en ouvrant le groupe
     li.className = `${status.get(p.id) ?? ''}${p === me ? ' me' : ''}`; li.style.setProperty('--c', colorOf(p)); li.firstChild.dataset.place = place(p) || '';
-    const role = li.querySelector('small'); is = [p.id === s.lead && 'chef de file', p.id === s.helper && 'bras droit', p.id === s.tail && 'serre-file'].filter(Boolean); role.hidden = !is.length; write(role, is.join(', '));
+    const role = li.querySelector('small'), is = [p.id === s.lead && 'chef de file', p.id === s.helper && 'bras droit', p.id === s.tail && 'serre-file'].filter(Boolean); role.hidden = !is.length; write(role, is.join(', '));
     li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
-    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : !live(p) ? (p === me && denied ? 'le groupe ne te voit pas' : p !== me && p.vague && p.lat != null ? 'GPS imprécis' : p !== me && p.lat == null && lately.has(p.id) ? `${p.online ? 'sans position' : 'sans nouvelles'} depuis ${lasting(Date.now() - lately.get(p.id).at)}` : '') : pool.rides(p) !== p.id ? `avec ${pool.rides(p) === s.me ? 'toi' : nameOf(pool.rides(p))}` : [place(p) === 1 ? 'en tête' : rankOf(p), p.id === s.tail && rearNow?.alone && 'personne derrière', e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
+    const e = eta(p); li.querySelector('em').textContent = p.sos ? 'a besoin d’aide' : status.get(p.id) === 'far' ? 'a décroché' : !live(p) ? (p === me && denied ? 'le groupe ne te voit pas' : p !== me && p.vague && p.lat != null ? 'GPS imprécis' : p !== me && p.lat == null && lately.has(p.id) ? `${p.online ? 'sans position' : 'sans nouvelles'} depuis ${lasting(Date.now() - lately.get(p.id).at)}` : '') : pool.rides(p) !== p.id ? `avec ${pool.rides(p) === s.me ? 'toi' : nameOf(pool.rides(p))}` : [p.id === s.tail && rearNow?.alone ? 'personne derrière' : place(p) === 1 ? 'en tête' : rankOf(p), e && `arrive vers ${hour(e.at)}`].filter(Boolean).join(', ');
   }
   for (const li of rows.values()) li.remove();
   if ($('person').open) paintPerson();
@@ -1211,7 +1211,7 @@ $('personAdd').addEventListener('click', async () => { const p = them(); if (!p)
 function paintRole(p) {
   const on = state.helper === p.id, off = demo || solo || state.helper === undefined || state.lead !== state.me; $('roles').hidden = off; if (off) return;
   $('roleHelper').setAttribute('aria-pressed', on); $('roleTail').hidden = state.tail === undefined; $('roleTail').setAttribute('aria-pressed', state.tail === p.id); $('roleLead').hidden = !p.online;
-  write($('roleNote'), on ? `${p.name} peut choisir la destination et le regroupement à ta place.` : 'Bras droit : un passager choisit où aller. Serre-file : il roule en dernier.');
+  write($('roleNote'), on ? `${p.name} peut choisir la destination et le regroupement à ta place.` : 'Serre-file : il roule en dernier. Bras droit : un passager choisit où aller.');
 }
 // « Je suis dans sa voiture » : proposé si aucun des deux n'est déjà passager ailleurs, ou n'a de passager à moi.
 function paintRide(p) {

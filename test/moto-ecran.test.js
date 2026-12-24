@@ -44,13 +44,13 @@ test('serre-file à l’écran : nommé sur la fiche, suivi dans la bande, une a
   const geo = { search: async () => [], route: async () => ({ line: [[7, 43], [7.1, 43], [7.2, 43]], metres: 16_260, seconds: 900, steps: [['fin', 16_260, '']] }) };
   const s = await startServer({ base: null, geo }), b = await chromium.launch({ args: ARGS });
   try {
-    const a = await open(b, s.port, 'Ana', { geolocation: spot(2) }); await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await a.waitForFunction(() => document.getElementById('codeTop').textContent.length === 8); await a.tap('[data-tab=convoi]'); await a.tap('#create'); await a.waitForFunction(() => location.hash.length === 9);
+    const a = await open(b, s.port, 'Ana', { geolocation: spot(2) }); await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await a.waitForFunction(() => document.getElementById('codeTop').textContent.length === 8); await a.tap('[data-tab=convoi]'); await a.tap('#create'); await a.waitForFunction(() => location.hash.length === 9).catch(async e => { throw new Error(a.bad.join() + await a.evaluate(() => document.body.innerText.slice(0, 900) + location.href)); });
     const join = async (n, km) => { const p = await open(b, s.port, n, { viewport: { width: 360, height: 640 }, geolocation: spot(km) }); await p.goto(a.url()); await p.click('#join'); return p; }, m = await join('Max', 1.3), c = await join('Sam', 1.6);
     await a.has('#online', '3/3'); const g = [...s.groups.values()].find(g => g.members.size === 3), who = n => [...g.members.values()].find(p => p.name === n); who('Ana').ws.emit('message', JSON.stringify({ t: 'dest', lat: 43, lon: 7.2, name: 'Le Col' }), false);
     await a.locator('#list li .who').filter({ hasText: 'Max' }).first().click(); await a.waitForSelector('#roleTail'); await a.shot('role'); await a.click('#roleTail'); await a.waitForSelector('#roleTail[aria-pressed=true]'); await a.tap('#person .x');
     await m.has('#alert', 'Tu fermes la route'); await m.shot('tu-fermes'); await a.has('#list', 'serre-file'); await a.has('#list', 'personne derrière'); await a.shot('liste');
-    await a.tap('[data-tab=carte]'); await a.has('#strip li:first-child', 'Max ferme, 700 m'); await a.shot('bande');
-    await c.has('#strip', 'Max arrive, 300 m'); await c.shot('attend'); // arrêté depuis vingt secondes, devant lui
+    await a.tap('[data-tab=carte]'); await a.has('#strip li:first-child', 'Max 700 m, ferme'); await a.shot('bande');
+    await c.has('#strip', 'Max 300 m, arrive'); await c.shot('attend'); // arrêté depuis vingt secondes, devant lui
     await c.context().setGeolocation(spot(1.05)); const log = await Promise.all([a.has('#alert', 'Sam est derrière Max'), m.has('#alert', 'Sam est derrière toi')].map(p => p.then(() => true, () => false))); 
     if (!log[0]) { await a.waitForFunction(() => document.querySelector('#alert').textContent.includes('Sam est derrière Max'), null, { timeout: 20_000 }); await m.waitForFunction(() => document.querySelector('#alert').textContent.includes('Sam est derrière toi'), null, { timeout: 5000 }); }
     await a.shot('derriere'); await c.has('#strip', 'Max est passé'); assert.ok(!(await c.locator('#alert').textContent()).includes('derrière'));
