@@ -187,9 +187,11 @@ function unlock() {
 }
 for (const ev of ['pointerup', 'keyup']) addEventListener(ev, unlock);
 // La voix pèse 3 Mo : seulement en groupe ou avec une destination. Après un échec, un essai par minute.
-let voiceAt = -1e9;
+// La première carte passe avant : la voix attend qu'elle soit dessinée, huit secondes au plus (d'ici là, celle du téléphone).
+let voiceAt = -1e9, roomy = false;
+function mapFirst(m) { const go = () => { if (!roomy) { roomy = true; loadVoice(); } }; m.once('idle', go); setTimeout(go, 8000); }
 function loadVoice() {
-  if (!aloud || !link || load('voix', 'tout') === 'muet' || (solo && !state?.dest) || (aloud.failed && performance.now() - voiceAt < 60_000)) return;
+  if (!aloud || !link || !roomy || load('voix', 'tout') === 'muet' || (solo && !state?.dest) || (aloud.failed && performance.now() - voiceAt < 60_000)) return;
   voiceAt = performance.now(); aloud.load(timbre());
 }
 let grain = 0; const lighter = b => { const p = pack(unfold(b), grain); grain = p.i; return p.bytes; }; // talkie : moitié moins de données
@@ -230,7 +232,7 @@ async function go(what, code, who, token, simulate = false) {
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on); link.alone = solo;
     $('home').hidden = true; $('drive').hidden = false; history.pushState(null, '', location.href); wheel = Date.now();
-    map = new CarMap($('map'), { demo, onFree: paintView, prefs: mapPrefs() }); daylight();
+    map = new CarMap($('map'), { demo, onFree: paintView, prefs: mapPrefs() }); mapFirst(map.map); daylight();
   } catch (e) { console.error(e); quit("La carte n'a pas pu s'ouvrir sur cet appareil."); return; }
   $('online').textContent = $('sum').firstChild.textContent = 'Connexion…'; $('codeTop').textContent = $('bigcode').textContent = $('clock').textContent = $('sum').lastChild.textContent = ''; $('strip').replaceChildren();
   paintView();

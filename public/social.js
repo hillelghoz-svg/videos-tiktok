@@ -77,7 +77,7 @@ function badge() {
 
 /* Profil */
 let shownFace = null;
-export function openProfile() { paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => { if (e.why !== 'efface') note('profileNote', FAIL[e.why] ?? FAIL.error); }); }
+export function openProfile() { drawSkins(); paintProfile(); note('profileNote'); open('profile'); if (!simulated) ensure().then(paintProfile).catch(e => { if (e.why !== 'efface') note('profileNote', FAIL[e.why] ?? FAIL.error); }); }
 function paintProfile() {
   $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? S.account?.photo ?? ''}`, photo = !!(S.me.picture || S.account?.photo);
   const lv = level(simulated ? 126e3 : S.account?.metres ?? 0); $('levelName').textContent = `Niveau ${lv.n} · ${lv.title}`; $('levelBar').value = lv.part; $('levelLeft').textContent = lv.left ? `Encore ${km(lv.left)} pour le niveau ${lv.n + 1}` : 'Dernier niveau atteint';
@@ -184,7 +184,8 @@ export function start(h, isDemo) {
 
 /* Boutons */
 for (const b of $('scope').children) b.addEventListener('click', () => { all = b.value === 'tous'; openRanking(); });
-$('skins').append(...FACES.map((label, i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
+// Les seize personnages pèsent 255 Ko : dessinés à la première ouverture du profil.
+const drawSkins = () => $('skins').firstChild || $('skins').append(...FACES.map((label, i) => { const b = button(drawn(i), () => push({ skin: i, picture: null })); b.value = i; b.setAttribute('aria-label', label); return b; }));
 $('photo').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
 $('photoOff').addEventListener('click', () => push({ picture: null }));

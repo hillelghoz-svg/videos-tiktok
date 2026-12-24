@@ -1,5 +1,6 @@
 /* global maplibregl */
 import { icon, car } from './icons.js';
+import { metres } from './logic.js';
 // Carte : fond, voitures, caméra.
 const ROAD = { 3: ['#e8a552', 3], 2: ['#6f7ba8', 2.4], 1: ['#515c86', 1.7], 0: ['#3b4468', 1.1] };
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
@@ -66,12 +67,14 @@ export function glide(p, s) {
   const d = p.speed * Math.min(2.2, Math.max(0, s)) / 111_195, a = p.heading * Math.PI / 180;
   return { lat: p.lat + d * Math.cos(a), lon: p.lon + d * Math.sin(a) / Math.cos(p.lat * Math.PI / 180) };
 }
+// À l'arrêt, le GPS tremble : ma voiture reste posée tant que l'écart est petit (dessin seulement, la position envoyée reste la vraie).
+export const parked = (was, p) => was?.lat != null && p.lat != null && (p.speed ?? 0) < 1.5 && metres(was, p) < 5;
 export class CarMap {
   constructor(box, { demo, onFree, prefs = {} }) {
     this.prefs = prefs; this.day = false;
     this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0 });
+    this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, 2) });
     this.map.on('error', e => console.warn('carte', e.error?.message));
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
     this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
@@ -81,6 +84,10 @@ export class CarMap {
     const pause = () => { this.hold = performance.now() + 400; };
     for (const ev of ['mousedown', 'touchstart', 'touchmove', 'wheel']) this.map.getCanvasContainer().addEventListener(ev, pause, { passive: true });
     this.map.getCanvasContainer().addEventListener('wheel', () => { if (this.mode !== 'free') { this.mode = 'free'; onFree(); } }, { passive: true });
+    // Tailles lues quand elles changent, pas à chaque image : la carte peut ainsi se reposer.
+    this.size = { w: 0, h: 0, foot: 0, head: 0 };
+    const parts = [[box, 'h'], [document.querySelector('footer'), 'foot'], [document.querySelector('header'), 'head']], read = () => { for (const [el, k] of parts) this.size[k] = k === 'h' ? el.clientHeight : el.offsetHeight; this.size.w = box.clientWidth; };
+    read(); this.eye = new ResizeObserver(read); for (const [el] of parts) this.eye.observe(el, { box: 'border-box' });
     let prev = performance.now();
     const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
@@ -111,6 +118,7 @@ export class CarMap {
       this.key = key;
       this.put('zones', list.filter(p => p.r).map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [Array.from({ length: 49 }, (_, i) => { const a = i / 24 * Math.PI; return [p.lon + p.r * Math.sin(a) / (111195 * Math.cos(p.lat * Math.PI / 180)), p.lat + p.r * Math.cos(a) / 111195]; })] } })));
     }
+    this.alarm = list.some(p => p.cls === 'help'); // appel à l'aide : aucune économie
     const seen = new Set();
     for (const p of list) {
       seen.add(p.id);
@@ -131,7 +139,7 @@ export class CarMap {
   center() { const c = this.map.getCenter(); return { lat: c.lat, lon: ((c.lng + 540) % 360) - 180 }; }
   update(people) {
     const seen = new Set();
-    for (const p of people) {
+    for (let p of people) {
       if (p.lat == null) continue;
       seen.add(p.id);
       let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`;
@@ -150,6 +158,7 @@ export class CarMap {
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);
       }
+      if (p.mine && this.mode === 'me' && !this.alarm && parked(c.to, p)) Object.assign(p = { ...p }, { lat: c.to.lat, lon: c.to.lon });
       if (c.to?.lat !== p.lat || c.to?.lon !== p.lon) c.got = performance.now();
       Object.assign(c, { to: p, mine: p.mine });
       for (const k of ['far', 'lost']) c.el.classList.toggle(k, p.status === k);
@@ -161,41 +170,51 @@ export class CarMap {
   }
   // Avatar changé : on refait la pastille au prochain passage.
   fresh(id) { this.cars.get(id)?.m.remove(); this.cars.delete(id); }
+  // Une page couvre toute la carte (jamais en paysage, ni pendant qu'on la fait glisser).
+  covered() { const { w, h } = this.size, d = this.map.getContainer().closest('.paged'); return !!d && !this.alarm && !(w > h && h <= 520) && !d.querySelector('.page:not([hidden])')?.style.transform; }
+  // Ne bouge la caméra que si l'image change : sinon la carte est redessinée sans fin, même au feu rouge.
+  shoot(want) {
+    const m = this.map, at = m.getCenter(), pad = m.getPadding(), [lon, lat] = want.center;
+    if (Math.abs(at.lng - lon) + Math.abs(at.lat - lat) < 2e-7 && Math.abs(m.getZoom() - want.zoom) < .002 && Math.abs(turn(m.getBearing(), want.bearing)) < .05 && Math.abs(m.getPitch() - want.pitch) < .01 && Object.keys(want.padding).every(k => Math.abs((pad[k] ?? 0) - want.padding[k]) < .5)) return;
+    m.jumpTo(want);
+  }
   tick(dt) {
-    const k = 1 - Math.exp(-dt * 5);
+    if (this.covered()) { this.slept = true; return; }
+    const k = this.slept ? 1 : 1 - Math.exp(-dt * 5); this.slept = false;
     let me = null;
     for (const c of this.cars.values()) {
       const to = c.mine ? c.to : glide(c.to, (performance.now() - c.got) / 1000), jump = Math.abs(to.lat - c.lat) + Math.abs(to.lon - c.lon) > .02;
       c.lat += (to.lat - c.lat) * (jump ? 1 : k); c.lon += (to.lon - c.lon) * (jump ? 1 : k);
       if (c.to.heading != null) c.h += turn(c.h, c.to.heading) * k * .6;
-      c.m.setLngLat([c.lon, c.lat]);
-      if (c.mine) { c.m.setRotation(c.h); me = c; }
+      if (Math.abs(c.lat - (c.at?.[1] ?? 99)) + Math.abs(c.lon - (c.at?.[0] ?? 999)) > 1e-7) c.m.setLngLat(c.at = [c.lon, c.lat]);
+      if (c.mine) { if (!(Math.abs(turn(c.h, c.turned)) < .05)) c.m.setRotation(c.turned = c.h); me = c; }
     }
     if (performance.now() < this.hold) return;
-    const w = this.map.getContainer().clientWidth, h = this.map.getContainer().clientHeight, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
-    const foot = document.querySelector('footer').offsetHeight, head = document.querySelector('header').offsetHeight;
+    const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
     if (this.mode === 'me' && me) {
-      this.map.jumpTo({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.prefs.north ? 0 : me.h, pitch: this.pitch(), padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+      this.shoot({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.prefs.north ? 0 : me.h, pitch: this.pitch(), padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'friend') {
       const c = this.cars.get(this.friend);
       if (!c || (me?.to.speed > 3 && performance.now() - this.since > 20_000)) { this.mode = 'me'; this.onMode?.(); return; }
       const now = this.map.getCenter(), k2 = Math.min(1, dt * 6);
-      this.map.jumpTo({ center: [now.lng + (c.lon - now.lng) * k2, now.lat + (c.lat - now.lat) * k2], zoom: Math.max(14, this.map.getZoom()), bearing: 0, pitch: this.pitch(), padding: { top: Math.min(head, h * .3), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
+      this.shoot({ center: [now.lng + (c.lon - now.lng) * k2, now.lat + (c.lat - now.lat) * k2], zoom: Math.max(14, this.map.getZoom()), bearing: 0, pitch: this.pitch(), padding: { top: Math.min(head, h * .3), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'all' && this.cars.size && performance.now() > (this.next ?? 0)) {
       this.next = performance.now() + 1500;
       const b = new maplibregl.LngLatBounds();
       for (const c of this.cars.values()) b.extend([c.to.lon, c.to.lat]);
+      const frame = [...b.toArray().flat(), w, h, foot, head]; if (this.framed?.every((x, i) => Math.abs(x - frame[i]) < (i < 4 ? 5e-5 : .5))) return; // personne n'a bougé
+      this.framed = frame;
       this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
       this.map.fitBounds(b, { padding: side ? { top: Math.min(head + 40, h * .45), bottom: 40, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(head + 40, h * .45), bottom: foot + 40, left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
     }
   }
   show(mode) {
-    this.mode = mode; this.zoom = null; this.next = 0; this.hold = 0; this.map.stop();
+    this.mode = mode; this.zoom = null; this.next = 0; this.framed = null; this.hold = 0; this.map.stop();
   }
   zoomBy(d) {
     if (this.mode === 'me') this.zoom = Math.max(10, Math.min(17.5, this.map.getZoom() + d));
     else { this.mode = 'free'; this.map.easeTo({ zoom: this.map.getZoom() + d, duration: 200 }); }
     return this.mode;
   }
-  close() { cancelAnimationFrame(this.raf); this.map.remove(); }
+  close() { this.eye.disconnect(); cancelAnimationFrame(this.raf); this.map.remove(); }
 }
