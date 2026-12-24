@@ -50,7 +50,7 @@ export function understand(said) {
     const rest = text.slice(text.length - lead[2].length), rather = /^plutot (?:a |au |aux |vers )?(.+)$/.exec(lead[2]);
     if (rather) { const slot = home(rather[1]); return slot ? { do: 'go', slot } : { do: 'go', place: rest.slice(rest.length - rather[1].length) }; }
     if (lead[1] !== 'non' && /^(annule|laisse tomber|stop|non)\b/.test(lead[2]) && !/destination|itineraire|gps/.test(t)) return { do: 'no' };
-    const c = understand(rest); if ((lead[1] === 'non' ? ['go'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'hazard', 'status']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
+    const c = understand(rest); if ((lead[1] === 'non' ? ['go', 'repeat'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'hazard', 'status', 'repeat']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
     if (lead[1] !== 'non') return { do: 'yes' };
   }
   // Une adresse dite telle quelle.
@@ -61,6 +61,8 @@ export function understand(said) {
   if (!moving && !/\b(pas|plus|aucun)\b.*(besoin|aide|panne|urgence)/.test(t) && /besoin d aide|au secours|\bsos\b|en panne|crevaison|pneu|(on|j) (a|ai) creve|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
   // « J'ai eu un accident » parle de soi, « il y a un accident » de la route.
   if (!moving && !asking && !/\b(pas|plus|aucun)\b|failli/.test(t) && /\b(j|on|nous) (ai|a|avons|viens d|vient d) ?(eu|avoir|fait|faire) (un accident|une chute|un malaise)|\b(fais|fait) un malaise|\b(suis|est) (tombee?(?! (sur|d |dans|amoureu|en rade))|blessee?)|(appel\w*|previen\w*) les (secours|pompiers)|appel\w* (une ambulance|le samu)/.test(t)) return { do: 'sos' };
+  if (/\bou (est ce que |est ce qu )?(je |on |tu |il faut |faut il |dois je |doit on )*(tournes?|tourner)\b|prochain virage/.test(t)) return { do: 'repeat', k: 'turn' };
+  if (/^(tu peux |peux tu |vous pouvez )?(repetes?|repeter|repetez|redis|redire)\b(?! (a|au|aux) )|^(pardon|quoi|hein|comment)$|^(tu as dit quoi|qu est ce que tu (as dit|dis))/.test(t)) return { do: 'repeat' };
   if (/(annule|retire|supprime|enleve|arrete).*(destination|itineraire|gps|guidage|navigation)/.test(t)) return { do: 'clear' };
   if (/(combien de temps|quand (est ce qu |est ce que )?(on|j|nous|tu).*arriv|heure.*arriv|arriv.*heure|dans combien|combien de k|quelle distance|distance|il reste combien|reste t il|on arrive quand|bientot arriv)/.test(t) && !/\b(sam|ou est)\b/.test(t)) return { do: 'eta' };
   if (/quelle heure|l heure/.test(t)) return { do: 'time' };
