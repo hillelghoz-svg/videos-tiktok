@@ -81,7 +81,7 @@ const web = (name, f) => test(name, { skip: !chromium && 'Playwright absent', ti
   const shot = async (p, n) => { if (shots) for (const [w, h] of [[390, 844], [360, 640]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/${n}-${w}.png` }); } };
   const solo = p => p.waitForFunction(() => document.getElementById('drive').classList.contains('solo') && document.getElementById('codeTop').textContent.length === 8);
   const lead = async (p, name) => { await solo(p); await p.evaluate(() => document.querySelector('[data-tab=convoi]').click()); await p.fill('#name', name); await p.click('#create'); await p.waitForFunction(() => !document.getElementById('drive').classList.contains('solo')); return p.textContent('#codeTop'); };
-  const box = (p, k) => p.evaluate(k => localStorage.getItem(k), k), press = (p, r) => p.locator('#alert button', { hasText: r }).click();
+  const box = (p, k) => p.evaluate(k => localStorage.getItem(k), k), press = async (p, r) => { const b = p.locator('#alert button', { hasText: r }); await b.waitFor(); await p.waitForTimeout(500); await b.click(); }; // un bouton tout juste apparu ignore l’appui 0,4 s
   try { await f({ s, c, page, shot, solo, lead, box, press }); assert.deepEqual(bad, []); } finally { await b.close(); s.close(); }
 });
 
