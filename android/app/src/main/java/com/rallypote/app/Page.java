@@ -58,7 +58,7 @@ class Page {
     private final MutableContextWrapper enveloppe; private final Handler main = new Handler(Looper.getMainLooper());
     WebView web; MainActivity ecran; // null : plus d'écran, mais la page vit
     boolean prete, panne, allume, micro, fond, mini, joue; private String lien; // lien touché avant que la page soit prête
-    String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute;
+    String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute, veutGps;
     private ValueCallback<Uri[]> fichier;
     private Runnable arret; private boolean reprise; private final Runnable muette = this::enPanne; private long mort; private int morts;
 
@@ -95,7 +95,7 @@ class Page {
         if (ecran != a) return; ecran = null; if (fichier != null) { fichier.onReceiveValue(null); fichier = null; }
         if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web); enveloppe.setBaseContext(c);
     }
-    void surFond(boolean on) { if (fond == on) return; fond = on; envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); } }
+    void surFond(boolean on) { if (fond == on) return; fond = on; envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); if (veutGps && situe()) { if (RouteService.marche()) RouteService.reprends(); else suis(); } } }
     void surMini(boolean on) { if (mini == on) return; mini = on; envoie("mini", "on", on); }
     void surLecture(boolean on) { if (joue == on) return; joue = on; if (ecran != null) ecran.reduction(); }
     void recharge() { panne = false; if (ecran != null) ecran.panne(false); web.loadUrl(adresse()); main.removeCallbacks(muette); main.postDelayed(muette, 25_000); }
@@ -133,7 +133,7 @@ class Page {
     private void recoit(JSONObject m) throws JSONException {
         boolean on = m.optBoolean("on"); Context d = ecran != null ? ecran : c;
         switch (m.getString("t")) {
-            case "pret": prete = true; panne = reprise = aide = false; lien = null; main.removeCallbacks(muette); allume = micro = false; garde(false); droits(); musique.etat(); envoie("mini", "on", mini); envoie("fond", "on", fond); if (ecran != null) ecran.panne(false); break;
+            case "pret": prete = true; panne = reprise = aide = veutGps = false; lien = null; main.removeCallbacks(muette); allume = micro = false; garde(false); droits(); musique.etat(); envoie("mini", "on", mini); envoie("fond", "on", fond); if (ecran != null) ecran.panne(false); break;
             case "gps": gps(on); break;
             case "ecran": garde(on); break;
             case "micro": micro = on; RouteService.rafraichis(c); break;
@@ -156,10 +156,18 @@ class Page {
     }
 
     private void gps(boolean on) {
+        veutGps = on;
         if (!on) { RouteService.arrete(c); return; }
-        if (situe()) { suis(); return; }
+        if (situe()) { suis(); notifier(); return; }
         String[] l = android.os.Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS} : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
         demande("gps", l, () -> { if (situe()) suis(); else envoie("gpsnon", "refus", true); });
+    }
+    /** Notification refusée : sans elle, plus de bouton « Éteindre » hors de l'application. On l'explique et on redemande, une seule fois. */
+    private void notifier() {
+        android.content.SharedPreferences s = c.getSharedPreferences("droits", 0); if (android.os.Build.VERSION.SDK_INT < 33 || ecran == null || a(Manifest.permission.POST_NOTIFICATIONS) || s.getBoolean("notif2", false)) return;
+        s.edit().putBoolean("notif2", true).apply();
+        new android.app.AlertDialog.Builder(ecran).setTitle("Garder « Éteindre » à portée ?").setMessage("Quand Rallypote est réduit, sa notification montre qu’il tourne et permet de l’éteindre. Android a besoin de ton accord pour l’afficher.")
+            .setPositiveButton("D’accord", (d, w) -> demande("notif", new String[]{Manifest.permission.POST_NOTIFICATIONS}, () -> RouteService.rafraichis(c))).setNegativeButton("Non merci", null).show();
     }
     private void suis() { if (!RouteService.demarre(c)) envoie("gpsnon", "refus", false); }
     private void garde(boolean on) { allume = on; if (ecran != null) ecran.allume(on); }
@@ -177,7 +185,8 @@ class Page {
     /** Ouvre une autre application sans passer par la carte réduite. */
     private void lance(Intent i) {
         i.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION); if (ecran == null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { (ecran != null ? ecran : c).startActivity(i); } catch (ActivityNotFoundException | SecurityException e) { dis("Aucune application ne sait faire ça."); }
+        if (ecran != null) ecran.ailleurs();
+        try { (ecran != null ? ecran : c).startActivity(i); } catch (ActivityNotFoundException | SecurityException e) { if (ecran != null) ecran.ici(); dis("Aucune application ne sait faire ça."); }
     }
     private void dehors(Uri u) {
         String s = String.valueOf(u.getScheme()).toLowerCase(Locale.ROOT);
@@ -190,7 +199,7 @@ class Page {
     static PendingIntent revenir(Context c) { return PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE); }
 
     /** « Éteindre » : la page quitte d'abord le groupe proprement ; si elle ne répond pas, on ferme quand même. */
-    void eteindre() { if (!prete) { fini(); return; } if (arret != null) return; arret = this::fini; main.postDelayed(arret, 4000); envoie("eteindre"); }
+    void eteindre() { if (!prete) { fini(); return; } if (arret != null) return; arret = this::fini; c.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "rallypote:fin").acquire(6000); main.postDelayed(arret, 4000); envoie("eteindre"); }
     void fini() {
         if (arret != null) main.removeCallbacks(arret); arret = null; RouteService.arrete(c); c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE);
         voix.fini(); musique.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();

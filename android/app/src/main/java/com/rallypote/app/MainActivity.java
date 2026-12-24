@@ -30,7 +30,7 @@ import java.util.List;
 
 /** La fenêtre : elle montre la page, en grand ou en petite carte par-dessus les autres applications. */
 public class MainActivity extends Activity {
-    private FrameLayout boite; private View panne; private Runnable apresDroits; private final List<Runnable> file = new ArrayList<>(); private static final int DROITS = 1, FICHIER = 2;
+    private FrameLayout boite; private View panne; private static Runnable apresDroits; private static final List<Runnable> file = new ArrayList<>(); /* gardés si la fenêtre est refaite pendant la question */ private static final int DROITS = 1, FICHIER = 2;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStart() { super.onStart(); if (!isFinishing() && boite != null) page().surFond(false); }
     @Override protected void onStop() { super.onStop(); Page p = Page.ouverte(); if (p != null && p.ecran == this) p.surFond(true); }
-    @Override protected void onDestroy() { Page p = Page.ouverte(); if (p != null && p.ecran == this) { p.decroche(this); if (!RouteService.marche() && isFinishing()) p.fini(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (isFinishing() && apresDroits != null) { Runnable f = apresDroits; apresDroits = null; file.clear(); f.run(); } Page p = Page.ouverte(); if (p != null && p.ecran == this) { p.decroche(this); if (!RouteService.marche() && isFinishing()) p.fini(); } super.onDestroy(); }
 
     void allume(boolean on) { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
 
@@ -71,21 +71,26 @@ public class MainActivity extends Activity {
         l.add(new RemoteAction(Icon.createWithResource(this, R.drawable.ic_off), "Éteindre", "Éteindre Rallypote", RouteService.action(this, RouteService.ETEINDRE)));
         l.add(new RemoteAction(Icon.createWithResource(this, R.drawable.ic_musique), p.joue ? "Pause" : "Lecture", p.joue ? "Mettre la musique en pause" : "Lancer la musique", RouteService.action(this, RouteService.MUSIQUE)));
         PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(2, 3)).setActions(l);
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(RouteService.marche()).setSeamlessResizeEnabled(false);
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(RouteService.marche() && !sansPetit).setSeamlessResizeEnabled(false);
         return b.build();
     }
     /** À rappeler quand le trajet commence ou finit, et quand la musique change. */
     void reduction() { if (boite != null && peut() && !isFinishing()) try { setPictureInPictureParams(petit()); } catch (RuntimeException e) { /* fenêtre en train de se fermer */ } }
+    /** Partage, réglages, photo : on revient tout de suite, pas de petite carte (Android 12L l'ouvrirait et fermerait les fiches). */
+    private boolean sansPetit;
+    void ailleurs() { sansPetit = true; reduction(); }
+    void ici() { if (sansPetit) { sansPetit = false; reduction(); } }
+    @Override protected void onResume() { super.onResume(); ici(); }
     void reduis() { if (!RouteService.marche() || !passeEnPetit()) moveTaskToBack(true); }
     private boolean passeEnPetit() { try { return peut() && !enPetit() && enterPictureInPictureMode(petit()); } catch (RuntimeException e) { return false; } } // refusé dans les réglages du téléphone
-    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && RouteService.marche()) passeEnPetit(); }
+    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 32 && !sansPetit && RouteService.marche()) passeEnPetit(); }
     @Override public void onPictureInPictureModeChanged(boolean on, Configuration c) { super.onPictureInPictureModeChanged(on, c); Page p = Page.ouverte(); if (p != null && p.ecran == this) p.surMini(on); boite.requestApplyInsets(); }
 
     /* Droits, une demande à la fois. */
-    void demande(String[] droits, Runnable apres) { if (apresDroits != null) { file.add(() -> demande(droits, apres)); return; } apresDroits = apres; requestPermissions(droits, DROITS); }
+    void demande(String[] droits, Runnable apres) { if (apresDroits != null) { file.add(() -> { Page p = Page.ouverte(); if (p != null && p.ecran != null) p.ecran.demande(droits, apres); else apres.run(); }); return; } apresDroits = apres; requestPermissions(droits, DROITS); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { super.onRequestPermissionsResult(code, p, r); Runnable f = apresDroits; apresDroits = null; if (f != null) f.run(); if (!file.isEmpty()) file.remove(0).run(); }
 
-    @SuppressWarnings("deprecation") boolean fichier(Intent i) { try { startActivityForResult(i, FICHIER); return true; } catch (ActivityNotFoundException e) { return false; } }
+    @SuppressWarnings("deprecation") boolean fichier(Intent i) { ailleurs(); try { startActivityForResult(i, FICHIER); return true; } catch (ActivityNotFoundException e) { ici(); return false; } }
     @SuppressWarnings("deprecation") @Override protected void onActivityResult(int code, int r, Intent d) { super.onActivityResult(code, r, d); Page p = Page.ouverte(); if (code == FICHIER && p != null) p.choisi(WebChromeClient.FileChooserParams.parseResult(r, d)); }
 
     /* Premier lancement sans réseau. */

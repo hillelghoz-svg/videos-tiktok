@@ -30,8 +30,8 @@ if (natif) {
   sheet.addEventListener('close', () => { if (yes) { if (eyes.size) start(); for (const x of eyes.values()) late(x); } else for (const [i, x] of [...eyes]) { eyes.delete(i); x.no?.(wrong(1, 'pas maintenant')); } });
   const geolocation = {
     watchPosition(ok, no, o = {}) { const x = { ok, no, wait: o.timeout }; const id = ++n; eyes.set(id, x); clearTimeout(off); late(x); start(); if (last && Date.now() - last.timestamp <= (o.maximumAge ?? 0)) setTimeout(() => eyes.has(id) && ok(last)); return id; },
-    // La page relâche puis reprend le GPS d'un même geste : on attend un peu avant d'arrêter le service.
-    clearWatch(i) { clearTimeout(eyes.get(i)?.t); eyes.delete(i); if (!eyes.size) { clearTimeout(off); off = setTimeout(() => eyes.size || dire({ t: 'gps', on: false }), 2000); } },
+    // La page relâche puis reprend le GPS d'un même geste : on attend un peu (réponse du serveur comprise) avant d'arrêter le service.
+    clearWatch(i) { clearTimeout(eyes.get(i)?.t); eyes.delete(i); if (!eyes.size) { clearTimeout(off); off = setTimeout(() => eyes.size || dire({ t: 'gps', on: false }), 15_000); } },
     getCurrentPosition(ok, no, o) { const i = geolocation.watchPosition(p => { geolocation.clearWatch(i); ok(p); }, e => { geolocation.clearWatch(i); no?.(e); }, o); },
   };
   swap(navigator, 'geolocation', geolocation);

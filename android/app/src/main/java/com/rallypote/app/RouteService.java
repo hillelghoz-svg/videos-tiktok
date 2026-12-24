@@ -39,20 +39,22 @@ public class RouteService extends Service implements LocationListener {
         Page p = Page.ouverte(); if (p != null && p.ecran != null) p.ecran.reduction(); return true;
     }
     static void arrete(Context c) { voulu = false; if (vivant != null) vivant.stop(); Page p = Page.ouverte(); if (p != null && p.ecran != null) p.ecran.reduction(); }
+    static void reprends() { if (vivant != null && voulu) vivant.suis(); }
     static void rafraichis(Context c) { if (vivant != null) vivant.montre(); }
 
     private LocationManager gps; private PowerManager.WakeLock reveil; private final Handler main = new Handler(Looper.getMainLooper());
-    private int genre; private boolean suivi; private long dernierGps, bouge = SystemClock.elapsedRealtime(), vu = bouge; private Location ancre;
+    private int genre; private boolean suivi, finSuivi; private long dernierGps, bouge = SystemClock.elapsedRealtime(), vu = bouge; private Location ancre;
     /** Fenêtre fermée : le moteur web ralentit ses minuteries. On lui donne l'heure nous-mêmes. */
     private final Runnable tic = new Runnable() { @Override public void run() { Page p = Page.ouverte(); if (p != null && p.ecran == null) p.envoie("tic"); main.postDelayed(this, 2000); } };
     private final Runnable garde = new Runnable() { @Override public void run() { oubli(); main.postDelayed(this, 60_000); } };
 
-    @Override public void onCreate() { vivant = this; gps = getSystemService(LocationManager.class); reveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rallypote:trajet"); reveil.setReferenceCounted(false); }
+    @Override public void onCreate() { gps = getSystemService(LocationManager.class); reveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rallypote:trajet"); reveil.setReferenceCounted(false); }
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent i, int f, int id) {
         String a = i == null ? null : i.getAction(); Page p = Page.ouverte();
-        if (!montre() || p == null) { voulu = false; if (p != null) p.envoie("gpsnon", "refus", false); stop(); return START_NOT_STICKY; }
+        boolean vu1 = montre(); vivant = this; // pas avant : arrêter un service qui ne s'est pas encore montré ferait planter l'application
+        if (!vu1 || p == null) { voulu = false; if (p != null && p.ecran != null) p.ecran.reduction(); if (p != null) p.envoie("gpsnon", "refus", false); stop(); return START_NOT_STICKY; }
         if (ETEINDRE.equals(a)) { p.eteindre(); if (!voulu) stop(); return START_NOT_STICKY; }
         if (!voulu) { stop(); return START_NOT_STICKY; } // arrêté avant même d'avoir commencé
         if (MUSIQUE.equals(a)) { p.musique.fait("lecture"); return START_NOT_STICKY; }
@@ -78,8 +80,10 @@ public class RouteService extends Service implements LocationListener {
     static PendingIntent action(Context c, String a) { return PendingIntent.getForegroundService(c, 0, new Intent(c, RouteService.class).setAction(a), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
 
     @SuppressLint("MissingPermission") private void suis() {
-        if (suivi) return; Page p = Page.ouverte(); if (p == null || !p.situe()) return;
+        Page p = Page.ouverte(); if (p == null || !p.situe()) return;
         boolean fin = p.a(Manifest.permission.ACCESS_FINE_LOCATION), un = false;
+        if (suivi && fin == finSuivi) return;
+        if (suivi) gps.removeUpdates(this); finSuivi = fin; // position exacte accordée en route : une demande déjà faite resterait floue
         try {
             if (Build.VERSION.SDK_INT >= 31 && gps.getAllProviders().contains(LocationManager.FUSED_PROVIDER)) { gps.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setMinUpdateIntervalMillis(500).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this); un = true; }
             else for (String x : fin ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER} : new String[]{LocationManager.NETWORK_PROVIDER}) if (gps.getAllProviders().contains(x)) { gps.requestLocationUpdates(x, 1000, 0, this, Looper.getMainLooper()); un = true; }
@@ -101,10 +105,10 @@ public class RouteService extends Service implements LocationListener {
 
     private void oubli() {
         Page p = Page.ouverte(); long t = SystemClock.elapsedRealtime(); if (p == null) { stop(); return; }
-        if (!p.fond || p.aide) { vu = bouge = t; return; } if (!p.seul) vu = t;
+        if ((!p.fond && !p.mini) || p.aide) { vu = bouge = t; return; } if (!p.seul) vu = t;
         if (t - vu > OUBLI_SEUL || t - bouge > OUBLI_GROUPE) p.eteindre();
     }
 
     private void stop() { gps.removeUpdates(this); suivi = false; main.removeCallbacks(garde); main.removeCallbacks(tic); if (reveil.isHeld()) reveil.release(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); if (vivant == this) vivant = null; }
-    @Override public void onDestroy() { if (vivant == this) { voulu = false; stop(); } }
+    @Override public void onDestroy() { if (vivant == this || vivant == null) { voulu = false; stop(); Page p = Page.ouverte(); if (p != null && p.ecran != null) p.ecran.reduction(); } }
 }

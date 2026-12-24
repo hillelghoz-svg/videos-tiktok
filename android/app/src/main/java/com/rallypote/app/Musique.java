@@ -102,6 +102,7 @@ class Musique {
         }
     }
     void demander(Context depuis) {
+        if (depuis instanceof MainActivity) ((MainActivity) depuis).ailleurs();
         Intent liste = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION), fiche = Build.VERSION.SDK_INT < 30 ? null : new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, oreille.flattenToString()).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
         try { depuis.startActivity(fiche == null ? liste : fiche); } catch (RuntimeException e) { try { depuis.startActivity(liste); } catch (RuntimeException e2) { page.dis("Ce téléphone n’a pas ce réglage."); } }
     }
