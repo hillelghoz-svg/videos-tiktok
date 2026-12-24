@@ -10,7 +10,7 @@ export function consent() {
   if (agreed()) return Promise.resolve(true);
   return asking ??= new Promise(done => {
     const d = $('accord'); d.addEventListener('close', () => { asking = null; done(agreed()); }, { once: true });
-    if (!d.open) d.showModal();
+    if (!d.open) { d.showModal(); d.scrollTop = 0; } // le début du texte d'abord
   });
 }
 $('accordYes').addEventListener('click', () => { accept(); $('accord').close(); });

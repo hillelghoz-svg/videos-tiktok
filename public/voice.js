@@ -42,7 +42,9 @@ export const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
 const known = new Set(NAMES.map(slug));
 const who = n => n && known.has(slug(n)) ? '@' + slug(n) : 'ami';
 const inMetres = t => { const m = /(\d+(?:,\d+)?) (m|km)\b/.exec(t ?? ''); return m && Math.max(1, parseFloat(m[1].replace(',', '.')) * (m[2] === 'km' ? 1000 : 1)); };
-const away = t => { const m = inMetres(t); return m ? [(/chef de file/.test(t) ? 'c' : /de toi/.test(t) ? 't' : 'a') + near(FAR, m)] : []; };
+// Aucun morceau enregistré assez proche du vrai chiffre : null, et la voix du téléphone le dira juste.
+const off = m => { const n = near(FAR, m); return m >= 1000 && Math.max(n / m, m / n) > 1.24; };
+const away = t => { const m = inMetres(t); return m && off(m) ? ['trop-loin'] : m ? [(/chef de file/.test(t) ? 'c' : /de toi/.test(t) ? 't' : 'a') + near(FAR, m)] : []; };
 const span = min => [...(min >= 60 ? ['h' + Math.min(23, min / 60 | 0)] : []), ...(min % 60 || min < 60 ? ['min' + Math.max(1, min % 60)] : [])];
 const by = (o, v) => Object.keys(o).find(k => o[k].toLowerCase() === v.toLowerCase().replaceAll('’', "'"));
 const stop = k => (STOP[slug(k)] ? slug(k) : null);

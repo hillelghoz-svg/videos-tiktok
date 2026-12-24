@@ -45,6 +45,11 @@ export function along(t, p, now = Date.now()) {
   t.had = { key, now, r }; return r;
 }
 // À contresens : un bout du tracé, tout près, va dans l'autre sens, et aucun autour ne va dans le mien (chaussée d'en face, lacets).
+// Secondes restantes à `at` mètres du départ : les tronçons lents et rapides comptent chacun pour leur durée.
+export function timeLeft(w, at, len = w.len) {
+  const l = [[0, 0], ...(w.pace ?? []).filter(x => x[0] < len), [len, w.seconds]], i = l.findIndex(x => x[0] >= at); if (i < 0) return 0; if (!i) return w.seconds;
+  const [a, s] = l[i - 1], [b, t] = l[i]; return w.seconds - s - (t - s) * (at - a) / (b - a || 1);
+}
 export function against(t, p) {
   if (p.heading == null) return false;
   const k = Math.cos(p.lat * Math.PI / 180); let opposite = false;

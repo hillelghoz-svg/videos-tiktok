@@ -197,7 +197,7 @@ export class CarMap {
     const up = this.map.getPitch() > 25;
     if (c.up !== up) { c.up = up; c.turned = c.view = null; c.el.classList.toggle('up', up); c.m.setPitchAlignment(up ? 'viewport' : 'map'); c.m.setRotationAlignment(up ? 'viewport' : 'map'); if (up) c.m.setRotation(0); }
     if (!up) { c.el.lastChild.turn(24); if (c.turned == null || Math.abs(turn(c.h, c.turned)) >= .05) c.m.setRotation(c.turned = c.h); return; }
-    const a = ((c.h - this.map.getBearing()) % 360 + 360) % 360; if (c.view != null && Math.abs(turn(a, c.view * 15)) < 9) return; // un peu de marge : pas d'hésitation entre deux angles
+    const a = ((c.h - this.map.getBearing()) % 360 + 360) % 360; if (c.view != null && Math.abs(turn(a, c.view * 15)) < 9) return void c.el.lastChild.turn(c.view); // un peu de marge : pas d'hésitation entre deux angles
     c.view = Math.round(a / 15) % 24; const s = c.el.style; s.setProperty('--a', c.view * 15 + 'deg'); c.el.lastChild.turn(c.view);
   }
   // La voiture d'un ami, vue de près : posée sur la route, sa photo au-dessus. De loin, la photo seule reste plus lisible.

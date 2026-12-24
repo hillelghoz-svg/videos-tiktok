@@ -38,7 +38,7 @@ if (natif) {
   };
   swap(navigator, 'geolocation', geolocation);
   quand('fix', m => { last = { timestamp: m.at, coords: { latitude: m.lat, longitude: m.lon, accuracy: m.acc, speed: m.v ?? null, heading: m.cap ?? null, altitude: null, altitudeAccuracy: null } }; for (const x of [...eyes.values()]) { late(x); x.ok(last); } });
-  quand('gpsnon', m => { for (const [i, x] of [...eyes]) { if (m.refus) { clearTimeout(x.t); eyes.delete(i); } x.no?.(wrong(m.refus ? 1 : 2, 'gps')); } }); // comme un navigateur, un refus termine la surveillance
+  quand('gpsnon', m => { for (const [i, x] of [...eyes]) { if (m.refus) { clearTimeout(x.t); eyes.delete(i); } x.no?.({ ...wrong(m.refus ? 1 : 2, 'gps'), off: !!m.eteint }); } }); // comme un navigateur, un refus termine la surveillance
   quand('droits', m => { const was = rights; rights = { geolocation: m.gps, microphone: m.micro }; for (const s of asked) if (was[s.name] !== rights[s.name]) s.onchange?.(); });
   const old = navigator.permissions, query = old?.query?.bind(old); // absent de certaines vues Android
   const ask = d => { if (!Object.hasOwn(rights, d.name)) return query ? query(d) : Promise.reject(new TypeError(d.name)); const s = { name: d.name, get state() { return rights[d.name]; }, onchange: null }; asked.push(s); return Promise.resolve(s); };

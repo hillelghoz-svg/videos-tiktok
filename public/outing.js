@@ -35,9 +35,11 @@ function tell(l) {
   if (!$('drive').hidden && !document.hidden && !document.querySelector('dialog[open]')) { try { localStorage.setItem(TOLD, JSON.stringify([...seen, o.id].slice(-30))); } catch {} hooks.say?.(`Sortie annulée : ${o.title}`, `${day(o.at)} à ${hour(o.at)}`); }
   telling = setTimeout(() => tell(l), 9000);
 }
+let asked = 0; // numéro de la dernière fiche demandée : une réponse lente ne remplace pas la suivante
 export async function openOuting(id) {
+  const turn = ++asked;
   note('outNote', 'Chargement…'); $('outBody').replaceChildren(); $('outTitle').textContent = 'Sortie'; if (!$('outing').open) $('outing').showModal();
-  try { const o = await see(id); note('outNote'); paint(o); } catch (e) { note('outNote', WHY[e.why] ?? FAIL.error); }
+  try { const o = await see(id); if (turn !== asked) return; note('outNote'); paint(o); } catch (e) { if (turn === asked) note('outNote', WHY[e.why] ?? FAIL.error); }
 }
 const see = id => ask('outing?id=' + encodeURIComponent(id), undefined, 'GET', true);
 // Le jour même, la fiche ouverte se relit chaque minute. Fermée, cachée ou un autre jour : jamais, pour laisser dormir la base.

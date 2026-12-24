@@ -117,7 +117,7 @@ async function shrink(file) {
 /* Classement */
 let all = false;
 // Entre amis : les kilomètres sont déjà dans la liste d'amis.
-function among(r) { const l = [...S.friends.filter(f => f.state === 'ok' && f.metres != null), ...(S.me.shown === false ? [] : [{ name: S.me.name || 'Toi', skin: S.me.skin, metres: r.metres, me: true }])].sort((a, b) => b.metres - a.metres); return { top: l, total: l.length, rank: l.findIndex(p => p.me) + 1 || null }; }
+function among(r) { const l = [...S.friends.filter(f => f.state === 'ok' && f.metres != null), ...(S.me.shown === false ? [] : [{ name: S.me.name || 'Toi', skin: S.me.skin, metres: r.metres >= 10_000 ? Math.floor(r.metres / 1000) * 1000 : r.metres, me: true }])].sort((a, b) => b.metres - a.metres); return { top: l, total: l.length, rank: l.findIndex(p => p.me) + 1 || null }; }
 export async function openRanking(wide) {
   if (typeof wide === 'boolean') all = wide; open('ranking'); $('rows').replaceChildren(); note('rankNote', 'Chargement…');
   try {
@@ -200,14 +200,16 @@ function paintTalks() {
 }
 
 /* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
-let chat = null, poll;
+let chat = null, poll; const drafts = new Map();
 let calmDown;
 const disarm = () => { clearTimeout(calmDown); $('unfriend').classList.remove('sure'); $('unfriend').textContent = 'Retirer de mes amis'; };
 export function openChat(f) {
-  disarm();
+  // Ce qui était commencé reste à la bonne personne, le temps que l'application est ouverte.
+  const box = $('text'); if (chat) drafts.set(chat.code ?? 'groupe', box.value);
+  disarm(); box.value = drafts.get(f?.code ?? 'groupe') ?? '';
   chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
   $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated; hooks.chat?.(f);
-  $('lines').replaceChildren(); note('chatNote', f ? '' : 'Effacé à la fin du trajet.');
+  $('lines').replaceChildren(); note('chatNote', f ? '' : (S.group.length ? '' : 'Personne n’a encore écrit. ') + 'Effacé à la fin du trajet.');
   open('chatbox'); clearTimeout(poll);
   if (f) load(); else { S.group.forEach(line); S.groupFresh = 0; badge(); }
 }
@@ -234,7 +236,7 @@ export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by))
 function pocket(g) { if (!g) return; S.garage = g; if (!simulated) hooks.garage?.(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; pocket(simulated ? { virees: 2, vues: {} } : r.garage); const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; pocket(simulated ? { virees: 2, vues: {} } : r.garage); const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks, S.fresh.pals].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks, S.fresh.pals].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
 }
 // Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
 addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); if (!S.key) pocket({ virees: 0, vues: {} }); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
@@ -251,7 +253,7 @@ $('photo').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
 $('photoOff').addEventListener('click', () => push({ picture: null }));
 $('shown').addEventListener('click', () => push({ shown: S.me.shown === false }));
-const copy = async (b, t) => { const was = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch { b.textContent = t; } setTimeout(() => { b.textContent = was; }, 2500); };
+const copy = async (b, t) => { const was = b.dataset.was ??= b.textContent; clearTimeout(copied.get(b)); try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch { b.textContent = t; } copied.set(b, setTimeout(() => { b.textContent = was; }, 2500)); }, copied = new Map();
 $('copyCode').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? '')); $('copyCode2').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? ''));
 $('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key));
 $('restore').addEventListener('submit', async e => {

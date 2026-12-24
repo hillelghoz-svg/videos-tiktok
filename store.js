@@ -107,7 +107,7 @@ export async function openStore(url, db, from) {
       return mine(r);
     },
     async update(id, m) {
-      if ('name' in m) { const n = firstName(m.name); if (n) await db.all('UPDATE accounts SET name = $1, cleaned = 0 WHERE id = $2', [n, id]); }
+      if ('name' in m) { const n = firstName(m.name), kept = n && await one('SELECT 1 AS n FROM accounts a JOIN reports r ON r.dst = a.id WHERE a.id = $1 AND a.cleaned = 1 AND r.done = 1 AND LOWER(r.name) = LOWER($2) LIMIT 1', [id, n]); if (n && !kept) await db.all('UPDATE accounts SET name = $1, cleaned = 0 WHERE id = $2', [n, id]); } // un prénom retiré ne revient pas tel quel
       if (skin(m.skin) != null) await db.all('UPDATE accounts SET skin = $1, photo = NULL, picture = NULL WHERE id = $2', [m.skin, id]);
       if (typeof m.shown === 'boolean') await db.all('UPDATE accounts SET shown = $1 WHERE id = $2', [m.shown ? 1 : 0, id]);
       if (m.picture) { const p = picture(m.picture); if (!p) return null; await db.all('UPDATE accounts SET photo = $1, picture = $2 WHERE id = $3', [randomUUID(), p, id]); }
@@ -151,7 +151,7 @@ export async function openStore(url, db, from) {
     },
     async ticket(id, account, model) { await db.all('INSERT INTO billets (id, account, model, at) VALUES ($1, $2, $3, $4)', [id, account, model, Date.now()]); },
     // Un seul gain par appel de Google et par billet, en une écriture : un appel répété ne compte pas deux fois.
-    async reward(tx, ticket, at) { return (await db.all(`INSERT INTO gains (tx, billet, account, model, at) SELECT $1, id, account, model, ${Math.floor(Date.now())} FROM billets WHERE id = $2 AND at > $3 ON CONFLICT DO NOTHING RETURNING tx`, [tx, ticket, Math.floor(at) - 3600_000])).length > 0; },
+    async reward(tx, ticket, at) { return (await db.all(`INSERT INTO gains (tx, billet, account, model, at) SELECT $1, id, account, model, ${Math.floor(Date.now())} FROM billets WHERE id = $2 AND at > $3 AND (SELECT COUNT(*) FROM gains g WHERE g.account = billets.account AND g.at > ${Math.floor(Date.now()) - DAY}) < 3 ON CONFLICT DO NOTHING RETURNING tx`, [tx, ticket, Math.floor(at) - 3600_000])).length > 0; },
     // Classement public : prénom, avatar dessiné et kilomètres. Jamais la photo ni le code ami.
     // Arrondi au kilomètre : sinon, en le relisant sans cesse, on verrait qui roule et à quelle vitesse.
     async ranking(id) {
@@ -312,7 +312,7 @@ export async function openStore(url, db, from) {
       }
       return store.outing(o, id);
     },
-    async fresh(id) { const trips = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('invited', 'ask') AND o.cancelled = 0 AND o.at > $2", [id, Date.now()])).n); const off = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('yes', 'maybe', 'ask') AND o.owner <> $1 AND o.cancelled = 1 AND o.at > $2", [id, Date.now()])).n); return { ...(trips && { trips }), ...(off && { off }), notes: Number((await one('SELECT COUNT(*) AS n FROM notes n JOIN friends f ON f.a = n.dst AND f.b = n.src WHERE n.dst = $1 AND n.seen = 0 AND n.at >= f.at AND f.state = \'ok\'', [id])).n), asks: Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [id])).n) }; },
+    async fresh(id) { const trips = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('invited', 'ask') AND o.cancelled = 0 AND o.at > $2", [id, Date.now()])).n); const off = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('yes', 'maybe', 'ask') AND o.owner <> $1 AND o.cancelled = 1 AND o.at > $2", [id, Date.now()])).n); const pals = Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'ok'", [id])).n); return { ...(trips && { trips }), ...(off && { off }), ...(pals && { pals }), notes: Number((await one('SELECT COUNT(*) AS n FROM notes n JOIN friends f ON f.a = n.dst AND f.b = n.src WHERE n.dst = $1 AND n.seen = 0 AND n.at >= f.at AND f.state = \'ok\'', [id])).n), asks: Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [id])).n) }; },
     // Octets envoyés depuis le début du mois (toutes personnes confondues).
     async meter(n) { const m = new Date().toISOString().slice(0, 7); if (n) await db.all('INSERT INTO meter (month, bytes) VALUES ($1, $2) ON CONFLICT (month) DO UPDATE SET bytes = meter.bytes + excluded.bytes', [m, Math.round(n)]); return Number((await one('SELECT bytes FROM meter WHERE month = $1', [m]))?.bytes ?? 0); },
     async sweep() { await store.tidy(); await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM billets WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers) AND id NOT IN (SELECT account FROM gains)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },

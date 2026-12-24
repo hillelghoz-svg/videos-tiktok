@@ -51,7 +51,7 @@ const apart = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.l
 // Commune où l'on se trouve (point arrondi à 1 km) : le géocodeur ne met pas assez en avant ce qui est tout près.
 const town = (lat, lon) => cached(`t${lat}|${lon}`, async () => { const j = await quick(() => get(`${GEOPF}/reverse?lat=${lat}&lon=${lon}&index=address&limit=1`, 3000)); return j?.features?.[0]?.properties?.citycode ?? null; });
 // France : géocodeur public (IGN et Base adresse nationale). À note égale, le plus proche d'abord.
-const french = (q, near, at) => cached(`f${q.toLowerCase()}|${near?.lat}|${near?.lon}`, async () => {
+const french = (q, near, at) => cached(`f${q.toLowerCase()}|${near?.lat}|${near?.lon}|${at ?? ''}`, async () => {
   const ask = more => quick(() => get(`${GEOPF}/search?${new URLSearchParams({ q, limit: '20', index: 'address,poi', autocomplete: '1', ...near, ...more })}`, 5000));
   const local = async () => { const c = at && await town(...at); return c ? ask({ citycode: c }) : null; };
   const [all, mine] = await Promise.all([ask(), local().catch(() => null)]);
@@ -91,7 +91,7 @@ const KINDS = new Set(['shop', 'amenity', 'tourism', 'leisure', 'office', 'craft
 const shops = (q, near, lat, lon) => cached(`p${q.toLowerCase()}|${near?.lat}|${near?.lon}`, async () => {
   const ask = () => quick(() => get(`${PHOTON}/api/?${new URLSearchParams({ q, limit: '15', lang: 'fr', ...near, ...(near && { zoom: '11', location_bias_scale: '0.1' }) })}`, 2500));
   const j = await ask();
-  return parse({ features: (Array.isArray(j?.features) ? j.features : []).filter(f => TOWN.test(f?.properties?.osm_value) || (KINDS.has(f?.properties?.osm_key) && !SKIP.test(f.properties.osm_value))) }, a => ({ name: a.name, where: [[a.housenumber, a.street].filter(Boolean).join(' '), a.city ?? a.town ?? a.village, a.countrycode && a.countrycode !== 'FR' ? a.country : ''] }), a => (TOWN.test(a.osm_value) ? 1 : .5)).map(r => ({ ...r, town: r.score === 1 }));
+  return parse({ features: (Array.isArray(j?.features) ? j.features : []).filter(f => TOWN.test(f?.properties?.osm_value) || (KINDS.has(f?.properties?.osm_key) && !SKIP.test(f.properties.osm_value))) }, a => ({ name: a.name, where: [[a.housenumber, a.street].filter(Boolean).join(' '), a.city ?? a.town ?? a.village, a.countrycode && a.countrycode !== 'FR' ? a.country : ''] }), a => (TOWN.test(a.osm_value) ? 1 : .5)).map(r => ({ ...r, town: r.score === 1, abroad: !inFrance(r) }));
 }).then(l => (near ? l.map(r => [apart(r, { lat, lon }), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]) : l));
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // Une rue ou un numéro : c'est une adresse, inutile de chercher un magasin.
@@ -131,8 +131,11 @@ export async function search(q, lat, lon, typing) {
   const exact = known && plain(known) !== plain(q) ? [] : [...here, ...(s.value ?? []).filter(r => r.town)].filter(r => (r.town || /^\d{5}$/.test(r.where) || (near && !street(q) && apart(r, { lat, lon }) < 40)) && plain(r.name) === plain(q)).slice(0, 1);
   if (own?.list.length > 2) here.splice(0, here.length, ...here.filter(r => plain(r.name).includes(plain(q)))); // un vrai magasin trouvé : pas d'adresses qui y ressemblent vaguement
   for (const r of [...exact, ...found.slice(0, known ? max : 4), ...away.filter(r => (abroad && foreign(r)) || r.score > .4), ...here, ...loose, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5 && (o.away || r.away || o.where === r.where)))) out.push(r);
+  // « Disneyland » depuis Nice : pas Amsterdam ni la Californie tant qu'un lieu de France porte ce nom.
+  const asked = plain(q).split(' '), says = r => { const t = ' ' + plain(`${r.name} ${r.where}`); return asked.every(x => t.includes(' ' + x)); }, abroadFar = r => !!(foreign(r) || r.abroad) && !(near && apart(r, { lat, lon }) < 150);
+  if (out.some(r => !abroadFar(r) && says(r)) && inFrance({ lat, lon })) out.sort((a, b) => abroadFar(a) - abroadFar(b));
   let room = max - Math.min(3, out.filter(foreign).length); // trois places gardées hors de France
-  return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, town, ...r }) => r);
+  return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, town, abroad, ...r }) => r);
 }
 // Virages à annoncer : [sorte, mètres depuis le départ, rue]. Les simples changements de nom de rue sont ignorés.
 // `places`, si on le donne, reçoit l'endroit de chaque virage gardé.
@@ -146,10 +149,16 @@ export function turns(legs, places) {
   for (const s of legs?.[0]?.steps ?? []) {
     const { type, modifier: m = '', exit } = s.maneuver ?? {}, side = /right/.test(m) ? 'd' : /left/.test(m) ? 'g' : '';
     const k = /^(roundabout|rotary)$/.test(type) ? 'r' + Math.max(1, Math.min(8, exit || 1)) : type === 'arrive' ? 'fin' : m === 'uturn' ? 'u' : !side || /^(depart|exit|merge|new name|notification)/.test(type ?? '') ? null : /^(fork|off ramp|on ramp)$/.test(type) || /slight/.test(m) ? 'l' + side : side;
-    if (k) { out.push([k, Math.round(at), sign(s, type)]); places?.push(s.maneuver.location); }
+    if (k) { out.push([k, Math.round(at), sign(s, type), ...(k[0] === 'r' && s.distance > 0 ? [Math.round(s.distance)] : [])]); places?.push(s.maneuver.location); }
     at += s.distance || 0;
   }
   return out.slice(0, 400);
+}
+// L'autoroute va plus vite que la ville : temps écoulé à une quarantaine d'endroits, pour une heure d'arrivée juste. [mètres, secondes]
+export function pace(legs, len) {
+  const out = [], gap = Math.max(500, len / 40); let at = 0, t = 0;
+  for (const s of legs?.[0]?.steps ?? []) { at += s.distance || 0; t += s.duration || 0; if (at - (out.at(-1)?.[0] ?? 0) >= gap && len - at > 100) out.push([Math.round(at), Math.round(t)]); }
+  return out;
 }
 // `opts` : voir `queue` (trace.js).
 export async function route(a, b, opts) {
@@ -160,5 +169,5 @@ export async function route(a, b, opts) {
   // Le service public a parfois un raté : un second essai suffit le plus souvent. Réponse énorme (milliers de km) : tracé simplifié.
   let j; try { j = await load('full', opts, way); } catch (e) { if (e.busy || e.dropped) throw e; await new Promise(r => setTimeout(r, 1200)); j = await load(/trop grande/.test(e.message) ? 'simplified' : 'full', { ...opts, solo: false, wait: null }); }
   const r = j.routes[0], places = [], steps = turns(r.legs, places), { line, at } = shape(r.geometry.coordinates, places, r.distance);
-  return { line, metres: r.distance, seconds: r.duration, steps: steps.map(([k, d, name], i) => [k, Math.round(at[i] ?? d), name]) };
+  return { line, metres: r.distance, seconds: r.duration, pace: pace(r.legs, r.distance), steps: steps.map(([k, d, name, ring], i) => [k, Math.round(at[i] ?? d), name, ...(ring ? [ring] : [])]) };
 }

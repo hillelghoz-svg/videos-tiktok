@@ -10,7 +10,7 @@ export class Talk {
     const cut = () => { stream.getTracks().forEach(t => t.stop()); return false; };
     if (over()) return cut(); // relâché pendant la demande d'autorisation
     this.stream = stream;
-    await (this.ctx.mic ??= this.ctx.audioWorklet.addModule('mic.js'));
+    await (this.ctx.mic ??= this.ctx.audioWorklet.addModule('mic.js').catch(e => { this.ctx.mic = null; cut(); throw e; })); // raté : on réessaiera au prochain appui
     if (over()) return cut();
     this.src = this.ctx.createMediaStreamSource(stream);
     this.node = new AudioWorkletNode(this.ctx, 'mic', { numberOfOutputs: 0 });

@@ -1,7 +1,9 @@
 // Serveur : fichiers de l'application + positions en direct (WebSocket).
 // Les groupes et les positions restent en mémoire. Seuls les comptes sont gardés (store.js) : profil, amis, messages, total de kilomètres.
 import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +80,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const gone = (id, face) => {
     for (const g of groups.values()) {
       if (!face) { g.chat = g.chat.filter(l => l.who !== id && g.members.get(l.by)?.account !== id); g.mutes?.delete(id); }
-      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null, drove: 0, garage: null }); g.dirty = true; }
+      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { name: 'Anonyme', account: null, uid: null, photo: null, blocks: null, drove: 0, garage: null }); g.dirty = true; }
       for (const [k, p] of g.gone ?? []) if (p.account === id) face ? Object.assign(p, { name: 'Anonyme', photo: null }) : g.gone.delete(k);
     }
     if (!face) driving.delete(id);
@@ -160,6 +162,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (whole) { tag = { v: `W/"${whole.version}-${tag.v.slice(3)}` }; res.setHeader('x-version', whole.version); if (path === '/sw.js') body = (body ?? await readFile(file)).toString().replace(/\/\*COQUILLE\*\/\{.*?\}/, () => JSON.stringify(whole)); }
       res.setHeader('etag', tag.v); res.setHeader('cache-control', url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache');
       if (req.headers['if-none-match']?.split(/, */).includes(tag.v)) return res.writeHead(304).end();
+      // Gros fichier (application Android, voix) : par morceaux, sinon quarante téléchargements lents rempliraient la mémoire.
+      if (!zip && !whole && at.size > 256e3) { body = null; res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': at.size }); return req.method === 'HEAD' ? res.end() : pipeline(createReadStream(file), res, () => {}); }
       body ??= await readFile(file);
       if (zip) { const p = prints.get(file); body = p.zip && !whole ? p.zip : await gzip(body); if (!whole) p.zip = body; res.setHeader('content-encoding', 'gzip'); }
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
@@ -282,14 +286,14 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me && m.t === 'join') {
         const code = text(m.code).toUpperCase(), g = groups.get(code), known = g ?? former.get(code);
         const back = known && [...known.members.values()].find(p => p.token === m.token), once = text(m.once).slice(0, 40), linking = typeof m.key === 'string';
-        if (back) { if (known.members.size === 1) dress(back, m); enter(known, back); return void link(back, m.key); }
+        if (back) { if (known.members.size === 1) dress(back, m); else garb(back, m); enter(known, back); return void link(back, m.key); }
         if (m.leaving === true) return ws.close(1000); // déjà parti : on ne le fait pas revenir pour ressortir
         if (known?.out?.has(m.token)) return send({ t: 'no', why: 'removed' }); // retiré pendant une coupure : son jeton prouve que c'est lui
         // La réponse à sa première demande s'est perdue : même demande, même place.
         const same = known && once.length > 15 && [...known.members.values()].find(p => p.once === once);
         if (same) { enter(known, same, linking); return void link(same, m.key, 20, linking); }
         const t = !dead.has(code) && slips.read(m.ticket, code, asleep.has(code));
-        if (t && !known?.out?.has(t.token) && !known?.members.has(t.id) && (known ? seat(known) : space())) { const [h, p] = revive(known, t); enter(h, p, false, true); return void link(p, m.key); }
+        if (t && !known?.out?.has(t.token) && !known?.members.has(t.id) && (known ? seat(known) : space())) { const [h, p] = revive(known, t); garb(p, m); enter(h, p, false, true); return void link(p, m.key); }
         // Seuls les codes faux comptent, mais une fois freiné, même un bon code est refusé.
         if ((tries.get(who)?.until > Date.now() ? tries.get(who).n : 0) >= joinsPerMinute) return send({ t: 'no', why: 'slow' });
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
@@ -318,13 +322,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (ORDERS.includes(m.k)) { if (Date.now() - (group.ordered ?? 0) < 5000) return noted(); group.ordered = Date.now(); }
         tell(group, { t: 'said', id: me.id, k: m.k }, me, me); send({ t: 'sent', k: m.k }); noted();
       } else if (m.t === 'chat') {
-        const body = clean(m.text, 300); if (!body) return;
+        const body = clean(m.text, 300); if (!body) return; if (tooMany('c' + me.id, 12)) return send({ t: 'chatslow' });
         const line = { id: randomUUID().slice(0, 8), by: me.id, name: me.name, text: body, at: Date.now() };
-        group.chat = [...group.chat.slice(-49), { ...line, who: me.account }]; tell(group, { t: 'chat', ...line }, null, me);
+        group.chat = [...group.chat.slice(-199), { ...line, who: me.account }]; tell(group, { t: 'chat', ...line }, null, me);
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
         // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
-        if (group.members.size === 1) dress(me, m); else if ('model' in m) { if (VEHICLES.includes(m.car)) me.car = m.car; wish(me, m); }
+        if (group.members.size === 1) dress(me, m); else garb(me, m);
         group.dirty = true; link(me, m.key);
       } else if (m.t === 'sos') {
         // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.
@@ -472,9 +476,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function speaking(g) { return { t: 'talk', on: [...g.talkers].map(([id, x]) => [id, x.slot]) }; }
   function count(g) {
     const v = g.vote, here = [...g.members.values()].filter(p => p.ws).map(p => p.id);
-    if (Date.now() >= v.until || here.every(id => v.yes.includes(id) || v.no.includes(id))) {
-      g.vote = null;
-      tell(g, { t: 'voted', k: v.k, ok: v.yes.length > v.no.length, yes: v.yes.length, no: v.no.length });
+    if (Date.now() >= v.until || ((here.length > 1 || g.members.size < 2) && here.every(id => v.yes.includes(id) || v.no.includes(id)))) {
+      g.vote = null; const heard = v.yes.length + v.no.length > 1 || g.members.size < 2; // ma seule voix ne décide pas pour les autres
+      tell(g, { t: 'voted', k: v.k, ok: heard && v.yes.length > v.no.length, yes: v.yes.length, no: v.no.length });
     }
     broadcast(g);
   }
@@ -572,6 +576,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!t || t.until < now) tries.set(ip, t = { n: 0, until: now + span });
     return ++t.n > max;
   }
+  const garb = (p, m) => { if ('model' in m) { if (VEHICLES.includes(m.car)) p.car = m.car; wish(p, m); } }; // seulement la voiture : changée pendant une coupure, les amis doivent la voir
   function dress(p, m) { p.name = firstName(m.name) || p.name; if (VEHICLES.includes(m.car)) p.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) p.color = m.color; wish(p, m); }
   function remove(g, id) {
     const gone = g.members.get(id); if (gone) { gone.gone = true; clearTimeout(gone.again); save(gone); if (driving.get(gone.account) === gone) driving.delete(gone.account); }
@@ -609,7 +614,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
   }
   // Qui remplace le chef : son bras droit s'il est là, sinon le plus ancien encore connecté.
-  const heir = g => { const h = g.members.get(g.helper); return h?.ws && h.id !== g.lead ? h : [...g.members.values()].find(p => p.ws); };
+  const heir = g => { const h = g.members.get(g.helper); if (h?.ws && h.id !== g.lead) return h; const l = [...g.members.values()].filter(p => p.ws); return l.find(p => p.pos && Date.now() - p.seen < 60_000) ?? l[0]; }; // sans GPS, il ne peut guider personne
   const lapsed = (p, now = Date.now()) => !p.ws && !p.sos && now - p.left > absentMs;
   // Une place pour un nouveau : au besoin, celle de l'absent parti depuis le plus longtemps.
   function seat(g) {
@@ -630,6 +635,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function revive(g, t) {
     if (!g) { g = { ...fresh(t.code), born: t.born, led: t.led, claimed: 0, setAt: 0 }; groups.set(g.code, g); }
     const p = person(g, t, t);
+    if (t.mute) setMute(g, p, true);
     if (t.setAt > g.setAt) { const old = g.dest, to = t.set.dest; if (JSON.stringify(old) === JSON.stringify(to ?? null)) t.set.dest = old; else { g.route = null; g.fails = 0; g.again = false; tell(g, { t: 'route', route: null }); } // autre destination : l'ancien tracé ne vaut plus rien
       for (const k of SHARED) g[k] = t.set[k] ?? null; g.setAt = t.setAt; g.setKey = settings(g); if (g.outing) boss(g).catch(() => {}); } // le billet le plus récent dit où on va
     if (!g.lead || (t.lead && t.led > g.claimed)) { if (!t.lead || !g.members.get(t.was)?.ws) { g.lead = p.id; g.deputy = t.was ?? null; } if (t.lead) g.led = g.claimed = t.led; }

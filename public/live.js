@@ -135,7 +135,7 @@ export class Live {
       this.sent = stamp(); this.was = { ...here, at: this.sent };
       this.last = { t: 'pos', ...here, speed: v, heading: dir };
       if (this.id) this.send(this.last);
-    }, e => { if (e.code !== 3) this.last = null; this.denied = e.code === 1; this.on.gps(false, e.code === 1); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
+    }, e => { if (e.code !== 3) this.last = null; this.denied = e.code === 1; this.on.gps(false, e.code === 1, undefined, e.off); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20_000 });
   }
   locate() {
     this.follow(); this.awake();

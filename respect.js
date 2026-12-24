@@ -47,8 +47,8 @@ export function memory(db, one, clean, store) {
       return id;
     },
     // Ce que la personne signalée a écrit à celle qui signale, et rien d'autre de la discussion.
-    async said(src, dst) { return (await db.all('SELECT body, at FROM notes WHERE src = $1 AND dst = $2 ORDER BY at DESC LIMIT 10', [src, dst])).reverse().map(r => ({ at: Number(r.at), text: r.body })); },
-    async planned(o) { const r = await one('SELECT o.owner, o.title, o.place, o.body, o.at, a.name, a.photo FROM outings o JOIN accounts a ON a.id = o.owner WHERE o.id = $1', [o]); return r && { dst: r.owner, name: r.name, photo: r.photo, proof: [r.title, r.place, r.body].filter(Boolean).map(text => ({ at: Number(r.at), text })) }; },
+    async said(src, dst) { return (await db.all('SELECT body, at FROM notes WHERE src = $1 AND dst = $2 ORDER BY at DESC LIMIT 30', [src, dst])).reverse().map(r => ({ at: Number(r.at), text: r.body })); },
+    async planned(o) { const r = await one('SELECT o.owner, o.title, o.place, o.body, o.at, a.name, a.photo FROM outings o JOIN accounts a ON a.id = o.owner WHERE o.id = $1', [o]); return r && { dst: r.owner, name: r.name, photo: r.photo, proof: [r.title, r.place, r.body].filter(Boolean).map((text, i) => ({ at: Number(r.at), text, ...(!i && { outing: o }) })) }; },
     async reports() {
       const l = await db.all('SELECT r.id, r.at, r.place, r.why, r.src, r.name, r.photo, r.body, r.proof, r.done, a.name AS now, CASE WHEN r.done = 0 THEN (SELECT x.picture FROM reports x WHERE x.dst = r.dst AND x.photo = r.photo AND x.picture IS NOT NULL LIMIT 1) END AS picture, (SELECT COUNT(*) FROM reports x WHERE x.dst = r.dst) AS n FROM reports r LEFT JOIN accounts a ON a.id = r.dst ORDER BY r.done, r.at DESC LIMIT 200');
       const sent = new Set(), once = r => r.picture && !sent.has(r.photo) && sent.add(r.photo) && { picture: r.picture }; // chaque image part une seule fois
@@ -59,7 +59,7 @@ export function memory(db, one, clean, store) {
       const r = await one('SELECT dst, place, proof FROM reports WHERE id = $1', [id]); if (!r) return null;
       if (what === 'clean' && r.dst) await db.all("UPDATE accounts SET name = 'Anonyme', cleaned = 1, photo = NULL, picture = NULL WHERE id = $1", [r.dst]);
       // Sortie signalée : son titre, son lieu et son texte partent aussi ; ceux qui venaient la voient annulée.
-      if (what === 'clean' && r.dst && r.place === 'sortie') await db.all("UPDATE outings SET title = 'Sortie retirée', place = 'Lieu retiré', lat = NULL, lon = NULL, body = '', cancelled = 1, code = NULL WHERE owner = $1 AND title = $2", [r.dst, JSON.parse(r.proof)[0]?.text ?? '']);
+      if (what === 'clean' && r.dst && r.place === 'sortie') await db.all("UPDATE outings SET title = 'Sortie retirée', place = 'Lieu retiré', lat = NULL, lon = NULL, body = '', cancelled = 1, code = NULL WHERE owner = $1 AND (id = $2 OR ($2 = '' AND title = $3))", [r.dst, JSON.parse(r.proof)[0]?.outing ?? '', JSON.parse(r.proof)[0]?.text ?? '']); // par son numéro : le titre a pu changer
       if (what === 'erase' && r.dst) await store().erase(r.dst);
       await db.all('UPDATE reports SET done = $1 WHERE id = $2', [what === 'open' ? 0 : 1, id]);
       return { dst: r.dst };
@@ -79,7 +79,8 @@ export const cut = (a, b) => a !== b && (holds(a, b) || holds(b, a));
 export const muted = (g, p) => p.id !== g.lead && !!(g.mutes?.has(p.id) || (p.account && g.mutes?.has(p.account)));
 export function setMute(g, p, on) { g.mutes ??= new Set(); for (const k of [p.id, p.account]) if (k) on ? g.mutes.add(k) : g.mutes.delete(k); }
 // Les messages gardés du groupe, tels que cette personne a le droit de les lire. `who` (le compte) ne sort jamais du serveur.
-export const chatFor = (g, p) => g.chat.filter(l => { const by = g.members.get(l.by); return !(p.cuts?.has(l.by) || (l.who && p.blocks?.has(l.who)) || (by && cut(by, p))); }).map(({ who, ...l }) => l);
+// Le serveur en garde 200, pour qu'une rafale n'efface pas un message à signaler ; on en montre 50.
+export const chatFor = (g, p) => g.chat.slice(-50).filter(l => { const by = g.members.get(l.by); return !(p.cuts?.has(l.by) || (l.who && p.blocks?.has(l.who)) || (by && cut(by, p))); }).map(({ who, ...l }) => l);
 
 export function live(store, groups) {
   const send = (p, m) => { if (p.ws?.readyState === 1) p.ws.send(JSON.stringify(m)); };

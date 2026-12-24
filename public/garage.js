@@ -23,7 +23,7 @@ function paint(c, img, x, y, w, h, half, tint) {
 export const shown = p => { const id = model(p.model)?.id ?? KINDS[p.car] ?? 'quartier'; return { id, paint: PAINTS[p.paint] ? p.paint : LOOK[id] }; };
 export function thumb(p) {
   const { id, paint: k } = shown(p), c = el('canvas', 'thumb'); c.width = 168; c.height = 106; c.setAttribute('aria-hidden', 'true');
-  pic('img/v/vignettes.webp?v=1').then(i => paint(c, i, MODELS.findIndex(m => m.id === id) * 168, 0, 168, 106, 106, hex(k)), () => {}); return c;
+  const go = () => pic('img/v/vignettes.webp?v=1').then(i => paint(c, i, MODELS.findIndex(m => m.id === id) * 168, 0, 168, 106, 106, hex(k)), () => setTimeout(() => c.isConnected && go(), 8000)); go(); return c;
 }
 // Voiture posée sur la carte : 24 angles en relief, et vue de dessus (24) à plat.
 export function onMap(p) {
@@ -33,7 +33,7 @@ export function onMap(p) {
 }
 
 let hooks = null, at = null, tint = 0, view = 14, big = null, ready = false, waiting = null, spin = 0, watch = 0;
-const mine = () => hooks.mine, purse = () => hooks.purse(), mineToo = id => owned(id, purse());
+const mine = () => hooks.mine, purse = () => hooks.purse() ?? read('garage', null), mineToo = id => owned(id, purse());
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 function row() { $('carNow').replaceChildren(thumb(mine())); $('carName').textContent = model(shown(mine()).id).name; $('carRow').replaceChildren(thumb(mine())); }
 const draw = () => { if (big?.id === at) paint($('turner'), big.img, view % 6 * 420, Math.floor(view / 6) * 264, 420, 264, 1056, hex(tint)); };
@@ -71,20 +71,20 @@ export function openGarage() {
 }
 // Le compte a répondu : une voiture vient peut-être de s'ouvrir, ou n'est plus à cette personne (compte effacé).
 export function garageChanged() { // au volant, on attend l'arrêt pour l'annoncer
-  const g = purse(); if (!hooks || !g || hooks.rolling()) return; const won = MODELS.filter(m => m.virees && owned(m.id, g)).map(m => m.id), had = read('gagnees', null), fresh = won.filter(i => !had?.includes(i)); keep('gagnees', won);
+  const g = hooks?.purse(); if (!g) return; keep('garage', g); if (hooks.rolling()) return; const won = MODELS.filter(m => m.virees && owned(m.id, g)).map(m => m.id), had = read('gagnees', null), fresh = won.filter(i => !had?.includes(i)); keep('gagnees', won);
   const m = model(mine().model); if (m && !owned(m.id, g)) { Object.assign(mine(), { model: 'quartier', paint: null, car: 'auto' }); hooks.save(); row(); }
-  if ($('garage').open) { if (fresh.includes(at)) { $('garage').classList.remove('won'); void $('garage').offsetWidth; $('garage').classList.add('won'); $('garageNote').textContent = `${model(at).name} est à toi !`; if (waiting) waiting = null; stage(true); } fill(); } 
+  if ($('garage').open) { if (fresh.includes(at)) { $('garage').classList.remove('won'); void $('garage').offsetWidth; $('garage').classList.add('won'); $('garageNote').textContent = `${model(at).name} est à toi !`; if (waiting) waiting = null; stage(true); } else if (fresh.length) $('garageNote').textContent = fresh.length > 1 ? `${fresh.length} autres voitures gagnées !` : `${model(fresh[0]).name} est à toi !`; fill(); } 
   else if (fresh.length) hooks.say(fresh.length > 1 ? `${fresh.length} voitures gagnées` : `Voiture gagnée : ${model(fresh[0]).name}`, fresh.length > 1 ? 'elles t’attendent dans ton garage' : 'elle t’attend dans ton garage');
 }
 const WHY = { route: 'Pas pendant un trajet.', demain: 'C’est tout pour aujourd’hui. Reviens demain.', deja: 'Cette voiture est déjà à toi.', slow: 'Attends un peu avant de recommencer.' };
 async function video() {
-  if (waiting || !ready) return; const me = waiting = { id: at }; fill(); $('garageNote').textContent = '';
+  if (waiting || !ready) return; const me = waiting = { id: at, was: purse()?.vues?.[at] ?? 0 }; fill(); $('garageNote').textContent = '';
   try { const { billet } = await hooks.ask('pub/billet', { model: at }); if (waiting !== me) return; dire({ t: 'pub', quoi: 'voir', billet }); } catch (e) { if (waiting === me) waiting = null; $('garageNote').textContent = WHY[e.why] ?? 'Aucune vidéo pour l’instant.'; fill(); }
 }
 // Fin de la vidéo : c'est Google qui prévient le serveur ; on lui laisse une vingtaine de secondes.
 async function after(m) {
   const me = waiting; if (!me) return; if (!m.vue) { waiting = null; $('garageNote').textContent = m.erreur ? 'Aucune vidéo pour l’instant.' : 'Vidéo arrêtée avant la fin : rien n’est compté.'; return fill(); }
-  const was = purse()?.vues?.[me.id] ?? 0; for (let i = 0; i < 10 && waiting === me; i++) { await hooks.sync(); if ((purse()?.vues?.[me.id] ?? 0) > was) { if (waiting === me) waiting = null; if (!mineToo(me.id)) $('garageNote').textContent = 'Vidéo comptée.'; return fill(); } await new Promise(r => setTimeout(r, 2000)); }
+  const was = me.was; for (let i = 0; i < 10 && waiting === me; i++) { await hooks.sync(); if ((purse()?.vues?.[me.id] ?? 0) > was) { if (waiting === me) waiting = null; if (!mineToo(me.id)) $('garageNote').textContent = 'Vidéo comptée.'; return fill(); } await new Promise(r => setTimeout(r, 2000)); }
   if (waiting === me) { waiting = null; $('garageNote').textContent = 'La vidéo sera comptée dans quelques minutes.'; fill(); }
 }
 const arrows = (box, go) => box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const l = [...box.children], b = l[(l.indexOf(document.activeElement) + d + l.length) % l.length]; go(b); b.focus(); });

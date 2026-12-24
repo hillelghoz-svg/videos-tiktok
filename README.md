@@ -46,7 +46,7 @@ Cartes : © OpenStreetMap (ODbL), Overture Maps (carte de démo, magasins de Fra
 
 Les cinq fenêtres défilent au doigt, vers la gauche ou la droite (sur la carte, on glisse sur le bandeau du bas). Le Menu regroupe les réglages, gardés sur le téléphone : annonces, volume, voix, couleurs de la carte (jour et nuit selon le soleil), vue, nord en haut, zoom automatique, dangers annoncés.
 
-Les kilomètres sont comptés par le serveur : au plus 162 km/h et 1 000 km par jour, rien à l'arrêt. Ils donnent un niveau, sans avantage ni score de vitesse.
+Les kilomètres sont comptés par le serveur : au plus 162 km/h et 500 km par jour, rien à l'arrêt. Ils donnent un niveau, sans avantage ni score de vitesse.
 
 `render.yaml` crée aussi la base Postgres gratuite. Render l'efface 30 jours après sa création si elle n'est pas passée en formule payante.
 

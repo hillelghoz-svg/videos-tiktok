@@ -19,7 +19,7 @@ const personRow = el('div', 'duo-row respect-row'), muteBtn = button('', () => {
 const personFlag = button('Signaler', () => { const p = them(); $('person').close(); openFlag({ id: p?.id, name: p?.name }); }), personBlock = sure('Bloquer', () => { const p = them(); if (p) toggleBlock(p.id, !ids.has(p.id)); });
 personRow.append(personFlag, personBlock); muteBtn.id = 'personMute'; personFlag.id = 'personFlag'; personBlock.id = 'personBlock'; $('personOut').before(muteBtn, personRow);
 const chatRow = el('div', 'duo-row respect-row'); let friend = null; chatRow.id = 'chatRespect';
-chatRow.append(button('Signaler', () => friend && openFlag({ code: friend.code, name: friend.name })), sure('Bloquer', () => friend && blockCode(friend.code, true), () => hint('Un message à signaler ? Fais-le d’abord : bloquer efface votre discussion.'))); $('chatbox').querySelector('.top').after(chatRow);
+chatRow.append(button('Signaler', () => friend && openFlag({ code: friend.code, name: friend.name })), sure('Bloquer', () => friend && blockCode(friend.code, true), () => hint('Un message à signaler ? Fais-le d’abord : une fois la personne bloquée, tu ne verras plus votre discussion.'))); $('chatbox').querySelector('.top').after(chatRow);
 const lock = el('div', 'goal'), lockText = el('span'), lockBtn = button('', () => hooks.send({ t: 'close', on: !hooks.state()?.closed })); lock.id = 'lock'; lock.hidden = true;
 lockText.append(el('b', '', 'Fermer l’entrée du groupe'), el('span')); lockBtn.setAttribute('role', 'switch'); lockBtn.setAttribute('aria-label', 'Fermer l’entrée du groupe'); lock.append(lockText, lockBtn); $('meetSet').closest('.goal').after(lock);
 
@@ -85,7 +85,7 @@ export function openFlag(t) {
   reasons.append(...Object.entries(t.ia ? IA : REASONS).map(([k, l]) => { const b = button(l, () => { why = k; for (const x of reasons.children) x.setAttribute('aria-checked', x === b); note(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', false); return b; }));
   text.id = 'flagText'; text.maxLength = 300; text.rows = 3; label.htmlFor = 'flagText'; n.id = 'flagNote'; n.setAttribute('role', 'status'); go.id = 'flagGo';
   $('flagT').textContent = t.ia ? 'Signaler cette réponse' : t.outing ? 'Signaler cette sortie' : `Signaler ${t.name ?? 'cette personne'}`;
-  flagBox.replaceChildren(el('p', 'note', t.ia ? 'Ta question et la réponse du copilote seront jointes.' : t.outing ? 'Le nom, le lieu et le mot de la sortie seront joints.' : 'Ses derniers messages écrits, dix au plus, seront joints. La voix n’est jamais enregistrée.'), ...(t.text ? [el('blockquote', '', t.text)] : []), reasons, label, text, n, go, el('p', 'note', 'Danger immédiat ? Appelle le 112.' + (t.ia ? '' : ' La personne ne saura pas que tu l’as signalée.')));
+  flagBox.replaceChildren(el('p', 'note', t.ia ? 'Ta question et la réponse du copilote seront jointes.' : t.outing ? 'Le nom, le lieu et le mot de la sortie seront joints.' : `Ses derniers messages écrits, ${t.code ? 'trente' : 'dix'} au plus, seront joints. La voix n’est jamais enregistrée.`), ...(t.text ? [el('blockquote', '', t.text)] : []), reasons, label, text, n, go, el('p', 'note', 'Danger immédiat ? Appelle le 112.' + (t.ia ? '' : ' La personne ne saura pas que tu l’as signalée.')));
   $('flag').showModal();
 }
 async function sendFlag() {

@@ -42,11 +42,13 @@ export function copilot({ key = process.env.IA_CLE?.trim(), url = process.env.IA
       const trip = [b.dest && `destination : ${line(b.dest, 80)}`, b.left && `reste : ${line(b.left, 40)}`, b.hour && `heure : ${line(b.hour, 40)}`, Number.isInteger(b.n) && `personnes dans le groupe : ${b.n}`].filter(Boolean).join(' ; ');
       const free = models.filter(m => !(spent.get(m) > Date.now())); let r;
       for (const model of free.length ? free : models.slice(0, 1)) {
-        const now = await ask(url, { method: 'POST', signal: AbortSignal.timeout(9000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, ...extra(model), response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
+        let now; try { now = await ask(url, { method: 'POST', signal: AbortSignal.timeout(6000), headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model, temperature: .5, max_tokens: 200, ...extra(model), response_format: { type: 'json_object' }, messages: [{ role: 'system', content: RULES + (/^[\p{L} '’-]{2,16}$/u.test(b.me ?? '') ? `\nLa personne t'a donné le nom « ${b.me} ».` : '') + (trip ? `\nTrajet en cours, à titre d'information : ${trip}.` : '') }, ...past, { role: 'user', content: q }] }) });
+        } catch (e) { console.error('ia', e.name); continue; } // trop lent ou injoignable : le modèle suivant
         if (now.status === 429) { const s = +now.headers?.get?.('retry-after'); spent.set(model, Date.now() + Math.min(s > 0 ? s : 60, 3600) * 1000); }
         if (now.ok || !r) r = now; // si tous échouent, c'est la première raison qui compte
         if (now.ok || now.status === 401) break;
       }
+      if (!r) return { why: 'panne' };
       if (!r.ok) { console.error('ia', r.status); return { why: r.status === 429 ? 'slow' : r.status === 401 ? 'cle' : 'panne' }; }
       return tidy((await r.json()).choices?.[0]?.message?.content) ?? { why: 'panne' };
     },

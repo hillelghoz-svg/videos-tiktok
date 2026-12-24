@@ -43,7 +43,7 @@ const NOPE = /^(?:(?:ah|bah|ben|bon|euh|eh|mais)[\s,]+)*(?:non|nan|annule[rsz]?|
 const DENY = /\b(non|nan|annule[rsz]?|laisse tomber|surtout pas|pas la peine|(pas|plus) (du tout )?besoin|fausse alerte|c est une erreur|ne? (?:les? |l )?(?:previens?|prevenez|preven\w+|appelle[sz]?|appelez|envoie[sz]?|envoyez|derange[sz]?) (?:pas|personne|rien))\b|^(stop|arrete[rz]?)\b/;
 export function answer(said) {
   const t = flat(said).trim(), yes = YES.exec(t);
-  if (/^oui ou non\b/.test(t)) return null; // l'écho de la question
+  if (/^(.*\breponds )?(par )?oui ou non\b/.test(t)) return null; // l'écho de la question
   if (yes) return DENY.test(t.slice(yes[0].length)) ? 'non' : 'oui';
   const no = NOPE.exec(t);
   if (no) return understand(said.trim().slice(no[0].length)).do === 'sos' ? null : 'non'; // « Non, je suis blessé »
@@ -113,6 +113,7 @@ export function understand(said) {
   if (/^(tu peux |peux tu |vous pouvez )?(repetes?|repeter|repetez|redis|redire)\b(?! (a|au|aux) )|^(pardon|quoi|hein|comment)$|\b(pas|rien) (entendu|compris)\b|^(tu as dit quoi|qu est ce que tu (as dit|dis))/.test(t)) return { do: 'repeat' };
   if (/(combien de temps|quand (est ce qu |est ce que )?(on|j|nous|tu).*arriv|heure.*arriv|arriv.*heure|dans combien|combien de k|quelle distance|distance|il reste combien|reste t il|on arrive quand|bientot arriv|^combien de minutes|^(est ce qu )?(c est|on est) (encore |toujours )?loin$|il reste (encore )?longtemps)/.test(t) && !/\b(sam|ou est)\b/.test(t)) return { do: 'eta' };
   if (/^quelle heure|\b(il est|dis moi) quelle heure|\b(as|avez|donne[rz]?( moi)?) l heure|^l heure\b/.test(t)) return { do: 'time' };
+  if (/\b(musique|chanson|morceau)\b/.test(t) && /\b(pause|arrete|coupe|stop|suivante?|passe)\b/.test(t)) return { do: 'unknown', text }; // « pause musique » n'est pas « on fait une pause »
   const kind = pickOf(THINGS, t);
   if (kind && /\b(annule|enleve|retire|supprime|efface)[rz]?\b/.test(t)) return { do: 'unknown', text }; // « enlève le signalement d'accident »
   if (/^(alerte |attention )?(un |une |des |au )?(radar|police|controle( de police)?|accident|bouchon|travaux|obstacle)( (mobile|fixe|devant|a droite|a gauche|sur la (route|voie|droite|gauche)))*$|^ca bouchonne$|^c est bouche$/.test(t)) return { do: 'hazard', k: kind ?? 'bouchon' };

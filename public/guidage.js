@@ -10,7 +10,8 @@ export function fresher(base, here, now) {
 // Itinéraire reçu -> tracé suivi. `at` : mètres depuis le départ, à l'échelle du tracé.
 export function way(r) {
   const w = { ...track(r.line), seconds: r.seconds, line: r.line };
-  w.steps = (r.steps ?? []).map(([k, at, name]) => ({ k, name, at: at * w.len / (r.metres || w.len), told: 0 }));
+  w.steps = (r.steps ?? []).map(([k, at, name, ring]) => ({ k, name, at: at * w.len / (r.metres || w.len), told: 0, ...(ring && { ring }) })); // ring : longueur dans le rond-point, où l'on montre encore la sortie
+  if (r.pace?.length) w.pace = r.pace.map(([at, s]) => [at * w.len / (r.metres || w.len), s]);
   return w;
 }
 // Le même tracé revient après chaque coupure : le refaire répéterait les virages déjà annoncés.

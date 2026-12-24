@@ -6,6 +6,7 @@ import { brand, debut } from './enseignes.js';
 export const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const KIND = { F: ['Station-service', 'station|stations|essence|station service|station essence|carburant|pompe a essence|diesel'], P: ['Pharmacie', 'pharmacie|pharmacies'], B: ['Boulangerie', 'boulangerie|boulangeries|boulanger patissier|du pain'], S: ['Supermarché', 'supermarche|supermarches|courses|faire les courses'] };
 const need = new Map(Object.entries(KIND).flatMap(([k, [, w]]) => w.split('|').map(x => [x, k])));
+const VILLE = /^(orange|mercure|cassis|vence|gap|gan|leon|etain|patay|lacoste|cora|aubert|casino)$/; // des communes portent ce nom
 const SIDE = /\b(location|voyages?|traiteur|spectacles|manege|drive|parapharmacie|optique|optic|station|service|banque|assurances?|culturel|billetterie|pro|vacances|fleurs|recharge|lavage|kiosque)\b/;
 const SUPER = /^ (lidl|aldi|carrefour( market| city| contact| express)?|auchan( supermarche)?|e leclerc|intermarche( super| hyper| contact| express)?|super u|hyper u|u express|casino|casino shop|petit casino|monoprix|franprix|netto|cora|supermarche match|spar|vival|biocoop|grand frais|naturalia|colruyt|g20|proxi|utile) $/;
 let ready; // { names, keys, buf, at, lat, lon, chain, kind }
@@ -25,7 +26,8 @@ const apart = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.l
 function wanted(d, q) {
   const text = plain(q).replace(/^(?:(?:un|une|le|la|les|des|au|aux|chez|du) )+(?=.{3})/, '').replace(/ (?:la |le )?(?:plus )?proches?$/, ''), kind = need.get(text);
   if (kind) return { kind: kind.charCodeAt(0), rest: '', sure: true };
-  { const w = text.split(' '); for (let n = Math.min(4, w.length - 1); n; n--) { const k = need.get(w.slice(0, n).join(' ')); if (k) return { kind: k.charCodeAt(0), rest: w.slice(n).join(' ').replace(/^(?:a|de|du|vers|pres de) /, ''), sure: true }; } } // « pharmacie toulon »
+  { const w = text.split(' '); for (let n = Math.min(4, w.length - 1); n; n--) { const k = need.get(w.slice(0, n).join(' ')); if (k) { const rest = w.slice(n).join(' '), hit = rest.length > 2 && !VILLE.test(rest) && brand(rest), of = hit && !hit.rest && (` ${plain(hit.name)} `.includes(` ${rest} `) || (rest.length > 4 && plain(hit.name).startsWith(rest))); // « boulangerie paul », « station total »
+    if (of) { const b = plain(hit.name), ids = new Set(d.keys.flatMap((x, i) => (x.includes(` ${b} `) ? [i] : []))); if (ids.size) return { ids, kind: k.charCodeAt(0), rest: '', sure: true }; } return { kind: k.charCodeAt(0), rest: w.slice(n).join(' ').replace(/^(?:a|de|du|vers|pres de) /, ''), sure: true }; } } } // « pharmacie toulon »
   const all = f => { const s = new Set(); d.keys.forEach((k, i) => { if (d.names[i][0] !== '=' && f(k)) s.add(i); }); return s; };
   // Une enseigne bien écrite, même longue (« Carrefour Market »), puis ce qu'on reconnaît à l'oreille, puis un début de mot.
   const words = text.split(' '), family = k => all(x => x.startsWith(k) && (x === k || !SIDE.test(x.slice(k.length)))); // « Carrefour » : pas ses voyages ni sa bijouterie
@@ -39,7 +41,7 @@ export async function near(q, lat, lon, max = 8, where) {
   const nearest = (from, far, town) => {
     const cos = Math.cos(from.lat * Math.PI / 180), y = from.lat * 1e4, x = from.lon * 1e4, lim = far * 90.1, best = []; let worst = lim * lim;
     for (let i = 0; i < d.n; i++) {
-      if (w.kind ? d.kind[i] !== w.kind : !w.ids.has(d.chain[i])) continue;
+      if ((w.kind && d.kind[i] !== w.kind) || (w.ids && !w.ids.has(d.chain[i]))) continue;
       const a = d.lat[i] - y, b = (d.lon[i] - x) * cos, s = a * a + b * b; if (s >= worst || (town && !town.test(line(d, i).town))) continue;
       let k = best.length; while (k && best[k - 1][0] > s) k--; best.splice(k, 0, [s, i]); if (best.length > 40) { best.pop(); worst = best.at(-1)[0]; }
     }
@@ -51,6 +53,6 @@ export async function near(q, lat, lon, max = 8, where) {
   if (w.rest) {
     for (const end of ['( \\d.*)?$', '']) if (!l?.length) l = nearest(here ?? { lat: 46.6, lon: 2.4 }, 2000, new RegExp('^' + w.rest + end)); // « pau » avant « pauillac »
     if (!l.length) { const c = await where?.(w.rest); if (!c) return null; l = nearest(c, 40); city = true; }
-  } else if (here) { l = nearest(here, w.sure ? 150 : 40); if (!l.length && w.sure && w.ids) l = nearest(here, 2000); } else return w.sure ? { list: [], sure: true } : null; // sans position, « le plus proche » n'a pas de sens
+  } else if (here) { if (w.kind && w.ids && !nearest(here, 60).length) w.kind = 0; l = nearest(here, w.sure ? 150 : 40); if (!l.length && w.sure && w.ids) l = nearest(here, 2000); } else return w.sure ? { list: [], sure: true } : null; // sans position, « le plus proche » n'a pas de sens
   return l.length ? { list: l.slice(0, max).map(({ town, chain, ...r }) => ({ ...r, ...(!city && { proche: true }) })), sure: w.sure } : null;
 }

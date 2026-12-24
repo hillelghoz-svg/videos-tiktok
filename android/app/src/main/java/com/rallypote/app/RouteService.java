@@ -46,7 +46,7 @@ public class RouteService extends Service implements LocationListener {
     private int genre; private boolean suivi, finSuivi; private long dernierGps, bouge = SystemClock.elapsedRealtime(), vu = bouge; private Location ancre;
     /** Fenêtre fermée : le moteur web ralentit ses minuteries. On lui donne l'heure nous-mêmes. */
     private final Runnable tic = new Runnable() { @Override public void run() { Page p = Page.ouverte(); if (p != null && p.ecran == null) p.envoie("tic"); main.postDelayed(this, 2000); } };
-    private final Runnable garde = new Runnable() { @Override public void run() { oubli(); main.postDelayed(this, 60_000); } };
+    private final Runnable garde = new Runnable() { @Override public void run() { oubli(); if (vivant == RouteService.this) main.postDelayed(this, 60_000); } };
 
     @Override public void onCreate() { gps = getSystemService(LocationManager.class); reveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rallypote:trajet"); reveil.setReferenceCounted(false); }
     @Override public IBinder onBind(Intent i) { return null; }
@@ -88,7 +88,7 @@ public class RouteService extends Service implements LocationListener {
             if (Build.VERSION.SDK_INT >= 31 && gps.getAllProviders().contains(LocationManager.FUSED_PROVIDER)) { gps.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setMinUpdateIntervalMillis(500).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this); un = true; }
             else for (String x : fin ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER} : new String[]{LocationManager.NETWORK_PROVIDER}) if (gps.getAllProviders().contains(x)) { gps.requestLocationUpdates(x, 1000, 0, this, Looper.getMainLooper()); un = true; }
         } catch (RuntimeException e) { Log.w("Rallypote", e); }
-        suivi = un; if (!un || (Build.VERSION.SDK_INT >= 28 && !gps.isLocationEnabled())) p.envoie("gpsnon", "refus", false);
+        suivi = un; if (!un || (Build.VERSION.SDK_INT >= 28 && !gps.isLocationEnabled())) p.envoie("gpsnon", "eteint", un);
         reveil.acquire(10 * 60_000); bouge = SystemClock.elapsedRealtime(); main.removeCallbacks(garde); main.postDelayed(garde, 60_000); main.removeCallbacks(tic); main.postDelayed(tic, 2000);
     }
 
@@ -99,7 +99,7 @@ public class RouteService extends Service implements LocationListener {
         if (ancre == null || l.distanceTo(ancre) > 100 + l.getAccuracy()) { ancre = l; bouge = t; }
         p.position(l);
     }
-    @Override public void onProviderDisabled(String x) { Page p = Page.ouverte(); if (p != null) p.envoie("gpsnon", "refus", false); }
+    @Override public void onProviderDisabled(String x) { Page p = Page.ouverte(); if (p != null) p.envoie("gpsnon", "eteint", Build.VERSION.SDK_INT >= 28 && !gps.isLocationEnabled()); }
     @Override public void onProviderEnabled(String x) {}
     @SuppressWarnings("deprecation") @Override public void onStatusChanged(String x, int s, android.os.Bundle b) {}
 
