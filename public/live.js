@@ -1,9 +1,15 @@
 // Vrai groupe : positions GPS du téléphone, envoyées au serveur.
 import { metres } from './logic.js';
+const saved = () => { try { return JSON.parse(localStorage.getItem('dernier')); } catch { return null; } };
+// Format court : on remet les nouvelles positions dans le dernier état complet, `gone` secondes plus tôt.
+export function merge(full, list, gone) {
+  const at = new Map(list.map(x => [x[0], x])), less = o => o && { ...o, left: Math.max(0, o.left - gone * 1000) };
+  return { ...full, vote: less(full.vote), ready: less(full.ready), ...(full.ends && { ends: less(full.ends) }), members: full.members.map((p, i) => { const x = at.get(i); return x ? { ...p, lat: x[1], lon: x[2], speed: x[3], heading: x[4], age: x[5] * 100 } : p.age == null ? p : { ...p, age: p.age + gone * 1000 }; }) };
+}
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; }
   create(who) { this.hello = { t: 'create', ...who }; this.open(); this.locate(); }
-  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; this.open(); this.locate(); }
+  join(code, who, token) { this.hello = { t: 'join', code, token, ...who }; const s = token && saved(); if (s?.token === token && s.ticket) this.hello.ticket = s.ticket; this.open(); this.locate(); }
   open() {
     const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
     const ws = this.ws = new WebSocket(url);
@@ -15,19 +21,22 @@ export class Live {
       const dead = this.ws; dead.onmessage = dead.onopen = dead.onclose = null; dead.close();
       this.lost();
     }, 2000);
-    ws.onopen = () => ws.send(JSON.stringify(this.hello));
+    ws.onopen = () => ws.send(JSON.stringify({ ...this.hello, v: 2 })); // v : je sais lire le format court
     ws.onmessage = e => {
       this.heard = Date.now();
       if (typeof e.data !== 'string') return this.on.sound(e.data);
-      const m = JSON.parse(e.data);
+      let m = JSON.parse(e.data);
+      if (m.t === 'p') { if (!this.full) return; m = merge(this.full, m.p, (Date.now() - this.fullAt) / 1000); }
+      if (m.t === 'state') { this.full = m; this.fullAt = Date.now(); }
       if (m.t === 'in') {
-        this.wait = 1000; this.id = m.id;
+        this.wait = 1000; this.id = m.id; this.light = m.v === 2; this.full = null;
         this.hello = { ...this.hello, t: 'join', code: m.code, token: m.token };
         if (!this.leaving) this.keep();
         if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
         this.on.link(true);
         if (this.last && Date.now() - this.fix < 60_000) this.send(this.last);
         if (this.urgent) this.send(this.urgent);
+      } else if (m.t === 'ticket') { if (!this.leaving) { this.hello.ticket = m.ticket; this.keep(); }
       } else if (m.t === 'state') {
         if (this.leaving) return;
         if (m.code !== this.hello.code) { this.hello.code = m.code; this.keep(); }
@@ -42,6 +51,7 @@ export class Live {
       if (this.over) return;
       const why = { 4000: 'elsewhere', 4001: 'removed', 4002: 'ended' }[e.code];
       if (why) { this.stop(); return this.on.refused(why); }
+      if (e.code === 1012) this.wait = 1000 + Math.random() * 4000; // le serveur redémarre : on ne revient pas tous à la même seconde
       this.lost();
     };
   }
@@ -49,10 +59,10 @@ export class Live {
     if (this.leaving && ++this.leaving > 12) return this.stop();
     if (!this.leaving) this.on.link(false);
     this.timer = setTimeout(() => this.open(), this.wait);
-    this.wait = Math.min(this.wait * 1.7, 15_000);
+    this.wait = Math.min(this.wait * (1.4 + Math.random() * .6), 15_000);
   }
   // Le second exemplaire sert à revenir si l'onglet a été fermé par erreur.
-  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem('dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, at: Date.now() })); } catch {} }
+  keep() { try { sessionStorage.setItem('groupe', JSON.stringify(this.hello)); localStorage.setItem('dernier', JSON.stringify({ code: this.hello.code, token: this.hello.token, ticket: this.hello.ticket, at: Date.now() })); } catch {} }
   // Renvoie faux si rien n'est parti ; un appel à l'aide, lui, repartira au retour du réseau.
   send(m) {
     if (m.t === 'sos' && (m.on || m.id === this.id)) this.urgent = m;

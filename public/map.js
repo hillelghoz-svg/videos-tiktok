@@ -60,6 +60,12 @@ export function sunny(lat, lon, now = Date.now()) {
 }
 const turn = (a, b) => ((((b - a + 540) % 360) + 360) % 360) - 180;
 
+// Dans un grand groupe, un ami donne sa position toutes les deux secondes : entre deux, son point continue tout droit (dessin seulement).
+export function glide(p, s) {
+  if (p.speed < 3 || p.heading == null || p.status === 'lost') return p;
+  const d = p.speed * Math.min(2.2, Math.max(0, s)) / 111_195, a = p.heading * Math.PI / 180;
+  return { lat: p.lat + d * Math.cos(a), lon: p.lon + d * Math.sin(a) / Math.cos(p.lat * Math.PI / 180) };
+}
 export class CarMap {
   constructor(box, { demo, onFree, prefs = {} }) {
     this.prefs = prefs; this.day = false;
@@ -144,6 +150,7 @@ export class CarMap {
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);
       }
+      if (c.to?.lat !== p.lat || c.to?.lon !== p.lon) c.got = performance.now();
       Object.assign(c, { to: p, mine: p.mine });
       for (const k of ['far', 'lost']) c.el.classList.toggle(k, p.status === k);
       c.el.classList.toggle('talking', !!p.talking);
@@ -157,8 +164,8 @@ export class CarMap {
     const k = 1 - Math.exp(-dt * 5);
     let me = null;
     for (const c of this.cars.values()) {
-      const jump = Math.abs(c.to.lat - c.lat) + Math.abs(c.to.lon - c.lon) > .02;
-      c.lat += (c.to.lat - c.lat) * (jump ? 1 : k); c.lon += (c.to.lon - c.lon) * (jump ? 1 : k);
+      const to = c.mine ? c.to : glide(c.to, (performance.now() - c.got) / 1000), jump = Math.abs(to.lat - c.lat) + Math.abs(to.lon - c.lon) > .02;
+      c.lat += (to.lat - c.lat) * (jump ? 1 : k); c.lon += (to.lon - c.lon) * (jump ? 1 : k);
       if (c.to.heading != null) c.h += turn(c.h, c.to.heading) * k * .6;
       c.m.setLngLat([c.lon, c.lat]);
       if (c.mine) { c.m.setRotation(c.h); me = c; }

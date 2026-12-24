@@ -43,10 +43,11 @@ run('le chef part : quelqu’un prend le relais, puis le groupe disparaît', {},
   b.send({ t: 'leave' }); await b.closed;
   assert.equal(s.groups.size, 0);
 });
-run('un absent trop long est retiré', { absentMs: 100 }, async s => {
-  const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob');
-  b.ws.terminate();
-  await a.until(m => m.t === 'state' && m.members.length === 1);
+run('un absent garde sa place, hors ligne et sans position', { absentMs: 60, posMs: 60 }, async s => {
+  const [a, g] = await make(s), [b, me] = await join(s, g.code, 'Bob'); b.send({ t: 'pos', lat: 1, lon: 1 }); await a.until(m => m.members?.[1]?.lat);
+  b.ws.terminate(); await new Promise(r => setTimeout(r, 200));
+  const p = (await a.until(m => m.t === 'state' && m.members[1]?.online === false && m.members[1].lat === undefined)).members[1]; assert.equal(p.id, me.id);
+  assert.equal((await join(s, g.code, 'Bob', me.token))[1].id, me.id);
 });
 run('seul le chef change la limite ; positions invalides ignorées', {}, async s => {
   const [a, g] = await make(s), [b] = await join(s, g.code, 'Bob');

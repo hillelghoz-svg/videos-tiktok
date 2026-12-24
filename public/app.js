@@ -4,7 +4,7 @@ import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap, sunny } from './map.js';
 import { Talk } from './talk.js';
-import { Gate, open as unfold } from './salon.js';
+import { Gate, pack, open as unfold } from './salon.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
 import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
@@ -145,12 +145,19 @@ $('try').addEventListener('click', () => enter('create', true));
 let voiced = false;
 function unlock() {
   try { if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
-  talk ??= sound && new Talk(sound, b => talkers.includes(state?.me) && link?.sound(b));
-  if (sound && !aloud) { aloud = new Voice(sound); mix(); if (load('voix', 'tout') !== 'muet') aloud.load(timbre()); }
+  talk ??= sound && new Talk(sound, b => talkers.includes(state?.me) && link?.sound(link.light ? lighter(b) : b));
+  if (sound && !aloud) { aloud = new Voice(sound); mix(); loadVoice(); }
   if (voiced) return;
   try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
 }
 for (const ev of ['pointerup', 'keyup']) addEventListener(ev, unlock);
+// La voix pèse 3 Mo : seulement en groupe ou avec une destination. Après un échec, un essai par minute.
+let voiceAt = -1e9;
+function loadVoice() {
+  if (!aloud || !link || load('voix', 'tout') === 'muet' || (solo && !state?.dest) || (aloud.failed && performance.now() - voiceAt < 60_000)) return;
+  voiceAt = performance.now(); aloud.load(timbre());
+}
+let grain = 0; const lighter = b => { const p = pack(unfold(b), grain); grain = p.i; return p.bytes; }; // talkie : moitié moins de données
 // Sans cela, le bouton silencieux de l'iPhone coupe aussi le talkie et les alertes.
 function audioMode(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
 
@@ -228,7 +235,7 @@ function onState(s) {
   trip.add((demo || first) && me && live(me) ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
   trip.met(s.members.filter(p => p !== me).map(p => p.name));
   for (const p of s.members) if (!known.has(p.id)) { known.add(p.id); if (joined && p !== me) say(`${p.name} a rejoint le groupe`, 'back'); }
-  joined = true;
+  joined = true; loadVoice(); closing(s);
   const events = watch(status, s).filter(e => !(e.id === s.me && e.type === 'back' && e.was !== 'far'));
   for (const e of events) if (e.type === 'far') trip.far(e.name);
   const gone = events.filter(e => e.type === 'far' && e.id !== s.me);
@@ -293,7 +300,8 @@ function cars(s) {
 }
 function onEvent(m) {
   if (!map) return;
-  if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds };
+  if (m.t === 'route') { if (!m.route && m.same && path && state?.dest?.lat === m.same.lat && state.dest.lon === m.same.lon) return; // serveur redémarré : même destination, on garde le tracé
+    path = m.route && { ...track(m.route.line), seconds: m.route.seconds };
     if (path) path.steps = (m.route.steps ?? []).map(([k, at, name]) => ({ k, name, at: at * path.len / (m.route.metres || path.len), told: 0 })); if (!own) map.route(m.route?.line); if (state) { paint(); cars(state); } }
   else if (m.t === 'mine') ownRoute(m.route);
   else if (m.t === 'podium') { podiumList = m.list; if (trip) trip.d.podium = m.list.slice(0, 4).map(x => [x.name, x.k]); if ($('podium').open) paintPodium(); else if (m.list.length) { const x = m.list.find(x => x.id === state?.me); if (x) say(`On te remercie : ${THANKS[x.k][0].toLowerCase()}`, 'back', '', ''); } }
@@ -307,6 +315,8 @@ function onEvent(m) {
     if (pressing && talkers.includes(state?.me) && !on.includes(state?.me) && !demo) { endTalk(true); say('Parole rendue', 'info', 'Appuie à nouveau pour continuer', ''); }
     slots = new Map(m.on.map(([id, n]) => [n, id])); setTalkers(on);
   } else if (m.t === 'voting') say('Un vote est déjà en cours', 'info');
+  else if (m.t === 'stayed') solo || say('On continue', 'back', 'le groupe reste ouvert', '');
+  else if (m.t === 'busy' && m.why === 'muet') { endTalk(true); say('On ne t’entend pas', 'info', 'vérifie ton micro et réessaie dans un instant', ''); }
   else if (m.t === 'busy') { endTalk(); say(PHRASES.plein.slice(0, -1), 'info', '', PHRASES.plein); }
   else if (m.t === 'demoReply') { setTalkers([m.id]); speech('Bien reçu, on te suit !', true); setTimeout(() => setTalkers([]), 2500); }
 }
@@ -613,6 +623,15 @@ async function partyMic() {
   });
   try { await m.start(); } catch (e) { console.warn('micro', e.name); if (openMic !== m) return; m.stop(); openMic = null; setMic(false); say('Micro refusé', 'info', 'tu peux quand même écouter le salon'); }
 }
+// Fin des douze heures : prévenu 15, 10 puis 5 minutes avant. Seul, on continue sans rien demander (un jour au plus).
+let warnedAt = 0, stayed = -1e9;
+function closing(s) {
+  const e = s.ends; $('stay').hidden = !e?.more || solo; if (!e) return void (warnedAt = 0);
+  if (solo) { if (e.more && performance.now() - stayed > 10_000) { stayed = performance.now(); link.send({ t: 'stay' }); } return; }
+  const k = Math.ceil(e.left / 300_000) * 5; if (k === warnedAt || performance.now() < red) return; warnedAt = k;
+  say(`Le groupe se ferme dans ${k} min`, 'info', e.more ? '' : 'c’est la limite d’un jour, ouvrez-en un autre'); if (e.more) act('On continue', () => post({ t: 'stay' }));
+}
+$('stay').addEventListener('click', () => post({ t: 'stay' }));
 let beating;
 function beat() { // qui parle en ce moment : un simple passage toutes les 0,3 s tant qu'il y a du son
   if (beating) return; const turn = () => { chatty = [...heard.keys()].some(airing); talk?.duck(!talkers.length && (aloud?.until > sound?.currentTime || speechSynthesis.speaking)); paintParty(); if (state && map) cars(state); beating = chatty ? setTimeout(turn, 300) : 0; }; beating = 1; turn();
@@ -973,7 +992,7 @@ function sums() {
   write($('sumDangers'), off ? `${5 - off} sur 5` : 'Tous'); paintHands();
   $('mute').replaceChildren(icon(v)); $('mute').setAttribute('aria-label', v === 'muet' ? 'Remettre la voix' : 'Couper la voix');
 }
-const spoken = k => { if (k === 'muet') speech(null); else aloud?.load(timbre()); };
+const spoken = k => { if (k === 'muet') speech(null); else loadVoice(); };
 const voices = choice('voices', 'voix', VOICES, 'tout', spoken);
 choice('volume', 'volume', VOLUMES, 'fort', async () => { mix(); if (!aloud || load('voix', 'tout') === 'muet') return; aloud.stop(); await aloud.load(timbre()); if (aloud.ready) aloud.play(['test'], true); });
 choice('colors3', 'couleurs', COLORS_OF, 'auto', daylight);

@@ -4,6 +4,7 @@ const STEP = Int16Array.from({ length: 89 }, (_, i) => Math.min(32767, Math.floo
 const MOVE = [-1, -1, -1, -1, 2, 4, 6, 8];
 const mulaw = Float32Array.from({ length: 256 }, (_, b) => { const y = b / 127.5 - 1; return Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; });
 export const open = b => Float32Array.from(b, v => mulaw[v]);
+export const shut = f => Uint8Array.from(f, x => Math.round((Math.sign(x) * Math.log1p(255 * Math.abs(x)) / Math.log(256) + 1) * 127.5)); // l'inverse, pour les anciennes pages
 const lim = v => Math.max(-32768, Math.min(32767, v));
 function next(s, code) {
   const step = STEP[s.i]; let d = step >> 3; if (code & 4) d += step; if (code & 2) d += step >> 1; if (code & 1) d += step >> 2;
