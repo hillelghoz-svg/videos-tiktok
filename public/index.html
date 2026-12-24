@@ -64,7 +64,8 @@
   <div id="map"></div>
   <header>
     <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
-    <div id="turn" hidden><span id="turnIcon"></span><b id="turnFar"></b><span id="turnName"></span></div>
+    <p id="turnSay" class="sr" role="status"></p>
+    <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><b id="turnFar"></b><span id="turnName"></span></div>
     <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>

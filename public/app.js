@@ -15,6 +15,7 @@ import { agreed, accept, consent, forget as noAccord } from './accord.js';
 import { look, openInvite, closeInvite, deadInvite, isDead, deadText, invitedNow } from './invite.js';
 import { placeHelp, placeAnswer } from './position.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
+import { Announcements } from './annonces.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask } from './social.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
@@ -34,7 +35,7 @@ const VOICE_NOTES = { tout: 'Virages, alertes, messages et nouvelles du groupe.'
 const LOUD = { bas: .35, moyen: .65, fort: 1 };
 const REFUSED = { gone: 'Ce groupe n’existe plus. Crée-en un nouveau et renvoie le code.', removed: 'Le chef de file t’a retiré du groupe.', ended: 'Ce groupe est terminé.', code: "Ce code n'existe pas. Vérifie les huit caractères avec ton groupe.", full: 'Ce groupe est complet.', closed: 'Le chef a fermé ce groupe. Demande-lui de le rouvrir.', slow: 'Trop d’essais. Attends une minute puis recommence.', elsewhere: 'Ton groupe est ouvert dans un autre onglet.' };
 let link = null, map = null, state = null, demo = false, server = false, down = false, joined = false, pinged = 0, later, red = 0;
-let status = new Map(), known = new Set(), sound, alertTimer, trip = null, path = null, talk = null, talkers = [], tab = 'carte', aloud = null;
+let status = new Map(), known = new Set(), sound, trip = null, path = null, talk = null, talkers = [], tab = 'carte', aloud = null;
 let told = new Set(), helped = new Set(), arrived = false, choosing = null, helping = null, there = false, lastWord = 0, warned = -1e9;
 
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -44,10 +45,11 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (kids, act, cls) => { const b = el('button', cls); b.type = 'button'; b.append(...[kids].flat()); b.addEventListener('click', act); return b; };
 // Bouton qui demande un second appui avant d'agir.
-function twice(b, sure, act) {
+function twice(b, sure, act, ms = 4000) {
+  const heard = el('span', 'sr'); heard.setAttribute('role', 'status'); b.parentNode.append(heard); // un bouton qui change de texte n'est pas relu tout seul
   let t, text; // le texte peut changer entre deux appuis (« Quitter le groupe »)
-  const reset = () => { clearTimeout(t); if (b.classList.contains('sure')) b.textContent = text; b.classList.remove('sure'); };
-  b.addEventListener('click', () => { if (b.classList.contains('sure')) { reset(); act(); } else { text = b.textContent; b.classList.add('sure'); b.textContent = sure; t = setTimeout(reset, 4000); } });
+  const reset = () => { clearTimeout(t); if (b.classList.contains('sure')) b.textContent = text; b.classList.remove('sure'); heard.textContent = ''; };
+  b.addEventListener('click', () => { if (b.classList.contains('sure')) { reset(); act(); } else { text = b.textContent; b.classList.add('sure'); b.textContent = heard.textContent = sure; t = setTimeout(reset, ms); } });
   return reset;
 }
 const colorOf = p => COLORS[p.color] ?? COLORS[0];
@@ -248,7 +250,7 @@ function refused(why) {
   if (alone) setTimeout(() => urgence('Tu n’es plus dans le groupe : tes amis ne voient pas ton appel à l’aide.'));
 }
 function quit(msg = '', left = false) {
-  clearTimeout(later); red = 0; endTalk(true); leaveParty(true); speech(null);
+  clearTimeout(later); red = 0; alerts.drop(() => true); endTalk(true); leaveParty(true); speech(null);
   if (!demo && location.hash) history.replaceState(null, '', location.pathname);
   const done = trip?.finish();
   if (choosing) pick(null);
@@ -305,7 +307,7 @@ function onState(s, local) {
   const events = (local ? [] : watch(status, s, demo ? 0 : 8000)).filter(e => !(e.id === s.me && e.type === 'back' && e.was !== 'far'));
   for (const e of events) if (e.type === 'far') trip.far(e.name);
   const gone = events.filter(e => e.type === 'far' && e.id !== s.me);
-  if (gone.length > 1) say(`${gone.length} personnes ont décroché`, 'far');
+  if (gone.length > 1) say(`${gone.length} personnes ont décroché`, 'far', '', undefined, () => [...status.values()].includes('far'));
   else for (const e of events.sort((a, b) => (b.type === 'far') - (a.type === 'far'))) {
     const self = e.id === s.me;
     if (self && e.type === 'lost') continue; // déjà signalé par l'avertissement GPS
@@ -313,8 +315,8 @@ function onState(s, local) {
     const other = e.type === 'far' && s.me === s.lead && astray.get(e.id); if (other?.told) continue; // déjà dit : une seule alerte
     if (other && Date.now() - other.from > 5000) other.told = true;
     const far = e.type !== 'far' ? '' : other?.told ? 'a pris une autre route' : s.me === s.lead ? `à ${km(e.d)} de toi` : `à ${km(e.d)} du chef de file`;
-    say(e.type === 'far' ? `${self ? 'Tu as' : e.name + ' a'} décroché` : e.type === 'lost' ? `${e.name} n'envoie plus sa position` : self ? 'Tu as rattrapé le groupe' : `${e.name} est de retour`, e.type, far);
-    if (e.type === 'far' && !self) { if (s.me === s.lead) act('On l’attend', () => waitFor(e.id), true); act('Voir', () => find(e.id), true); }
+    say(e.type === 'far' ? `${self ? 'Tu as' : e.name + ' a'} décroché` : e.type === 'lost' ? `${e.name} n'envoie plus sa position` : self ? 'Tu as rattrapé le groupe' : `${e.name} est de retour`, e.type, far, undefined, ['far', 'lost'].includes(e.type) ? () => status.get(e.id) === e.type : undefined);
+    if (e.type === 'far' && !self) { if (s.me === s.lead) act('On l’attend', () => waitFor(e.id)); act('Voir', () => find(e.id)); }
   }
   for (const id of apart) { say(`${nameOf(id)} a pris une autre route`, 'info', me?.lat != null ? `à ${km(metres(me, s.members.find(p => p.id === id)))} de toi` : '', ''); act('On l’attend', () => waitFor(id)); act('Voir', () => find(id)); }
   if (!first) {
@@ -324,7 +326,7 @@ function onState(s, local) {
     if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`); }
   }
   for (const p of s.members) {
-    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { for (const d of document.querySelectorAll('dialog[open]')) d.close(); chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; $('alert').hidden = true; } } else if (!p.sos) helped.delete(p.id);
+    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { for (const d of document.querySelectorAll('dialog[open]')) d.close(); chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; alerts.drop(i => i.type !== 'danger'); } } else if (!p.sos) helped.delete(p.id);
     if (p === me && p.sos && !first) for (const id of p.sos.coming ?? []) if (!old.members.find(q => q.id === s.me)?.sos?.coming?.includes(id)) speech(`${nameOf(id)} arrive`, true);
   }
   if (me && live(me)) {
@@ -332,7 +334,7 @@ function onState(s, local) {
       if (told.has(h.id) || !HAZARDS[h.k] || quiet().includes(h.k)) continue;
       if (h.by === s.me || (h.r && performance.now() - warned < 4000)) { told.add(h.id); continue; }
       const d = ahead(me, h);
-      if (d != null) { told.add(h.id); say(HAZARDS[h.k][1], 'danger', h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
+      if (d != null) { told.add(h.id); const at = d => (h.r ? 'zone de prudence, ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); say(HAZARDS[h.k][1], 'danger', at(d), undefined, () => { const m = myself(), d = state?.hazards?.some(x => x.id === h.id) && m?.lat != null ? ahead(m, h) : null; return d != null && at(d); }); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
     }
     if (s.meet && !arrived && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
     // Arrivé : près du but, et plus de route à faire (la rue d'à côté peut demander un détour).
@@ -377,7 +379,7 @@ function onEvent(m) {
     if (!sameWay(path, m.route)) newPath(m.route); }
   else if (m.t === 'mine') m.to === 'dest' ? goalRoute(m.route) : ownRoute(m.route);
   else if (m.t === 'queue') { queued = Date.now() + m.s * 1000; say('Beaucoup de demandes', 'info', `ton itinéraire arrive dans ${lasts(m.s * 1000)} environ`, ''); }
-  else if (m.t === 'waited') { red = 0; say('Le groupe t’attend', 'back', 'prends ton temps'); }
+  else if (m.t === 'waited') { eased(); say('Le groupe t’attend', 'back', 'prends ton temps'); }
   else if (m.t === 'podium') { const thanks = newThanks(podiumList, m.list, state?.me); podiumList = m.list; if (trip) trip.d.podium = m.list.slice(0, 4).map(x => [x.name, x.k]); if ($('podium').open) paintPodium(); else if (thanks && THANKS[thanks.k]) say(`On te remercie : ${THANKS[thanks.k][0].toLowerCase()}`, 'back', '', ''); }
   else if (m.t === 'gathered') { const late = m.late.map(nameOf); late.length ? say(`Pas encore prêt : ${late.join(', ')}`, 'info') : say('Tout le monde est prêt', 'back', 'bonne route !'); }
   else if (m.t === 'said' && QUICK[m.k]) say(QUICK[m.k], 'info', nameOf(m.id), `${nameOf(m.id)} : ${QUICK[m.k]}`), ['ok', 'merci'].includes(m.k) || (m.k === 'attendez' && state?.lead === state?.me && !demo ? act('On l’attend', () => waitFor(m.id)) : act('Répondre OK', () => post({ t: 'say', k: 'ok' })));
@@ -405,18 +407,34 @@ const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m <
 function guide(me) {
   const road = own ?? path, on = road?.steps?.length && me?.lat != null && live(me) ? remaining(road, me) : null, at = on?.at;
   const s = on && on.off < 120 && !there ? road.steps.find(x => x.at > at - 5) : null;
-  $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return;
+  corner = s; $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return;
   const d = Math.max(0, s.at - at), v = me.speed ?? 0, key = 'v-' + s.k;
   if ($('turnIcon').dataset.k !== s.k) { $('turnIcon').dataset.k = s.k; $('turnIcon').replaceChildren(icon(s.k[0] === 'r' ? 'v-r' : key)); }
   write($('turnFar'), d < 30 ? 'Maintenant' : km(d)); write($('turnName'), s.k[0] === 'r' ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.k === 'fin' ? own && !own.goal ? 'Le groupe' : state.dest?.name ?? '' : s.name);
+  const early = Math.max(200, Math.min(1500, v * 24)), soon = Math.max(35, v * 6), dir = (PHRASES[key] ?? '').slice(0, -1);
+  write($('turnDir'), dir + ', '); write($('turnSay'), [dir, $('turnName').textContent].filter(Boolean).join(', ')); // la direction n'était qu'un dessin
+  $('turn').classList.toggle('soon', d < soon);
   if (v < 1.5) return;
-  const early = Math.max(200, Math.min(1500, v * 24)), soon = Math.max(35, v * 6);
   if (d < soon && s.told < 2) { s.told = 2; speech(PHRASES[key], 'turn'); }
-  else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(`À ${km(d)}, ${PHRASES[key]}`, 'turn', [...script(`x est à ${km(Math.max(10, d))} de toi`).slice(1).map(k => 'a' + k.slice(1)), key]); }
+  else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(...turnWords(d, key)); }
 }
+const turnWords = (d, key, how = 'turn') => [`À ${km(d)}, ${PHRASES[key]}`, how, [...script(`x est à ${km(Math.max(10, d))} de toi`).slice(1).map(k => 'a' + k.slice(1)), key]];
+let corner = null; // prochain virage affiché
+// « Répète » : la distance est recalculée, jamais rejouée. Rend le texte dit, ou rien.
+function repeat(turnOnly) {
+  const ill = !turnOnly && state?.members.find(p => p.sos && p.id !== state.me); if (ill) { const t = `${ill.name} a besoin d'aide`; speech(t, true); return t; }
+  const age = turnOnly || !lastSaid ? Infinity : performance.now() - lastSaid.at, old = age < 60_000 ? lastSaid.words() : null;
+  if (old && (age < 15_000 || !corner)) { speech(old, true); return old; }
+  const road = own ?? path, me = myself(); if (!corner || !road || me?.lat == null) return '';
+  const d = Math.max(0, corner.at - remaining(road, me).at), key = 'v-' + corner.k;
+  if (d < 30) { speech(PHRASES[key], true); return PHRASES[key]; }
+  const w = turnWords(d, key, true); speech(...w); return w[0];
+}
+$('turn').addEventListener('click', () => repeat(true));
+$('turn').addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); repeat(true); } });
 let bend = Infinity; // secondes avant le prochain virage
 // Vrai si un son en plus gênerait : virage proche, voix du GPS, alerte rouge ou danger, appel à l'aide.
-function roadBusy() { return bend < 15 || performance.now() < red || (!$('alert').hidden && /far|lost|danger/.test($('alert').className)) || !!state?.members.some(p => p.sos) || speechSynthesis.speaking || aloud?.until > sound?.currentTime; }
+function roadBusy() { return bend < 15 || performance.now() < red || IMPORTANT.includes(alerts.now?.type) || !!state?.members.some(p => p.sos) || speechSynthesis.speaking || aloud?.until > sound?.currentTime; }
 // Nouveau tracé du groupe. L'ancien sert encore à ceux qui sont derrière le chef, et à ne pas les croire perdus.
 function newPath(r) {
   const old = path, me = myself(); path = r ? way(r) : null; roamed = 0; queued = 0;
@@ -441,7 +459,7 @@ function roam(me) {
   else if (Math.min(off, own ? remaining(own, me).off : Infinity) > 250 && me.speed > 4) { roamed ||= Date.now(); if (Date.now() - roamed >= 20_000 && link.send({ t: 'rejoin', to: 'dest' })) roamed = -Date.now(); }
 }
 // Le chef dit à une seule personne qu'on l'attend.
-function waitFor(id) { if (post({ t: 'wait', id })) red = 0, say('Envoyé', 'back', `à ${nameOf(id)} : on t’attend`, ''); }
+function waitFor(id) { if (post({ t: 'wait', id })) eased(), say('Envoyé', 'back', `à ${nameOf(id)} : on t’attend`, ''); }
 let hailed = 0;
 $('waitMe').addEventListener('click', () => { if (performance.now() - hailed < 8000) return say('Déjà envoyé au groupe', 'info', '', ''); if (post({ t: 'say', k: 'attendez' })) { hailed = performance.now(); red = 0; say('Envoyé au groupe', 'back', QUICK.attendez, ''); } });
 /* Me ramener au groupe : un itinéraire pour moi seul, qui s'efface dès que j'ai rejoint les autres. */
@@ -524,7 +542,8 @@ function rest(me) {
   if (now - wheel > 7_200_000 && performance.now() > red) { wheel = now; say('Deux heures de route', 'info', 'On fait une pause ?', PHRASES['dit-pause']); act('Proposer un arrêt', () => $('messages').showModal()); }
 }
 // Ajoute un gros bouton à l'annonce affichée.
-function act(label, f, red = false) { if ($('alert').classList.contains('far') === red) $('alert').append(button(label, () => { $('alert').hidden = true; f(); })); }
+// Ajoute un bouton à la dernière annonce, même si elle attend son tour.
+function act(label, f) { if (latest) alerts.act(latest, [label, f]); }
 // Le chef a quitté la route : on demande un nouvel itinéraire, une seule fois tant qu'il n'y est pas revenu.
 let strayed = 0;
 function detour(me) {
@@ -602,7 +621,7 @@ function paint() {
     if (!li) {
       li = el('li'); li.dataset.id = p.id;
       const n = el('span', '', p.name);
-      n.append(el('small', '', 'chef de file'), el('em'));
+      n.append(' ', el('small', '', 'chef de file'), el('em'));
       li.append(button([dot(p), n, el('b')], () => openPerson(p.id), 'who')); $('list').append(li);
     }
     rows.delete(p.id); fresh(li, p);
@@ -620,14 +639,21 @@ function paint() {
 
 /* Alertes : écran, son, voix */
 const IMPORTANT = ['far', 'lost', 'danger'];
-function say(text, type, more, spoken) {
-  // Une alerte rouge reste à l'écran : une bonne nouvelle ou une perte de signal ne la recouvre pas.
-  speech(spoken ?? [text, more].filter(Boolean).join(', '), IMPORTANT.includes(type));
-  if (type !== 'far' && performance.now() < red && [...status.values()].includes('far')) return;
+let latest = null, lastSaid = null, touched = false; // dernière annonce, dernière dite, et vrai pendant un appui seulement
+for (const ev of ['click', 'pointerup']) addEventListener(ev, () => { touched = true; setTimeout(() => { touched = false; }); }, true);
+const alerts = new Announcements((i, swap) => {
+  const a = $('alert'); a.hidden = !i; if (!i) return;
+  const from = performance.now() + (swap ? 400 : 0); // le doigt visait l'annonce d'avant
+  a.className = i.type; a.replaceChildren(i.text, ...(i.more ? [' ', el('small', '', i.more)] : []), ...i.acts.map(([label, f]) => button(label, () => { if (performance.now() < from) return; alerts.next(); f(); })));
+});
+const eased = () => { red = 0; alerts.drop(i => i.type === 'far'); };
+// still : dit si l'annonce est encore vraie quand vient son tour, ou rend son détail à jour.
+function say(text, type, more, spoken, still) {
+  const words = m => spoken ?? [text, m].filter(Boolean).join(', ');
+  speech(words(more), IMPORTANT.includes(type));
+  if (words(more)) lastSaid = { at: performance.now(), words: () => { const s = still?.(); return s === false ? null : words(typeof s === 'string' ? s : more); } };
   if (type === 'far') red = performance.now() + 7000;
-  $('alert').textContent = text; if (more) $('alert').append(' ', el('small', '', more));
-  $('alert').className = type; $('alert').hidden = false;
-  clearTimeout(alertTimer); alertTimer = setTimeout(() => { $('alert').hidden = true; }, type === 'back' ? 3500 : 7000);
+  latest = alerts.push({ text, type, more, still, mine: touched });
   if (IMPORTANT.includes(type)) { try { navigator.vibrate?.([200, 100, 200]); } catch {} }
   chime(type);
 }
@@ -640,7 +666,6 @@ function chime(type) {
   });
 }
 const timbre = () => (TIMBRES[load('timbre', 'f1')] ? load('timbre', 'f1') : 'f1');
-let said = null; // dernière phrase dite : { text, parts, at }
 let voice, voiceTimer; // garder l'annonce en mémoire évite que certains navigateurs la coupent
 function speech(text, important, parts) {
   try {
@@ -648,16 +673,14 @@ function speech(text, important, parts) {
     const v = load('voix', 'tout');
     if (!text || v === 'muet' || (v !== 'tout' && !important) || (v === 'alertes' && important === 'turn')) return;
     if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
-    const keep = () => { said = { text, parts, at: performance.now() }; };
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
     if (keys && aloud?.ready && sound.state === 'running') {
       if (!important && aloud.until - sound.currentTime > 6) return; // pas de file d'attente interminable
-      keep(); return void aloud.play(keys, first).catch(e => console.warn('voix', e));
+      return void aloud.play(keys, first).catch(e => console.warn('voix', e));
     }
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     if (busy && !important) return;
-    keep();
     const u = voice = new SpeechSynthesisUtterance(text.replace(/(\d) km/g, '$1 kilomètres').replace(/(\d) m\b/g, '$1 mètres').replace(/(\d) min\b/g, '$1 minutes'));
     u.volume = LOUD[load('volume', 'fort')] ?? 1; u.lang = 'fr-FR'; const best = phoneVoice(); if (best) u.voice = best;
     u.onend = u.onerror = () => clearTimeout(voiceTimer);
@@ -720,8 +743,8 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk')
 $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
 $('talk').addEventListener('keyup', release); $('talk').addEventListener('blur', release);
-let touched = -1e9; for (const i of ['talk', 'partyMic']) for (const ev of ['pointerup', 'keyup']) $(i).addEventListener(ev, () => { touched = performance.now(); });
-const alone = f => () => { if (performance.now() - touched > 700) f(); }; // lecteur d'écran : un clic, sans doigt ni touche
+let freed = -1e9; for (const i of ['talk', 'partyMic']) for (const ev of ['pointerup', 'keyup']) $(i).addEventListener(ev, () => { freed = performance.now(); });
+const alone = f => () => { if (performance.now() - freed > 700) f(); }; // lecteur d'écran : un clic, sans doigt ni touche
 $('talk').addEventListener('click', alone(() => { if (latched) return endTalk(); startTalk(); release({ type: 'keyup' }); }));
 addEventListener('pagehide', () => trip?.save());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { endTalk(true); trip?.save(); } else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
@@ -836,8 +859,8 @@ const reported = k => {
   }
 };
 $('kinds').append(...Object.entries(HAZARDS).map(([k, l]) => button([icon(k), l[0]], () => reported(k))));
-twice($('help'), "Appuie encore pour prévenir le groupe", () => { $('messages').close(); callHelp(); });
-twice($('helpToo'), 'Appuie encore pour prévenir le groupe', () => callHelp());
+twice($('help'), "Appuie encore pour prévenir le groupe", () => { $('messages').close(); callHelp(); }, 10_000);
+twice($('helpToo'), 'Appuie encore pour prévenir le groupe', () => callHelp(), 10_000);
 // Appel à l'aide. La carte rouge dit où il en est ; elle marche aussi avant la première réponse du serveur.
 const calling = () => link?.urgent ? link.urgent.on : !!myself()?.sos;
 function callHelp() { if (!link?.send || solo) return urgence(); if (!calling()) link.send({ t: 'sos', on: true }); show('carte'); paintSos(); }
@@ -868,9 +891,8 @@ const unsure = twice($('sosEnd'), 'Sûr ?', () => {
 setInterval(() => { if (link?.urgent && !demo) paintSos(); }, 1000);
 $('yes').addEventListener('click', () => post({ t: 'ballot', yes: true })); $('no').addEventListener('click', () => post({ t: 'ballot', yes: false }));
 function askClear(h) {
-  const b = button("Ce n'est plus là", () => { post({ t: 'clear', id: h.id }); $('alert').hidden = true; });
   say(HAZARDS[h.k][0], 'info', h.r ? 'zone approximative' : `signalé par ${h.by === state.me ? 'toi' : nameOf(h.by)}`, '');
-  if (!$('alert').classList.contains('far')) $('alert').append(b);
+  act("Ce n'est plus là", () => post({ t: 'clear', id: h.id }));
 }
 
 /* Destination et regroupement */
@@ -884,6 +906,7 @@ function pick(kind) {
   const me = state.members.find(p => p.id === state.me);
   $('pick').firstChild.textContent = kind === 'meet' ? 'Place le point de regroupement' : slotting ? `Place ${SLOTS[slotting].toLowerCase()}` : 'Place la destination';
   if (me?.lat != null) map.look(me);
+  $('pickOk').focus({ preventScroll: true });
 }
 $('pickOk').addEventListener('click', () => {
   const c = map.center(), kind = choosing; pick(null); map.show('me'); paintView();
@@ -995,6 +1018,7 @@ async function think(q) {
 async function obey(c, raw = '') {
   if (!state) return;
   const s = state, me = myself(), was = pending; pending = null;
+  if (c.do === 'repeat') { if (was?.sos) return askHelp(was); pending = was; const t = repeat(c.k === 'turn'); return t ? showEars(pilot(), t, 7000) : reply('Je n’ai rien à répéter.'); }
   if (was && c.do !== 'go' && refuses(raw)) return reply(PHRASES.annule); // dans le doute, on n'envoie rien
   if (was && (c.do === 'yes' || (c.do === 'sos' && was.sos) || (c.yes && c.do !== 'go') || /^\s*(oui|ouais|vas-y|confirme)\b/i.test(raw) && c.do !== 'go')) return was();
   if (c.do === 'no' || (was && ['unknown', 'none'].includes(c.do))) return reply(PHRASES.annule);
@@ -1025,14 +1049,15 @@ async function obey(c, raw = '') {
   if (c.do === 'view') { show('carte'); map.show(c.mode); paintView(); return reply(PHRASES.dessus); }
   if (c.do === 'sos') { // on confirme : un appel à l'aide déclenché par erreur affolerait tout le groupe
     if (calling()) return reply($('sos').children[0].textContent + '. En cas de danger, appelle le 112.');
-    reply(PHRASES.sosconfirme); pending = () => { callHelp(); const l = link, end = performance.now() + 3500; // on ne dit « prévenu » qu'une fois l'appel confirmé
-      const wait = () => { if (link !== l) return; if (l.urgent && performance.now() < end) return void setTimeout(wait, 150); reply(l.urgent ? 'Ton appel n’est pas encore parti. Je réessaie tout seul. En cas de danger, appelle le 112.' : reached() ? PHRASES.sosok : 'Personne n’est connecté pour l’instant. En cas de danger, appelle le 112.'); }; wait(); }; pending.sos = true;
-    const ask = pending; return void setTimeout(() => { if (pending === ask) ears.once(); }, 5200);
+    const call = () => { callHelp(); const l = link, end = performance.now() + 3500; // on ne dit « prévenu » qu'une fois l'appel confirmé
+      const wait = () => { if (link !== l) return; if (l.urgent && performance.now() < end) return void setTimeout(wait, 150); reply(l.urgent ? 'Ton appel n’est pas encore parti. Je réessaie tout seul. En cas de danger, appelle le 112.' : reached() ? PHRASES.sosok : 'Personne n’est connecté pour l’instant. En cas de danger, appelle le 112.'); }; wait(); }; call.sos = true; return askHelp(call);
   }
   if (c.do === 'unknown' && c.text && brain && !demo) return think(c.text);
   if (c.do === 'help') return reply(PHRASES.aidez);
   reply(c.text ? `J’ai entendu « ${c.text} », mais je ne sais pas faire ça.` : PHRASES.compris, PHRASES.compris);
 }
+let asking; // « Répète » repose la question au lieu d'annuler l'appel
+function askHelp(call) { reply(PHRASES.sosconfirme); pending = call; clearTimeout(asking); asking = setTimeout(() => { if (pending === call) ears.once(); }, 5200); }
 function arrive(a) { if (demo) { reply(`${a.name} : dans la démo, le trajet ne change pas.`, PHRASES.demo); return; } if (travel(a, true)) chosen = performance.now(), reply(`${a.name}${a.where ? ', ' + a.where : ''}. C’est parti !`, PHRASES.okdest); }
 $('ask').addEventListener('click', () => {
   if (!Ears.ok) return say('Ce navigateur ne reconnaît pas la voix', 'info', 'Essaie avec Chrome ou Safari à jour', '');
@@ -1131,7 +1156,7 @@ $('drive').addEventListener('click', e => { if (performance.now() - slid < 60) {
 for (const b of $('tabs').children) b.addEventListener('click', () => { if (tab === 'carte' && b.dataset.tab === 'carte') { map?.show('me'); paintView(); } show(b.dataset.tab); });
 function find(id) { const p = state?.members.find(p => p.id === id); if (p?.lat == null && lately.has(id)) { looked = id; show('carte'); refresh(); map.look(lately.get(id)); return paintView(); } if (p?.lat == null) return say('Position inconnue pour le moment', 'info', '', ''); show('carte'); if (id === state.me) map.show('me'); else if (live(p)) map.follow(id); else map.look(p); paintView(); }
 
-$('alert').addEventListener('click', e => { if (!e.target.closest('button')) $('alert').hidden = true; }); // toucher l'annonce la ferme
+$('alert').addEventListener('click', e => { if (!e.target.closest('button')) alerts.next(); }); // toucher l'annonce la ferme
 /* Fiche d'une personne du convoi */
 let person = null;
 const them = () => state?.members.find(p => p.id === person);
