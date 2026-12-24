@@ -14,6 +14,7 @@ import { copilot } from './ia.js';
 import { chatFor, cut, live, moderation, muted, setMute } from './respect.js';
 import { tickets, SHARED } from './billet.js';
 import { unpack, shut } from './public/salon.js';
+import { shell } from './coquille.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
@@ -48,7 +49,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const dead = new Map(); // code d'un groupe terminé -> jusqu'à quand on refuse ses billets
   const asleep = new Map(); // groupe vide effacé faute de place -> jusqu'à quand ses billets le recréent
-  const slips = tickets(secret), prints = new Map(); // empreintes des fichiers
+  const slips = tickets(secret), prints = new Map(), kept = shell(PUBLIC); // empreintes des fichiers, copie gardée par les téléphones
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
   const sockets = new Map(); // adresse -> connexions ouvertes
 
@@ -121,6 +122,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // Empreinte du contenu : un fichier inchangé n'est pas renvoyé.
       const at = await stat(file), key = `${at.mtimeMs}|${at.size}`; let body, tag = prints.get(file);
       if (tag?.key !== key) { body = await readFile(file); prints.set(file, tag = { key, v: `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }); }
+      // La page porte le numéro de la version entière ; sw.js reçoit la liste des fichiers à garder.
+      const whole = /^\/(index\.html|sw\.js)?$/.test(path) && await kept();
+      if (whole) { tag = { v: `W/"${whole.version}-${tag.v.slice(3)}` }; res.setHeader('x-version', whole.version); if (path === '/sw.js') body = (body ?? await readFile(file)).toString().replace(/\/\*COQUILLE\*\/\{.*?\}/, () => JSON.stringify(whole)); }
       res.setHeader('etag', tag.v); res.setHeader('cache-control', url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache');
       if (req.headers['if-none-match']?.split(/, */).includes(tag.v)) return res.writeHead(304).end();
       body ??= await readFile(file);
