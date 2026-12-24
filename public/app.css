@@ -579,6 +579,12 @@ html{touch-action:pan-x pan-y}
 @media(orientation:landscape) and (max-height:520px){#turn{grid-template-columns:auto auto 1fr;padding:7px 14px;gap:0 12px}#turnIcon{grid-row:auto}#turnIcon .i{width:42px;height:42px}#turnFar{font-size:30px}#turnName{font-size:16px}#speed{left:calc(100% + 12px);bottom:-64px}#strip{left:calc(100% + 88px);right:auto;width:210px;bottom:-58px}}
 #list .who>span:nth-child(2){min-width:0;overflow-wrap:anywhere}#list .who>b{flex:none}
 #noAccount:not([hidden]){display:grid;gap:8px;justify-items:start}
+
+/* Urgence */
+#drive #sos{background:#c9183af2;box-shadow:inset 0 0 0 1px #ffffff40,0 12px 40px #ff445880}
+#sos .sure{background:#12172f;color:#fff}#sosGo[aria-pressed=true]{background:#12172f;color:#fff}
+#urgence .call{display:grid;place-items:center;min-height:58px;border-radius:14px;font-weight:700;font-size:18px;text-decoration:none;color:#fff;background:#ffffff14;margin-bottom:8px}#urgence .call.main{background:#c9183a;font-size:21px;min-height:66px}
+#urgWhere{display:block;font:750 26px/1.25 var(--num);user-select:all;-webkit-user-select:all}#urgNote{font-weight:600}
 /* b5 : dernier rappel, seule la case de la flèche change ; le jaune plein reste aux dangers */
 #turn{cursor:pointer}#turnIcon{border-radius:16px}#map~header #turn.soon #turnIcon{background:#ffc94d;box-shadow:0 0 0 2px #0d1022}#map~header #turn.soon #turnIcon .i{color:#0d1022}
 /* Trajets de tous les jours */
