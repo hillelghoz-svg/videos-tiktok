@@ -44,6 +44,8 @@ const NEON = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(process.env.NEON_URL ?? '')?.[0
 const CONTACT = /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.exec((process.env.CONTACT ?? '').trim())?.[0] ?? '';
 // ADRESSE : la nouvelle adresse de l'application, que l'ancienne propose à ses habitués (public/arrive.js).
 const HOME = /^https:\/\/[a-z0-9.-]+$/.exec(process.env.ADRESSE ?? '')?.[0] ?? '';
+// RESPONSABLE : nom de la personne responsable, affiché sur les pages confidentialité et règles. Vide : rien n'est affiché.
+const OWNER = (process.env.RESPONSABLE ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 80);
 export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
@@ -93,7 +95,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/manifest.webmanifest' && HOME && /\.onrender\.com$/.test(req.headers.host ?? '')) return res.writeHead(404).end();
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${HOME && `,"home":"${HOME}"`}}`);
       // Ce que les pages publiques ne peuvent pas deviner : elles n'affirment que ce qui est vrai de ce serveur-là.
-      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, ia: ia.on, reports: desk.on, old: !!from }));
+      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, old: !!from }));
       if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody) : res.writeHead(403).end();
       if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
       if (path === '/api/search') {
