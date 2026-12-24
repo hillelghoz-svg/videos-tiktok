@@ -157,6 +157,7 @@ export class CarMap {
       seen.add(p.id);
       let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`, ride = [p.car, p.model, p.paint, p.color].join();
       if (c && p.mine && c.ride !== ride) { c.m.remove(); this.cars.delete(p.id); c = null; }
+      if (c && !p.mine && c.ride !== ride) { c.ride = ride; c.car?.remove(); c.car = null; c.el.style.setProperty('--c', p.color); }
       if (c && !p.mine && c.look !== look) { c.look = look; c.el.firstChild.replaceChildren(p.face()); }
       if (!c) {
         const el = document.createElement('div');
@@ -199,6 +200,18 @@ export class CarMap {
     const a = ((c.h - this.map.getBearing()) % 360 + 360) % 360; if (c.view != null && Math.abs(turn(a, c.view * 15)) < 9) return; // un peu de marge : pas d'hésitation entre deux angles
     c.view = Math.round(a / 15) % 24; const s = c.el.style; s.setProperty('--a', c.view * 15 + 'deg'); c.el.lastChild.turn(c.view);
   }
+  // La voiture d'un ami, vue de près : posée sur la route, sa photo au-dessus. De loin, la photo seule reste plus lisible.
+  mate(c) {
+    const z = this.map.getZoom(), near = z > (c.near ? 13.4 : 13.7); // en roulant, la carte ne descend pas sous 14
+    if (near !== c.near) { c.near = near; c.el.classList.toggle('near', near); }
+    if (!near) return;
+    if (!c.car) { c.car = onMap(c.to); c.el.insertBefore(c.car, c.el.lastChild); c.up = c.turned = c.view = null; }
+    const up = this.map.getPitch() > 25, a = ((c.h - this.map.getBearing()) % 360 + 360) % 360;
+    if (c.up !== up) { c.up = up; c.turned = c.view = null; c.el.classList.toggle('up', up); if (up) c.car.style.rotate = ''; }
+    if (!up) { c.car.turn(24); if (c.turned == null || Math.abs(turn(a, c.turned)) >= .5) c.car.style.rotate = `${c.turned = a}deg`; return; }
+    if (c.view == null || Math.abs(turn(a, c.view * 15)) >= 9) { c.view = Math.round(a / 15) % 24; c.el.style.setProperty('--a', c.view * 15 + 'deg'); }
+    c.car.turn(c.view);
+  }
   tick(dt) {
     if (this.covered()) { this.slept = true; return; }
     const k = this.slept ? 1 : 1 - Math.exp(-dt * 5); this.slept = false;
@@ -208,7 +221,7 @@ export class CarMap {
       c.lat += (to.lat - c.lat) * (jump ? 1 : k); c.lon += (to.lon - c.lon) * (jump ? 1 : k);
       if (c.to.heading != null) c.h += turn(c.h, c.to.heading) * k * .6;
       if (Math.abs(c.lat - (c.at?.[1] ?? 99)) + Math.abs(c.lon - (c.at?.[0] ?? 999)) > 1e-7) c.m.setLngLat(c.at = [c.lon, c.lat]);
-      if (c.mine) { this.pose(c); me = c; }
+      if (c.mine) { this.pose(c); me = c; } else this.mate(c);
     }
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche

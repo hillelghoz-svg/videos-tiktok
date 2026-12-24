@@ -38,6 +38,10 @@ test('garage : choix gardé, vu par le groupe, voitures à gagner, vidéo dans l
     await p.click('#tabs [data-tab=convoi]'); await p.click('#create'); await p.waitForFunction(() => /^#[A-Z0-9]{8}$/.test(location.hash)); const code = await p.evaluate(() => location.hash);
     for (const x of await p.locator('dialog[open] .x').all()) await x.click();
     const o = await phone(null, false, code); await o.click('#join'); await o.locator('#drive:not([hidden])').waitFor(); await o.click('#tabs [data-tab=convoi]'); await o.waitForFunction(() => document.querySelectorAll('#list li').length === 2); await pic(o, '#list li:not(.me) .ride', 'colosse,');
+    // … et sur sa carte, sous la photo ; de loin, la photo seule
+    await p.evaluate(() => natifRecoit({ e: 'fix', lat: 43.7004, lon: 7.2604, acc: 5, v: 0, cap: 90, at: Date.now() })); await o.click('#tabs [data-tab=carte]'); const car = '.car.near:not(.me) canvas.veh'; await o.locator(car).waitFor();
+    const full = async () => { const t = await hue(o, car); return t[0] + t[1] + t[2] > 0; }; for (let i = 0; i < 40 && !await full(); i++) await o.waitForTimeout(100); assert.ok(await full(), 'voiture dessinée');
+    await o.mouse.move(195, 350); for (let i = 0; i < 12 && await o.locator(car).count(); i++) { await o.mouse.wheel(0, 500); await o.waitForTimeout(200); } assert.equal(await o.locator('.car:not(.me) .dot').isVisible() && await o.locator(car).count(), 0); await o.click('#tabs [data-tab=convoi]');
     // Compte supprimé : la voiture gagnée s'en va
     await api('me', a.key); await fetch(url + 'api/me', { method: 'DELETE', headers: { authorization: 'Bearer ' + a.key } }); await pic(o, '#list li:not(.me) .ride', 'quartier,');
     assert.deepEqual(bad, []);

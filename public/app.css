@@ -699,3 +699,8 @@ html{touch-action:pan-x pan-y}
 #list .ride{width:64px;flex:none;margin:-6px 0}@media(max-width:380px){#list .ride{width:46px;margin-inline:-12px -8px}}@media(max-width:340px){#list .ride{display:none}#paints{grid-template-columns:repeat(6,1fr)}}
 @media(max-height:520px){#turner{max-height:40vh;width:auto}#garage{max-width:640px}}
 @media(prefers-reduced-motion:no-preference){#garage.won #garageStage{animation:won 1.4s ease-out}@keyframes won{0%{filter:brightness(2.4) saturate(.4)}35%{filter:brightness(1.350)}100%{filter:none}}}
+/* La voiture d'un ami, vue de près : sa photo passe au-dessus. */
+.car:not(.me) .veh{display:none}.car.near:not(.me) .veh{display:block;position:absolute;left:-4px;top:-4px;width:50px;height:50px}.car.near.up:not(.me) .veh{left:-23px;top:-33.5px;width:88px;height:88px}
+.car.near:not(.me) .dot{position:relative;z-index:1;transform:translateY(-50px) scale(.62)}.car.near:not(.me) em{z-index:1;left:42px;top:-42px}
+.car.near.up:not(.me)::before{content:'';position:absolute;inset:0;margin:auto;width:26px;height:62px;border-radius:9px;background:#000c;filter:blur(3px);transform:scaleY(.59) rotate(var(--a,0deg))}.car.near.up:not(.me):has(.two)::before{width:13px;height:58px}
+@media(prefers-reduced-motion:no-preference){.car:not(.me) .dot{transition:transform .2s}}
