@@ -16,6 +16,7 @@ test('derrière le serre-file : vingt secondes, une seule fois, jamais sur une p
   assert.equal(look(91_000, at('sam', 4, { age: 40_000 })).alone, false); assert.equal(look(91_000, at('sam', 6, { lat: 43.01 })).alone, false); // inconnu : on n'affirme rien
   assert.deepEqual([look(92_000, at('sam', 3)), look(130_000, at('sam', 3), { skip: p => p.id === 'sam' })].flatMap(x => x.late), []);
   assert.equal(r.look({ members: [at('ana', 8), at('max', 5, { age: 40_000 })], tail: 'max', me: 'ana', path, now: 0 }), null); assert.equal(r.look({ members: [at('ana', 8)], tail: 'max', me: 'ana', path, now: 0 }), null);
+  const t = new Rear(), run = (now, sam, max = at('max', 5)) => t.look({ members: [at('ana', 8), max, sam], tail: 'max', me: 'ana', path, now })?.late ?? []; run(0, at('sam', 4)); assert.deepEqual(run(21_000, at('sam', 4)), ['sam']); run(25_000, at('sam', 4, { age: 40_000 })); run(26_000, at('sam', 4), at('max', 5, { age: 40_000 })); assert.deepEqual([...run(30_000, at('sam', 4)), ...run(60_000, at('sam', 4))], []); // un tunnel ne fait pas répéter
   const free = r.look({ members: [at('ana', 8), at('max', 5)], tail: 'max', me: 'ana', path: null, now: 0 }); assert.equal(free.alone, false); assert.ok(free.gap > 2900);
 });
 test('celui qui attend au croisement : le serre-file arrive, puis il est passé', () => {
