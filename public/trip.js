@@ -2,7 +2,7 @@
 import { metres, km } from './logic.js';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const STOP_MS = 3 * 60_000;
+const STOP_MS = 3 * 60_000, PARKED = 3600_000;
 
 export class Trip {
   constructor(d) { this.d = { start: Date.now(), ms: 0, m: 0, stops: 0, stopped: 0, pts: [], friends: [], far: {}, dest: null, ...d }; this.saved = 0; }
@@ -10,6 +10,13 @@ export class Trip {
   // `t` : horloge du trajet en ms (accélérée dans la démo).
   add(p, t) {
     const d = this.d;
+    if (d.wait) { // trajet prêt, voiture encore garée : il commence quand on s'éloigne
+      if (p?.lat == null) return;
+      const [a] = d.pts, far = a ? metres({ lon: a[0], lat: a[1] }, p) : Infinity;
+      if (far > 2000) d.pts = [[+p.lon.toFixed(5), +p.lat.toFixed(5)]]; // parti sans l'application : le trajet commence ici
+      if (far > 2000 || far < 100) { d.start = Date.now(); this.t = d.last = t; if (Date.now() - this.saved > 10_000) this.save(); return; }
+      delete d.wait; this.when = null;
+    }
     this.t ??= d.last; // après un rechargement, le temps passé entre-temps compte aussi
     if (this.t != null && t > this.t) d.ms += t - this.t;
     this.t = d.last = t;
@@ -20,20 +27,20 @@ export class Trip {
       const near = this.jump && metres(this.jump, p) < 300; this.jump = p;
       this.jumps = near ? this.jumps + 1 : 1;
       if (this.jumps < 4) return;
-      this.at = { lat: p.lat, lon: p.lon }; this.when = t; this.moved = d.ms; this.jump = null; return;
+      this.at = { lat: p.lat, lon: p.lon }; this.when = t; d.moved = d.ms; this.jump = null; return;
     }
     this.jump = null;
     if (step <= 15) this.when = t;
     if (step > 15) { // en dessous, c'est le GPS qui tremble
       if (last) {
         d.m += step;
-        const idle = d.ms - (this.moved ?? d.ms);
+        const idle = d.ms - (d.moved ?? d.ms);
         if (idle >= STOP_MS && step < 300) { // plus loin, c'est qu'on roulait sans GPS
           d.stops++; d.stopped += idle; }
       }
-      this.moved = d.ms; this.when = t; this.at = { lat: p.lat, lon: p.lon };
+      d.moved = d.ms; this.when = t; this.at = { lat: p.lat, lon: p.lon };
       d.pts.push([+p.lon.toFixed(5), +p.lat.toFixed(5)]);
-      if (d.pts.length > 1200) d.pts = d.pts.filter((_, i) => i % 2 === 0 || i === d.pts.length - 1);
+      if (d.pts.length > 1200) { d.pts = d.pts.filter((_, i) => i % 2 === 0 || i === d.pts.length - 1); for (const k of [d.park, d.mark]) if (k) k.n = Math.ceil(k.n / 2); }
     }
     if (Date.now() - this.saved > 10_000) this.save();
   }
@@ -41,21 +48,46 @@ export class Trip {
   meet(people) { this.d.ids ??= {}; for (const p of people) if (p.uid && (p.uid in this.d.ids || Object.keys(this.d.ids).length < 20)) this.d.ids[p.uid] = p.name; } // pour le carnet
   met(names) { this.d.friends = [...new Set([...this.d.friends, ...names])].slice(0, 20); }
   far(name) { this.d.far[name] = (this.d.far[name] ?? 0) + 1; }
+  // Où en est le trajet maintenant : de quoi le couper là plus tard.
+  here(p, t) { const { ms, m, stops, stopped, pts } = this.d; return { lat: p.lat, lon: p.lon, at: t, ms, m, stops, stopped, n: pts.length }; }
+  arrive(dest) { this.d.mark ??= this.here(dest, Date.now()); }
+  // Vrai si la voiture n'a pas bougé de 200 m depuis une heure : le trajet s'arrête là où elle s'est garée.
+  parked(p, t) {
+    const d = this.d; if (d.wait) return false;
+    if (!d.park || metres(d.park, p) > 200) { d.park = this.here(p, t); return false; }
+    if (t - d.park.at < PARKED) return false;
+    d.mark ??= d.park; return true;
+  }
   finish() { return keep(this.d); }
 }
 const sound = d => !!d && [d.m, d.ms, d.start, d.stops, d.stopped].every(Number.isFinite) && Array.isArray(d.pts) && Array.isArray(d.friends) && !!d.far;
 function keep(d) {
   write('trajet', null);
+  const cut = sound(d) && (d.mark ?? (d.last - d.park?.at >= PARKED ? d.park : null));
+  if (cut) { const { ms, m, stops, stopped, n } = cut; d = { ...d, ms, m, stops, stopped, pts: d.pts.slice(0, Math.max(1, n)) }; }
   if (!sound(d) || d.m < 300) return null; // pas vraiment roulé
-  const k = Math.ceil(d.pts.length / 300), { code, last, ...t } = d;
+  const k = Math.ceil(d.pts.length / 300), { code, last, moved, park, mark, wait, ...t } = d;
   t.id = d.start; t.pts = d.pts.filter((_, i) => i % k === 0 || i === d.pts.length - 1);
-  // Mémoire du téléphone pleine : on garde moins d'anciens trajets plutôt que de perdre celui-ci.
+  // Les trajets seul ont leur propre limite : ils ne chassent jamais une virée entre amis. Mémoire du téléphone pleine : eux d'abord, et jamais celui-ci.
   const all = [t, ...trips().filter(x => x.id !== t.id)];
-  return { ...t, lost: ![50, 20, 5, 1].some(n => write('trajets', all.slice(0, n))) };
+  const fit = ([g, s]) => write('trajets', all.filter(x => x === t ? (x.friends.length ? g-- : s--, true) : (x.friends.length ? g-- : s--) > 0));
+  return { ...t, lost: ![[50, 50], [50, 10], [50, 1], [20, 1], [5, 1], [1, 1], [0, 0]].some(fit) };
 }
 // Application fermée en pleine route : le trajet entamé rejoint l'historique.
 export const recover = code => { const d = read('trajet'); if (d && d.code !== code) keep(d); };
 export const trips = () => { const l = read('trajets', []); return Array.isArray(l) ? l.filter(sound) : []; };
+// « D'habitude 30 à 40 min » : la moitié centrale des trajets semblables (même départ, même arrivée, même sorte de jour, heure proche). Une fourchette, pas un temps à battre.
+export function usual(list, from, to, now = Date.now()) {
+  if (from?.lat == null) return null;
+  const near = (a, b) => metres({ lon: a[0], lat: a[1] }, b) < 300, off = d => d.getDay() % 6 === 0, min = d => d.getHours() * 60 + d.getMinutes(), n = new Date(now);
+  const l = list.filter(t => {
+    const d = new Date(t.start), gap = Math.abs(min(d) - min(n));
+    return !t.demo && t.m >= 1000 && t.pts.length > 1 && near(t.pts[0], from) && near(t.pts.at(-1), to) && off(d) === off(n) && Math.min(gap, 1440 - gap) <= 90;
+  }).slice(0, 20).map(t => t.ms / 60_000).sort((a, b) => a - b);
+  if (l.length < 5) return null;
+  const lo = Math.floor(l[Math.floor((l.length - 1) / 4)] / 5) * 5, hi = Math.ceil(l[Math.ceil((l.length - 1) * 3 / 4)] / 5) * 5;
+  return [Math.max(lo, 1), Math.max(hi, lo + 5)];
+}
 export const forget = id => write('trajets', trips().filter(t => t.id !== id));
 export function time(ms) { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; }
 export const title = t => t.dest ? `Direction ${t.dest}` : `Virée du ${new Date(t.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;

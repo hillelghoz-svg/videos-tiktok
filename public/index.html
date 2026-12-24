@@ -91,6 +91,7 @@
         <div id="eta" role="button" tabindex="0" title="Changer de destination" hidden><div><b id="etaAt"></b><span>arrivée</span></div><div><b id="etaKm"></b><span>restants</span></div><div><b id="etaMin"></b><span>restantes</span></div></div>
         <button id="goto" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 18a7.500 7.500 0 100-15 7.500 7.500 0 000 15M16 16l5 5"/></svg><span>Où va-t-on ?</span></button>
       </div>
+      <div id="daily" hidden><button id="go-maison" type="button"><i data-i="maison"></i><span>Maison</span></button><button id="go-travail" type="button"><i data-i="travail"></i><span>Travail</span></button></div>
       <progress id="way" max="1" value="0" aria-label="Trajet parcouru" hidden></progress>
       <button id="sum" type="button"><b></b><span></span></button>
       <ul id="strip"></ul>
@@ -129,7 +130,7 @@
 
   <section class="page" id="p-convoi" aria-labelledby="t-convoi" hidden>
     <h2 id="t-convoi" tabindex="-1">Ton groupe</h2>
-    <div id="soloBox"></div>
+    <div id="soloBox"><button id="tellEta" type="button" hidden>Dire quand j’arrive</button></div>
     <ul id="list" aria-label="Dans le groupe"></ul>
     <button id="stay" class="main" type="button" hidden>On continue 6 h de plus</button>
     <div id="bigcode"></div>
@@ -293,7 +294,7 @@
 <dialog id="trips" aria-labelledby="tt">
   <div class="top"><h2 id="tt">Mes trajets</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="totals"></div>
-  <div id="crew" hidden><h3>Ta bande</h3><ul id="crewList"></ul><p class="note">Sur tes 50 derniers trajets, à partir de 5 km.</p></div>
+  <div id="crew" hidden><h3>Ta bande</h3><ul id="crewList"></ul><p class="note">Sur tes 50 dernières virées à plusieurs, à partir de 5 km.</p></div>
   <ul id="tripList"></ul>
   <p class="note">Tes trajets restent sur ce téléphone. Effacer les données du navigateur les supprime.</p>
 </dialog>
@@ -312,7 +313,7 @@
 <dialog id="profile" aria-labelledby="pt">
   <div class="top"><h2 id="pt">Mon profil</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="myface"></div>
-  <div class="level"><b id="levelName"></b><progress id="levelBar" max="1" value="0" aria-label="Avancée vers le niveau suivant"></progress><span id="levelLeft"></span></div>
+  <div class="level"><b id="levelName"></b><progress id="levelBar" max="1" value="0" aria-label="Avancée vers le niveau suivant"></progress><span id="levelLeft"></span><b id="rides" hidden></b></div>
   <input id="file" type="file" accept="image/*" hidden>
   <div class="duo-row"><button id="photo" type="button">Mettre une photo</button><button id="photoOff" type="button" hidden>Retirer la photo</button></div>
   <h3>Ou choisis un personnage</h3>
