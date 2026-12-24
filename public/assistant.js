@@ -59,6 +59,8 @@ export function understand(said) {
   if (/^(oui|ouais|ok|d accord|vas y|confirme)\b/.test(t) && t.length < 22) return { do: 'yes' };
   if (/^(non|annule|laisse tomber|stop|tais toi|rien|c est bon)\b/.test(t) && t.length < 22 && !/destination|itineraire|gps/.test(t)) return { do: 'no' };
   if (!moving && !/\b(pas|plus|aucun)\b.*(besoin|aide|panne|urgence)/.test(t) && /besoin d aide|au secours|\bsos\b|en panne|crevaison|pneu|(on|j) (a|ai) creve|urgence/.test(t) && !/annul|arret/.test(t)) return { do: 'sos' };
+  // « J'ai eu un accident » parle de soi, « il y a un accident » de la route.
+  if (!moving && !asking && !/\b(pas|plus|aucun)\b|failli/.test(t) && /\b(j|on|nous) (ai|a|avons|viens d|vient d) ?(eu|avoir|fait|faire) (un accident|une chute|un malaise)|\b(fais|fait) un malaise|\b(suis|est) (tombee?(?! (sur|d |dans|amoureu|en rade))|blessee?)|(appel\w*|previen\w*) les (secours|pompiers)|appel\w* (une ambulance|le samu)/.test(t)) return { do: 'sos' };
   if (/(annule|retire|supprime|enleve|arrete).*(destination|itineraire|gps|guidage|navigation)/.test(t)) return { do: 'clear' };
   if (/(combien de temps|quand (est ce qu |est ce que )?(on|j|nous|tu).*arriv|heure.*arriv|arriv.*heure|dans combien|combien de k|quelle distance|distance|il reste combien|reste t il|on arrive quand|bientot arriv)/.test(t) && !/\b(sam|ou est)\b/.test(t)) return { do: 'eta' };
   if (/quelle heure|l heure/.test(t)) return { do: 'time' };

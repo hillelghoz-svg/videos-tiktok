@@ -17,17 +17,19 @@ test('salon : le bruit de la route n’est pas envoyé, la voix oui', () => {
 });
 test('salon : on entend ceux qui ont le micro ouvert, sauf ceux qu’on a coupés', async () => {
   const s = await startServer({ base: null, tickMs: 30 });
-  const phone = async m => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), p = { ws, snd: [], send: x => ws.send(JSON.stringify(x)) }; ws.on('message', (d, bin) => { if (bin) return p.snd.push(d[0]); d = JSON.parse(d); if (d.t === 'in') p.me = d; if (d.t === 'state') p.state = d; }); await new Promise(r => ws.on('open', r)); p.send(m); while (!p.me) await wait(5); return p; };
+  const phone = async m => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), p = { ws, snd: [], said: 0, send: x => ws.send(JSON.stringify(x)) }; ws.on('message', (d, bin) => { if (bin) return p.snd.push(d[0]); d = JSON.parse(d); if (d.t === 'in') p.me = d; if (d.t === 'said') p.said++; if (d.t === 'state') p.state = d; }); await new Promise(r => ws.on('open', r)); p.send(m); while (!p.me) await wait(5); return p; };
   try {
     const a = await phone({ t: 'create', name: 'Ana' }), join = name => phone({ t: 'join', code: a.me.code, name }), b = await join('Bob'), c = await join('Zoé'), d = await join('Max'), all = [a, b, c, d];
-    const talk = async p => { for (const x of all) x.snd = []; p.ws.send(Buffer.alloc(803)); await wait(60); return all.map(x => x.snd.length).join(''); };
-    a.send({ t: 'salon', on: true, mic: true }); b.send({ t: 'salon', on: true, mic: false }); c.send({ t: 'salon', on: true, mic: true, deaf: [a.me.id] }); await wait(60);
+    // Un message ordinaire suit le son sur la même connexion : quand il est arrivé partout, le son l'est aussi. Pas d'attente au hasard.
+    const pass = async (p, before) => { const rest = all.filter(x => x !== p && x.ws.readyState === 1), n = rest.map(x => x.said); before?.(); p.send({ t: 'say', k: 'ok' }); while (rest.some((x, i) => x.said <= n[i])) await wait(5); };
+    const talk = async p => { for (const x of all) x.snd = []; await pass(p, () => p.ws.send(Buffer.alloc(803))); return all.map(x => x.snd.length).join(''); };
+    a.send({ t: 'salon', on: true, mic: true }); b.send({ t: 'salon', on: true, mic: false }); c.send({ t: 'salon', on: true, mic: true, deaf: [a.me.id] }); for (const x of [a, b, c]) await pass(x); await pass(d);
     assert.deepEqual(a.state.members.map(p => p.salon), [2, 1, 2, undefined]); assert.equal(new Set(a.state.members.filter(p => p.slot).map(p => p.slot)).size, 3);
     assert.equal(await talk(a), '0100'); // Zoé a coupé Ana, Max n'est pas dans le salon
     assert.equal(await talk(b), '0000'); assert.equal(await talk(c), '1100'); assert.equal(await talk(d), '0000');
-    c.send({ t: 'salon', on: true, mic: true, deaf: [] }); await wait(40); assert.equal(await talk(a), '0110');
-    a.send({ t: 'salon', on: true, mic: false }); await wait(40); assert.equal(await talk(a), '0000');
-    c.ws.close(); await wait(60); assert.equal(a.state.members.find(p => p.id === c.me.id).salon, undefined);
-    a.send({ t: 'salon', on: true, deaf: 'x', mic: true }); await wait(40); assert.equal(await talk(a), '0100');
+    c.send({ t: 'salon', on: true, mic: true, deaf: [] }); await pass(c); assert.equal(await talk(a), '0110');
+    a.send({ t: 'salon', on: true, mic: false }); await pass(a); assert.equal(await talk(a), '0000');
+    c.ws.close(); while (a.state.members.find(p => p.id === c.me.id)?.salon) await wait(5); assert.equal(a.state.members.find(p => p.id === c.me.id).salon, undefined);
+    a.send({ t: 'salon', on: true, deaf: 'x', mic: true }); await pass(a); assert.equal(await talk(a), '0100');
   } finally { s.close(); }
 });

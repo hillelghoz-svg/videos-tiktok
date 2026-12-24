@@ -447,8 +447,8 @@ function paint() {
   const other = helps.find(p => p !== me), where = other?.sos.lat != null ? other.sos : null; // si on est deux à appeler, l'autre reste visible
   $('sos').hidden = !h;
   if (h) {
-    write($('sos').firstChild, h === me ? 'Le groupe est prévenu' : `${h.name} a besoin d'aide`);
-    write($('sos').children[1], h === me ? 'Danger immédiat ? Appelle le 112.' + (other ? ` ${other.name} a aussi besoin d'aide.` : '') : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : ''));
+    write($('sos').firstChild, h === me ? (reached() ? 'Le groupe est prévenu' : 'Personne n’est connecté') : `${h.name} a besoin d'aide`);
+    write($('sos').children[1], h === me ? (reached() ? 'Danger immédiat ? Appelle le 112.' : 'Tes amis verront l’appel à leur retour. En cas de danger, appelle le 112.') + (other ? ` ${other.name} a aussi besoin d'aide.` : '') : (where && me?.lat != null ? `à ${km(metres(me, where))} de toi` : 'position inconnue') + (helps.length > 1 ? `, et ${helps.length - 1} autre` : ''));
     $('sosSee').hidden = !where; $('call').hidden = false; $('sosEnd').hidden = h !== me && !leading;
     $('sosSee').onclick = () => { show('carte'); map.look(where); paintView(); };
     helping = h.id;
@@ -646,6 +646,7 @@ $('partyTop').addEventListener('click', () => { show('convoi'); $('party').scrol
 $('partyLeave').addEventListener('click', () => leaveParty()); for (const i of ['partyMe', 'partyMic']) $(i).addEventListener('click', () => setMic(!party?.mic));
 
 /* Messages et signalements */
+const reached = () => demo || !!state?.members.some(p => p.id !== state.me && p.online); // un ami au moins peut voir l'appel à l'aide
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };
 $('quick').append(...Object.entries(QUICK).map(([k, l]) => button([icon(k), l], () => post({ t: 'say', k }, 'messages') && say('Envoyé au groupe', 'back', l, ''))));
 $('stops').append(...Object.entries(STOPS).map(([k, l]) => button([icon(k), l], () => state?.vote ? ($('messages').close(), say('Un vote est déjà en cours', 'info')) : post({ t: 'vote', k }, 'messages'))));
@@ -819,7 +820,7 @@ async function obey(c, raw = '') {
   if (c.do === 'say') { if (post({ t: 'say', k: c.k })) reply(`Envoyé au groupe : ${QUICK[c.k]}`, PHRASES.envoye); return; }
   if (c.do === 'view') { show('carte'); map.show(c.mode); paintView(); return reply(PHRASES.dessus); }
   if (c.do === 'sos') { // on confirme : un appel à l'aide déclenché par erreur affolerait tout le groupe
-    reply(PHRASES.sosconfirme); pending = () => { post({ t: 'sos', on: true }); reply(PHRASES.sosok); }; pending.sos = true;
+    reply(PHRASES.sosconfirme); pending = () => { const sent = post({ t: 'sos', on: true }); if (sent && reached()) reply(PHRASES.sosok); else reply(sent ? 'Personne n’est connecté pour l’instant. En cas de danger, appelle le 112.' : 'Pas de réseau : ton appel n’est pas parti. Il partira au retour du réseau. En cas de danger, appelle le 112.'); }; pending.sos = true;
     const ask = pending; return void setTimeout(() => { if (pending === ask) ears.once(); }, 5200);
   }
   if (c.do === 'unknown' && c.text && brain && !demo) return think(c.text);

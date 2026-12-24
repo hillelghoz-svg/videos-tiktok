@@ -42,3 +42,7 @@ test('copilote : un autre nom pour l’appeler', () => {
   } finally { rebaptize(null); }
   assert.equal(wake('copilote, au revoir'), 'au revoir');
 });
+test('copilote : parler de son propre accident propose l’appel à l’aide', () => {
+  for (const t of ["J'ai eu un accident", 'On a eu un accident', 'Je suis tombé', 'Je suis blessée', "J'ai fait une chute", 'Je fais un malaise', 'Appelle les secours', 'Appelle une ambulance']) assert.equal(u(t).do, 'sos', t);
+  for (const t of ['Il y a un accident', 'Signale un accident', "J'ai failli avoir un accident", 'Je suis tombé sur un bouchon', "J'ai pas eu un accident"]) assert.notEqual(u(t).do, 'sos', t);
+});
