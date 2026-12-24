@@ -1,7 +1,7 @@
 import { moving } from './arrive.js'; // en premier : il range les réglages venus de l'ancienne adresse
 import { metres, km, live, watch, remaining, ahead, onRoad } from './logic.js';
 import { fresher, way, sameWay, keeps, strays } from './guidage.js';
-import { Live, kept } from './live.js';
+import { Live, pledge } from './live.js';
 import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgence.js';
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap, sunny } from './map.js';
@@ -136,7 +136,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
   if (!resume && server && hash.length !== CODE) {
     const age = Date.now() - (last?.at ?? 0);
     if (last?.code && last.code !== opened && age < 2 * 3600_000) { solo = true; go('join', last.code, whoami(), last.token); return; }
-    if (last?.code && last.code === opened && age < 12 * 3600_000) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = kept(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD) return back(); $('rejoin').hidden = false; $('rejoin').onclick = back; word = () => { say('Ton groupe est peut-être encore ouvert', 'info', '', ''); act('Y revenir', back); }; }
+    if (last?.code && last.code === opened && age < 12 * 3600_000) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD) return back(); $('rejoin').hidden = false; $('rejoin').onclick = back; word = () => { say('Ton groupe est peut-être encore ouvert', 'info', '', ''); act('Y revenir', back); }; }
     return startSolo();
   }
   if (resume) solo = old.code !== opened;

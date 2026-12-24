@@ -2,7 +2,7 @@
 import { metres } from './logic.js';
 import { OLD } from './urgence.js';
 const saved = () => { try { return JSON.parse(localStorage.getItem('dernier')); } catch { return null; } };
-export const kept = token => { try { const c = JSON.parse(localStorage.getItem('appel')); return c?.token === token && token ? c : null; } catch { return null; } };
+export const pledge = token => { try { const c = JSON.parse(localStorage.getItem('appel')); return c?.token === token && token ? c : null; } catch { return null; } };
 // Format court : on remet les nouvelles positions dans le dernier état complet, `gone` secondes plus tôt.
 export function merge(full, list, gone) {
   const at = new Map(list.map(x => [x[0], x])), less = o => o && { ...o, left: Math.max(0, o.left - gone * 1000) };
@@ -90,7 +90,7 @@ export class Live {
   }
   // L'appel est gardé sur le téléphone : une page rechargée ne le perd pas.
   note() { const u = this.urgent, c = u ? { on: u.on, n: u.n, at: u.at } : this.call && { n: this.call.n, at: this.call.at, sent: true }; try { c ? localStorage.setItem('appel', JSON.stringify({ ...c, token: this.hello?.token })) : localStorage.removeItem('appel'); } catch {} }
-  recall(token) { const c = kept(token); if (!c) return; const late = (c.sent || c.on) && Date.now() - c.at > OLD && { late: true }, x = { n: c.n, at: c.at, ...late }; c.sent ? this.call = x : this.urgent = { t: 'sos', on: c.on, ...x }; } // `late` : application rouverte longtemps après, on demande avant d'envoyer
+  recall(token) { const c = pledge(token); if (!c) return; const late = (c.sent || c.on) && Date.now() - c.at > OLD && { late: true }, x = { n: c.n, at: c.at, ...late }; c.sent ? this.call = x : this.urgent = { t: 'sos', on: c.on, ...x }; } // `late` : application rouverte longtemps après, on demande avant d'envoyer
   sound(b) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 65536) this.ws.send(b); }
   follow() {
     if (this.geo != null) navigator.geolocation.clearWatch(this.geo);
