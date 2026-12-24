@@ -29,7 +29,7 @@ const VEHICLES = { auto: 'Voiture', moto: 'Moto', van: 'Van', scoot: 'Scooter' }
 const LIMITS = [500, 1000, 2000, 5000];
 const QUICK = { essence: "Besoin d'essence", pause: 'On fait une pause ?', attendez: 'Attendez-moi', devant: 'Passez devant', ok: 'Tout va bien', merci: 'Merci' };
 const STOPS = { essence: 'Essence', cafe: 'Café', manger: 'Manger', toilettes: 'Toilettes' };
-const HAZARDS = { controle: ['Contrôle', 'Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'Accident', 'un accident'], objet: ['Objet sur la route', 'Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'Bouchon', 'un bouchon'], travaux: ['Travaux', 'Travaux', 'des travaux'] };
+const HAZARDS = { controle: ['Contrôle', 'Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'Accident', 'un accident'], objet: ['Objet sur la route', 'Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'Bouchon', 'un bouchon'], travaux: ['Travaux', 'Travaux', 'des travaux'], glisse: ['Ça glisse', 'Ça glisse', 'une route glissante'] };
 const VOICES = { tout: 'Toutes', important: 'Importantes', alertes: 'Alertes seules', muet: 'Aucune' };
 const VOICE_NOTES = { tout: 'Virages, alertes, messages et nouvelles du groupe.', important: 'Virages et alertes.', alertes: 'Quelqu’un décroche, danger ou appel à l’aide. Pas de virages.', muet: 'Aucune voix. Les bips des alertes restent.' };
 const LOUD = { bas: .35, moyen: .65, fort: 1 };
@@ -683,7 +683,7 @@ function speech(text, important, parts) {
     if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
-    if (keys && aloud?.ready && sound.state === 'running') {
+    if (keys && aloud?.has(keys) && sound.state === 'running') {
       if (!important && aloud.until - sound.currentTime > 6) return; // pas de file d'attente interminable
       return void aloud.play(keys, first).catch(e => console.warn('voix', e));
     }

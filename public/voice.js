@@ -16,7 +16,7 @@ const LEFT = [100, 200, 300, 400, 500, 600, 700, 800, 900, ...Array.from({ lengt
 const length = m => m < 1000 ? plural(m, 'mètre') : m % 1000 ? `${plural(m / 1000 | 0, 'kilomètre')} et demi` : plural(m / 1000, 'kilomètre');
 const near = (list, m) => list.reduce((a, b) => Math.abs(Math.log(b / m)) < Math.abs(Math.log(a / m)) ? b : a);
 const STOP = { essence: 'essence', cafe: 'café', manger: 'pour manger', toilettes: 'toilettes' };
-const WARN = { controle: ['Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'un accident'], objet: ['Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'un bouchon'], travaux: ['Travaux', 'des travaux'] };
+const WARN = { controle: ['Contrôle sur votre trajet', 'un contrôle'], accident: ['Accident', 'un accident'], objet: ['Objet sur la route', 'un objet sur la route'], bouchon: ['Bouchon', 'un bouchon'], travaux: ['Travaux', 'des travaux'], glisse: ['Ça glisse', 'une route glissante'] };
 
 export const PHRASES = {
   ami: 'Un membre du groupe', rejoint: 'a rejoint le groupe.', decroche: 'a décroché.', perdu: "n'envoie plus sa position.", retour: 'est de retour.', chef: 'est le nouveau chef de file.', aide: "a besoin d'aide !",
@@ -58,7 +58,7 @@ const RULES = [
   [/^Arrêt (.+) validé/, k => stop(k) && ['valide-' + stop(k)]], [/^Pas d'arrêt ([^,]+)/, k => stop(k) && ['refuse-' + stop(k)]],
   [/^(.+) signale (.+)$/, (n, x) => { const k = Object.keys(WARN).find(k => WARN[k][1] === x); return k && [who(n), 'signale-' + k]; }],
   [/^(.+) : (.+)$/, (n, x) => by(SAID, x) && [who(n), 'dit-' + by(SAID, x)]],
-  [/^(Contrôle sur votre trajet|Accident|Objet sur la route|Bouchon|Travaux), (.+)$/, (a, b) => ['danger-' + Object.keys(WARN).find(k => WARN[k][0] === a), ...(b.startsWith('zone') ? ['prudence'] : b === 'ici' ? ['ici'] : away(b))]],
+  [/^(Contrôle sur votre trajet|Accident|Objet sur la route|Bouchon|Travaux|Ça glisse), (.+)$/, (a, b) => ['danger-' + Object.keys(WARN).find(k => WARN[k][0] === a), ...(b.startsWith('zone') ? ['prudence'] : b === 'ici' ? ['ici'] : away(b))]],
   // Réponses de l'assistant : « Il reste 12 km, 25 min, 14:32 »
   [/^Il reste (\d+(?:,\d+)? k?m), (\d+) min, (\d+):(\d+)$/, (d, min, h, m) => ['reste', 'k' + near(LEFT, inMetres(d)), 'et', ...span(+min), 'arrivee', 'h' + +h, ...(+m ? ['n' + +m] : [])]],
   [/^Il est (\d+):(\d+)$/, (h, m) => ['heure', 'h' + +h, ...(+m ? ['n' + +m] : [])]],
@@ -79,6 +79,8 @@ export class Voice {
     return this.loading = Promise.all([fetch(`voix/${id}.json?v=1`).then(r => r.ok ? r.json() : Promise.reject(r.status)), fetch(`voix/${id}.mp3?v=1`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))])
       .then(([index, data]) => { if (this.id === id) { this.index = index; this.data = data; this.ready = true; } }).catch(e => { console.warn('voix', e); this.failed = true; });
   }
+  // Phrase pas encore enregistrée : la voix du téléphone la dit en entier, plutôt qu'une annonce à trous.
+  has(keys) { return !!this.ready && keys.every(k => this.index[k]); }
   get busy() { return this.now.size > 0 || this.ctx.currentTime < this.until; }
   async clip(k) {
     const at = this.index[k]; if (!at) return null;

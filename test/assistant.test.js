@@ -46,3 +46,13 @@ test('copilote : parler de son propre accident propose l’appel à l’aide', (
   for (const t of ["J'ai eu un accident", 'On a eu un accident', 'Je suis tombé', 'Je suis blessée', "J'ai fait une chute", 'Je fais un malaise', 'Appelle les secours', 'Appelle une ambulance']) assert.equal(u(t).do, 'sos', t);
   for (const t of ['Il y a un accident', 'Signale un accident', "J'ai failli avoir un accident", 'Je suis tombé sur un bouchon', "J'ai pas eu un accident"]) assert.notEqual(u(t).do, 'sos', t);
 });
+
+test('pause, réserve et route qui glisse', () => {
+  const is = (d, k, ...l) => { for (const t of l) { const c = u(t); assert.equal(c.do, d, t); if (k) assert.equal(c.k, k, t); } };
+  is('say', 'pause', 'On fait une pause', 'On fait une pause ?', 'J’ai besoin d’une pause', 'On s’arrête cinq minutes', 'On va faire une pause'); is('say', 'devant', 'Passe devant');
+  is('stop', 'essence', 'Je suis sur la réserve', 'Je suis bientôt à sec', 'Je n’ai plus d’essence', 'Il faut du gasoil'); is('stop', 'manger', 'On s’arrête manger');
+  is('hazard', 'glisse', 'Ça glisse', 'Il y a des gravillons', 'Attention, du gasoil sur la route', 'Attention verglas', 'Il y a de la boue', 'La route est glissante');
+  is('go', null, 'Emmène-nous à La Pause', 'Emmène-nous au Gravier'); is('sos', null, 'J’ai glissé, je suis tombé', 'Je suis tombé sur du verglas et je suis blessé');
+  is('unknown', null, 'On ne fait pas de pause', 'Quand est-ce qu’on fait une pause', 'Est-ce que ça glisse', 'Ça ne glisse plus', 'Je ne suis pas sur la réserve', 'On s’arrête à Nice', 'La plaque d’immatriculation');
+  assert.deepEqual(script('Ça glisse, à 420 m'), ['danger-glisse', 'a400']); assert.deepEqual(script('Sam signale une route glissante'), ['@sam', 'signale-glisse']);
+});

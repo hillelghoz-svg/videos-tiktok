@@ -8,6 +8,7 @@ const P = {
   accident: '<path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/>',
   bouchon: '<path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8"/><path d="M7 14h.01"/><path d="M17 14h.01"/><rect width="18" height="8" x="3" y="10" rx="2"/><path d="M5 18v2"/><path d="M19 18v2"/>',
   objet: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>',
+  glisse: '<path d="M5 9V7l1.600-3.200A1.500 1.500 0 0 1 8 3h8a1.500 1.500 0 0 1 1.400.8L19 7v2a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M5 7h14"/><path d="M8.500 13.500c-3 2 3 3.500 0 7.500"/><path d="M15.500 13.500c-3 2 3 3.500 0 7.500"/>',
   travaux: '<path d="M16.05 10.966a5 2.5 0 0 1-8.1 0"/><path d="m16.923 14.049 4.48 2.04a1 1 0 0 1 .001 1.831l-8.574 3.9a2 2 0 0 1-1.66 0l-8.574-3.91a1 1 0 0 1 0-1.83l4.484-2.04"/><path d="M16.949 14.14a5 2.5 0 1 1-9.9 0L10.063 3.5a2 2 0 0 1 3.874 0z"/><path d="M9.194 6.57a5 2.5 0 0 0 5.61 0"/>',
   maison: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   travail: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
@@ -49,7 +50,7 @@ const P = {
   'ajout': '<path d="M9 11.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c.5-4 3-6 6.500-6 1.500 0 2.800.4 3.900 1M18 13v8M14 17h8"/>',
 };
 // Couleur de la pastille, pour les pictogrammes montrés en grand.
-const TINT = { essence: '#ff5a5f', cafe: '#c98352', manger: '#ff9f2e', toilettes: '#3fa9f5', controle: '#4c7dff', accident: '#ff4458', objet: '#c98f4e', bouchon: '#ff8a3d', travaux: '#ffb020', maison: '#ff9f2e', travail: '#8b6cff', pause: '#2fbf8a', attendez: '#ffb020', devant: '#4c7dff', merci: '#ff5c8d', ok: '#27c07d', sos: '#ff4458', drapeau: '#8b6cff', copilote: '#7c5cff', parler: '#ff5a6b', carte: '#4c7dff', trophee: '#ffb020' };
+const TINT = { essence: '#ff5a5f', cafe: '#c98352', manger: '#ff9f2e', toilettes: '#3fa9f5', controle: '#4c7dff', accident: '#ff4458', objet: '#c98f4e', bouchon: '#ff8a3d', travaux: '#ffb020', glisse: '#35b6c9', maison: '#ff9f2e', travail: '#8b6cff', pause: '#2fbf8a', attendez: '#ffb020', devant: '#4c7dff', merci: '#ff5c8d', ok: '#27c07d', sos: '#ff4458', drapeau: '#8b6cff', copilote: '#7c5cff', parler: '#ff5a6b', carte: '#4c7dff', trophee: '#ffb020' };
 export const line = k => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'i'); s.innerHTML = P[k]; return s; };
 export function solid(k) { const i = document.createElement('span'); i.className = 'ico'; i.style.setProperty('--t', TINT[k]); i.append(line(k)); return i; }
 export const icon = k => (TINT[k] ? solid(k) : line(k));

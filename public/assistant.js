@@ -26,8 +26,12 @@ export function wake(text) {
   return null;
 }
 
-const THINGS = { controle: /controle|police|gendarme|radar|flic/, accident: /accident/, bouchon: /bouchon|embouteillage|ralentissement/, travaux: /travaux|chantier/, objet: /objet|obstacle|debris/ };
-const STOPS = { essence: /essence|station|carburant|plein|recharge/, cafe: /cafe/, manger: /manger|restaurant|resto|dejeuner|diner|faim/, toilettes: /toilette|pipi|wc/ };
+const THINGS = { controle: /controle|police|gendarme|radar|flic/, accident: /accident/, bouchon: /bouchon|embouteillage|ralentissement/, travaux: /travaux|chantier/, objet: /objet|obstacle|debris/,
+  glisse: /gravillon|gravier|\bboue\b|verglas|(route|sol|chaussee|virage|ca|c est|tres) (est )?(tres |super )?(gliss(e|ant|ante)|gras|grasse)\b|(flaque|tache)s? d |(attention|signale|il y a).*\b(gasoil|gazole|diesel|huile)\b|\b(gasoil|gazole|diesel|huile)\b.*\b(route|sol|terre|chaussee|virage|rond point)\b/ };
+// « On fait une pause » se dit au groupe ; « quand fait-on une pause » est une question.
+const REST = /\b(fai\w*|faudrait|faut|besoin|prend\w*|envie|propose\w*)\b.*\bpause\b|^(une |petite |la )*pause\b|\bon s arrete(?! (a|au|aux|chez|pour|ou|la ou) )|\barretons nous\b/;
+const DRY = /\b(suis|est|roule|passe|sommes) (bientot |presque )?(sur la |en )reserve\b|\b(bientot|presque|suis|est) a sec\b|\b(ai|a|avons) (presque |bientot )?plus (beaucoup |assez |trop )?(d essence|de carburant|de gasoil|de gazole)/;
+const STOPS = { essence: /essence|station|carburant|gasoil|gazole|plein|recharge/, cafe: /cafe/, manger: /manger|restaurant|resto|dejeuner|diner|faim/, toilettes: /toilette|pipi|wc/ };
 const SAY = { attendez: /attendez|attends|m attendre/, devant: /passez devant|passe devant|allez devant/, merci: /merci/, ok: /tout va bien|ca va/, pause: /pause/, essence: /essence/ };
 const pickOf = (o, t) => Object.keys(o).find(k => o[k].test(t));
 const TO = "(?:a la|a l|au|aux|a|vers|chez|jusqu a|jusqu au|pour|sur|en direction de|direction|dans)";
@@ -68,12 +72,14 @@ export function understand(said) {
   if (/quelle heure|l heure/.test(t)) return { do: 'time' };
   if (/qui (a |est |manque)|tout le monde|au complet|perdu quelqu/.test(t)) return { do: 'status' };
   const kind = pickOf(THINGS, t);
-  if (kind && !moving && !asking && !(not && !/pas loin/.test(t)) && /signal|il y a|attention|previens|un |une |des /.test(t) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
+  if (kind && !moving && !asking && !(not && !/pas loin/.test(t)) && (kind === 'glisse' || /signal|il y a|attention|previens|un |une |des /.test(t)) && !/\b(rue|avenue)\b/.test(t)) return { do: 'hazard', k: kind };
   const where = /\bou (?:est|en est|se trouve|sont|es)\s+(.+)/.exec(t);
   if (where) return { do: 'where', name: text.slice(where.index + where[0].length - where[1].length) };
   const stop = pickOf(STOPS, t);
   if (stop && /arret|pause|propose|faut|besoin|envie|vote|on s |faim/.test(t)) return { do: 'stop', k: stop };
-  if (/\b(dis|dites|envoie|previens|message)\b/.test(t) || /^(attendez|passez|merci|tout va)/.test(t)) { const k = pickOf(SAY, t); if (k && !(not && ['ok', 'attendez'].includes(k))) return { do: 'say', k }; }
+  if (DRY.test(t) && !/\bpas\b|\bou\b/.test(t)) return { do: 'stop', k: 'essence' };
+  if (REST.test(t) && !/\b(pas|plus|aucune|jamais|quand|combien|pourquoi|depuis|apres|ou|qui)\b/.test(t) && !/\b(emmen|amen|condui|ramen|destination|itineraire|cherche|trouve)/.test(t)) return { do: 'say', k: 'pause' };
+  if (/\b(dis|dites|envoie|previens|message)\b/.test(t) || /^(attendez|passez|passe devant|allez devant|merci|tout va)/.test(t)) { const k = pickOf(SAY, t); if (k && !(not && ['ok', 'attendez'].includes(k))) return { do: 'say', k }; }
   if (/(montre|affiche|vois|voir).*(groupe|tous|tout|monde|amis)/.test(t)) return { do: 'view', mode: 'all' };
   if (/recentre|(montre|affiche|voir).*(position|moi)|suis moi/.test(t)) return { do: 'view', mode: 'me' };
   if (/que (peux|sais) tu|tu peux faire quoi|tu sais faire/.test(t)) return { do: 'help' };

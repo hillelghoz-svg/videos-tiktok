@@ -31,7 +31,7 @@ const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
 const THANKS = ['copilote', 'guide', 'ambiance', 'pause']; // remerciements de fin de virée
-const HAZARDS = { controle: 30, accident: 60, objet: 45, bouchon: 30, travaux: 180 };
+const HAZARDS = { controle: 30, accident: 60, objet: 45, bouchon: 30, travaux: 180, glisse: 120 };
 const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une grille fixe
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures, sauf si quelqu'un appuie sur « On continue »

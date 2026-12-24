@@ -1,7 +1,7 @@
 // Copilote : les demandes que la liste de assistant.js ne connaît pas partent vers une IA.
 // N'importe quel service compatible « chat/completions » convient. Sans clé, le copilote reste sur sa liste.
 const ACTIONS = ['none', 'go', 'eta', 'time', 'where', 'status', 'clear', 'stop', 'hazard', 'say', 'view', 'sos'];
-const KINDS = { stop: ['essence', 'cafe', 'manger', 'toilettes'], hazard: ['controle', 'accident', 'objet', 'bouchon', 'travaux'], say: ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'], view: ['me', 'all'] };
+const KINDS = { stop: ['essence', 'cafe', 'manger', 'toilettes'], hazard: ['controle', 'accident', 'objet', 'bouchon', 'travaux', 'glisse'], say: ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'], view: ['me', 'all'] };
 const RULES = `Tu es le copilote vocal d'une application GPS française pour rouler à plusieurs. Tu parles à quelqu'un qui conduit.
 Réponds en français simple, chaleureux, en une ou deux phrases courtes (35 mots au plus), sans liste, sans emoji, sans mise en forme : ta réponse est lue à voix haute.
 Tu peux répondre aux petites questions générales, raconter une blague, proposer un jeu de route, expliquer un lieu ou une règle de conduite.
@@ -11,7 +11,7 @@ Si la phrase ressemble à du bruit ou à une conversation entre passagers, répo
 Réponds uniquement par un objet JSON : {"dire": "ta réponse", "faire": "none"}.
 « faire » vaut autre chose que "none" seulement si la personne le demande clairement :
 "go" change la destination (ajoute "lieu" : le nom ou l'adresse demandés, rien d'inventé), "clear" retire la destination, "eta" donne le temps restant, "time" l'heure, "where" situe une personne du groupe (ajoute "lieu" : son prénom), "status" dit si le groupe est au complet,
-"stop" propose un arrêt (ajoute "k" : essence, cafe, manger ou toilettes), "hazard" signale un danger (k : controle, accident, objet, bouchon ou travaux), "say" envoie un message au groupe (k : essence, pause, attendez, ok, devant ou merci), "view" change la vue (k : me ou all), "sos" pour un appel à l'aide.`;
+"stop" propose un arrêt (ajoute "k" : essence, cafe, manger ou toilettes), "hazard" signale un danger (k : controle, accident, objet, bouchon, travaux ou glisse : gravillons, gasoil, boue, verglas), "say" envoie un message au groupe (k : essence, pause, attendez, ok, devant ou merci), "view" change la vue (k : me ou all), "sos" pour un appel à l'aide.`;
 const line = (v, n) => String(v ?? '').replace(/[\p{C}<>{}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // Ce que renvoie l'IA n'est jamais cru sur parole : on ne garde que des actions et des mots connus.
