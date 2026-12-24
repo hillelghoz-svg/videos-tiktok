@@ -146,6 +146,7 @@ export class CarMap {
       }
       Object.assign(c, { to: p, mine: p.mine });
       for (const k of ['far', 'lost']) c.el.classList.toggle(k, p.status === k);
+      if (!p.mine) { const t = p.tag ?? p.name; if (c.el.lastChild.textContent !== t) c.el.lastChild.textContent = t; }
       c.el.classList.toggle('talking', !!p.talking);
       c.el.classList.add('car'); c.el.classList.toggle('me', !!p.mine);
     }

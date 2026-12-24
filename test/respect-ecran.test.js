@@ -10,7 +10,7 @@ test('respect à l’écran : signaler, bloquer, couper un micro, fermer, suppri
   const s = await startServer({ base: null, modKey: CLE }), url = `http://localhost:${s.port}/`, b = await chromium.launch(), bad = [];
   const phone = async (name, width = 390) => {
     const c = await b.newContext({ viewport: { width, height: width === 360 ? 640 : 844 }, geolocation: { latitude: 43.7, longitude: 7.26 }, permissions: ['geolocation'], locale: 'fr-FR', serviceWorkers: 'block' });
-    await c.route(u => u.hostname !== 'localhost', r => r.abort()); await c.addInitScript(n => { localStorage.getItem('prenom') ?? localStorage.setItem('prenom', n); localStorage.setItem('mainslibres', '0'); }, name);
+    await c.route(u => u.hostname !== 'localhost', r => r.abort()); await c.addInitScript(n => { localStorage.getItem('prenom') ?? localStorage.setItem('prenom', n); localStorage.setItem('mainslibres', '0'); localStorage.setItem('accord', '1'); }, name);
     const p = await c.newPage(); p.setDefaultTimeout(15_000); p.on('pageerror', e => bad.push(`${name} : ${e.message}`)); return p;
   };
   const shot = async (p, n) => { if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
@@ -23,7 +23,7 @@ test('respect à l’écran : signaler, bloquer, couper un micro, fermer, suppri
     const g = [...s.groups.values()].find(g => '#' + g.code === code); for (const end = Date.now() + 8000; Date.now() < end && [...g.members.values()].some(p => !p.account);) await a.waitForTimeout(50);
     // Fermer le groupe
     await a.locator('#lock button').scrollIntoViewIfNeeded(); await a.locator('#lock button').click(); await z.waitForSelector('#lock:not([hidden])', { state: 'attached' }); assert.equal(await z.locator('#lock button').isHidden(), true); await shot(a, '390-ferme');
-    const m = await phone('Max'); await m.goto(url + code); await m.locator('#join').click(); await m.waitForFunction(() => /fermé ce groupe/.test(document.body.textContent)); await m.context().close();
+    const m = await phone('Max'); await m.goto(url + code); await m.waitForFunction(() => /Ce groupe est fermé/.test(document.body.textContent)); await m.context().close();
     // Bob écrit, Ana signale ce message précis
     await z.evaluate(() => document.querySelector('[data-open=group]').click()); await z.fill('#text', 'Un message insultant'); await z.locator('#write button').click();
     await a.evaluate(() => document.querySelector('[data-open=group]').click()); await a.waitForSelector('#lines .flag'); await shot(a, '390-discussion'); await a.locator('#lines .flag').click(); await a.locator('#flagGo').click(); assert.match(await a.textContent('#flagNote'), /motif/); await a.getByRole('radio', { name: 'Insultes ou haine' }).click(); await shot(a, '390-signaler');
