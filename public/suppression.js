@@ -16,8 +16,8 @@ $('go').addEventListener('click', async () => {
   label(); $('go').disabled = true;
   try {
     // La clé quitte d'abord ce téléphone : sinon l'application, ouverte à côté, recréerait un compte aussitôt.
-    const own = read() === key; if (own) try { localStorage.removeItem('compte'); } catch {}
-    try { await call('DELETE'); } catch (e) { if (own) try { localStorage.setItem('compte', JSON.stringify(key)); } catch {} throw e; }
+    const own = read() === key; if (own) try { localStorage.setItem('efface', '1'); localStorage.removeItem('compte'); } catch {}
+    try { await call('DELETE'); } catch (e) { if (own) try { localStorage.setItem('compte', JSON.stringify(key)); localStorage.removeItem('efface'); } catch {} throw e; }
     if (own) try { localStorage.removeItem('ancien'); const p = JSON.parse(localStorage.getItem('profil')); if (p) { delete p.picture; localStorage.setItem('profil', JSON.stringify(p)); } } catch {}
     $('go').hidden = true; key = null; say('Ton compte est supprimé.');
   } catch (e) { say(FAIL(e)); } finally { $('go').disabled = false; }

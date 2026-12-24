@@ -33,6 +33,11 @@ async function connect(url) {
 }
 const hash = k => createHash('sha256').update(k).digest('hex');
 const clean = (v, max) => [...(typeof v === 'string' ? v : '').replace(/(?!\u200d)[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/(?<!\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\u200d|\u200d(?!\p{Extended_Pictographic})/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+// Prénom : une seule écriture pour un même mot, rien d'invisible, pas d'accents empilés. Sinon on pourrait se faire passer pour quelqu'un d'autre.
+export const firstName = v => {
+  const n = [...(typeof v === 'string' ? v : '').normalize('NFKC').replace(/[\p{Zl}\p{Zp}\t\n\r]/gu, ' ').replace(/[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim()].slice(0, 16).join('').trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(n) ? n : '';
+};
 export const SKINS = 16;
 // Une photo est un petit JPEG carré déjà réduit par le téléphone (donc sans lieu ni date de prise de vue).
 function picture(v) {
@@ -78,7 +83,7 @@ export async function openStore(url, db, from) {
   const store = {
     persistent: !!url, ...memory(db, one, clean, () => store),
     async create(m) {
-      const name = clean(m.name, 16) || 'Anonyme', key = randomBytes(18).toString('base64url');
+      const name = firstName(m.name) || 'Anonyme', key = randomBytes(18).toString('base64url');
       for (let i = 0; ; i++) {
         const code = Array.from({ length: 7 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
         try { await db.all('INSERT INTO accounts (id, code, secret, name, skin, seen) VALUES ($1, $2, $3, $4, $5, $6)', [randomUUID(), code, hash(key), name, skin(m.skin) ?? 0, Date.now()]); break; } catch (e) { if (i > 4) throw e; }
@@ -91,7 +96,7 @@ export async function openStore(url, db, from) {
       return mine(r);
     },
     async update(id, m) {
-      if ('name' in m) { const n = clean(m.name, 16); if (n) await db.all('UPDATE accounts SET name = $1 WHERE id = $2', [n, id]); }
+      if ('name' in m) { const n = firstName(m.name); if (n) await db.all('UPDATE accounts SET name = $1 WHERE id = $2', [n, id]); }
       if (skin(m.skin) != null) await db.all('UPDATE accounts SET skin = $1, photo = NULL, picture = NULL WHERE id = $2', [m.skin, id]);
       if (typeof m.shown === 'boolean') await db.all('UPDATE accounts SET shown = $1 WHERE id = $2', [m.shown ? 1 : 0, id]);
       if (m.picture) { const p = picture(m.picture); if (!p) return null; await db.all('UPDATE accounts SET photo = $1, picture = $2 WHERE id = $3', [randomUUID(), p, id]); }
@@ -117,7 +122,7 @@ export async function openStore(url, db, from) {
       const rows = await db.all(`SELECT c.code, c.name, c.skin, c.photo, c.metres, c.shown, f.state,
         (SELECT COUNT(*) FROM notes n WHERE n.src = c.id AND n.dst = $1 AND n.seen = 0) AS fresh,
         (SELECT MAX(n.at) FROM notes n WHERE (n.src = c.id AND n.dst = $1) OR (n.src = $1 AND n.dst = c.id)) AS last
-        FROM friends f JOIN accounts c ON c.id = f.b WHERE f.a = $1 AND f.state <> 'blocked' AND f.state <> 'refused' ORDER BY c.name LIMIT 400`, [id]);
+        FROM friends f JOIN accounts c ON c.id = f.b WHERE f.a = $1 AND f.state <> 'blocked' AND f.state <> 'refused' ORDER BY CASE f.state WHEN 'ok' THEN 0 WHEN 'sent' THEN 1 ELSE 2 END, c.name LIMIT 400`, [id]);
       return rows.map(r => ({ ...card(r), ...(r.state !== 'ok' && { photo: null }), state: r.state, ...(r.state === 'ok' && { metres: Number(r.shown) ? Math.floor(Number(r.metres) / 1000) * 1000 : null }), fresh: Number(r.fresh), last: Number(r.last ?? 0) }));
     },
     // Demande d'ami. L'autre doit accepter avant tout message ; une demande croisée vaut accord.
@@ -128,10 +133,13 @@ export async function openStore(url, db, from) {
       if ((await store.blocks(o.id)).has(id)) { await put(id, o.id, 'sent'); return 'sent'; } // comme ci-dessous : rien ne le lui dit
       const [m, t] = await Promise.all([link(id, o.id), link(o.id, id)]);
       if (m?.state === 'ok') return 'ok';
-      if (Number((await one('SELECT COUNT(*) AS n FROM friends WHERE a = $1', [id])).n) >= MAX_FRIENDS) return 'full';
+      if (Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state IN ('ok', 'sent')", [id])).n) >= MAX_FRIENDS) return 'full'; // les refus et les demandes d'inconnus ne prennent pas de place
       if (t?.state === 'blocked') { await put(id, o.id, 'sent'); return 'sent'; } // l'autre a bloqué : tout doit ressembler à une vraie demande
       if (t?.state === 'sent') { await put(id, o.id, 'ok'); await put(o.id, id, 'ok'); return 'ok'; }
-      await put(id, o.id, 'sent'); await put(o.id, id, 'asked'); return 'sent';
+      await put(id, o.id, 'sent');
+      // Déjà trop de demandes en attente chez l'autre : celle-ci ne s'y ajoute pas, et rien ne le dit.
+      if (t || Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [o.id])).n) < MAX_FRIENDS) await put(o.id, id, 'asked');
+      return 'sent';
     },
     async answer(id, code, what) {
       const o = await one('SELECT id FROM accounts WHERE code = $1', [code]); if (!o) return false;
