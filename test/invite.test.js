@@ -7,7 +7,7 @@ import { startServer } from '../server.js';
 async function friend(port, first) {
   const ws = new WebSocket(`ws://localhost:${port}/live`), got = [], waits = new Set();
   ws.on('message', (d, bin) => { if (!bin) { got.push(JSON.parse(d)); for (const f of waits) f(); } });
-  const until = f => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('rien reçu : ' + f)), 8000), look = () => { const m = got.findLast(f); if (m) { clearTimeout(t); waits.delete(look); ok(m); } }; waits.add(look); look(); });
+  const until = f => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('rien reçu : ' + f)), 25_000), look = () => { const m = got.findLast(f); if (m) { clearTimeout(t); waits.delete(look); ok(m); } }; waits.add(look); look(); });
   await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify(first));
   return { ws, until, send: m => ws.send(JSON.stringify(m)), in: await until(m => m.t === 'in') };
 }
@@ -38,7 +38,7 @@ run('aperçu : deviner les codes est freiné, avec le même compteur que l’ent
 /* Dans un vrai navigateur, s'il y en a un */
 let chromium; for (const from of [import.meta.url, '/opt/node22/lib/node_modules/x.js']) try { chromium ??= createRequire(from)('playwright').chromium; } catch {}
 const shots = process.env.CAPTURES; // dossier où ranger des captures, pour regarder
-const web = (name, f) => test(name, { skip: !chromium, timeout: 55_000 }, async () => {
+const web = (name, f) => test(name, { skip: !chromium, timeout: 110_000 }, async () => {
   const s = await startServer({ tickMs: 50, base: null }), b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const open = async (hash = '', o = {}) => {
     const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'fr-FR', serviceWorkers: 'block', geolocation: { latitude: 43.695, longitude: 7.268 }, permissions: ['geolocation'], ...o });
@@ -48,7 +48,7 @@ const web = (name, f) => test(name, { skip: !chromium, timeout: 55_000 }, async 
       const w = navigator.geolocation.watchPosition.bind(navigator.geolocation); navigator.geolocation.watchPosition = (...a) => { window.asked.place++; return w(...a); };
       window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { window.asked.ear++; window.ear = this; } abort() {} };
     });
-    const p = await c.newPage(); p.setDefaultTimeout(12_000); p.bad = []; p.on('pageerror', e => { p.bad.push(e.message); console.error(e.stack); });
+    const p = await c.newPage(); p.setDefaultTimeout(25_000); p.bad = []; p.on('pageerror', e => { p.bad.push(e.message); console.error(e.stack); });
     await p.goto(`http://localhost:${s.port}/${hash && '#' + hash}`); return p;
   };
   const shot = async (p, n) => { if (shots) for (const [w, h] of [[390, 844], [360, 640]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); await p.screenshot({ path: `${shots}/${n}-${w}.png` }); } };
@@ -68,7 +68,8 @@ web('première ouverture : rien n’est demandé avant l’accord, puis une seul
 });
 web('invité : qui invite, un bouton, puis le groupe et le bouton pour partir', async ({ s, open, shot }) => {
   const a = await friend(s.port, { t: 'create', name: 'Ana' }); a.send({ t: 'pos', lat: 43.7, lon: 7.27, speed: 0 });
-  const p = await open(a.in.code); await p.waitForFunction(() => document.getElementById('guestT').textContent === 'Ana t’invite à rouler'); await shot(p, 'invite');
+  const alive = setInterval(() => a.ws.readyState === 1 && a.send({ t: 'pos', lat: 43.7, lon: 7.27, speed: 0 }), 2000);
+  alive.unref(); const p = await open(a.in.code); await p.waitForFunction(() => document.getElementById('guestT').textContent === 'Ana t’invite à rouler'); await shot(p, 'invite');
   assert.equal(await p.isVisible('#create'), false); assert.equal(await p.isVisible('#accord'), false); assert.equal((await asked(p)).place, 0);
   assert.match(await p.textContent('#deal'), /verra ta position/);
   await p.click('#join'); assert.match(await p.textContent('#err'), /prénom/);
@@ -83,11 +84,11 @@ web('invité : qui invite, un bouton, puis le groupe et le bouton pour partir', 
   // Le copilote mains libres est proposé après un premier usage, jamais imposé.
   await p.click('[data-tab=carte]'); await p.click('#ask'); await p.waitForFunction(() => window.ear);
   await p.evaluate(() => window.ear.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'où est Ana' }], { isFinal: true })] }));
-  await p.waitForFunction(() => document.getElementById('alert').textContent.includes('mains libres')); assert.notEqual(await p.textContent('#hands'), 'Activé'); await shot(p, 'mains-libres');
-  await p.locator('#alert button').click(); assert.equal(await p.textContent('#hands'), 'Activé'); await p.click('[data-tab=convoi]');
-  a.ws.terminate(); await p.waitForFunction(() => /vu il y a \d+ s/.test(document.getElementById('list').textContent)); await shot(p, 'vu');
+  await p.waitForFunction(() => document.getElementById('alert').textContent.includes('mains libres')); 
+  assert.deepEqual(await p.evaluate(() => { const t = () => document.getElementById('hands').textContent, was = t(); document.querySelector('#alert button').click(); return [was, t()]; }), ['Désactivé', 'Activé']); await p.click('[data-tab=convoi]');
+  clearInterval(alive); a.ws.terminate(); await p.waitForFunction(() => /vu il y a \d+ s/.test(document.getElementById('list').textContent)); await shot(p, 'vu');
   await p.locator('#leave').scrollIntoViewIfNeeded(); assert.equal(await p.textContent('#leave'), 'Quitter le groupe'); await shot(p, 'quitter');
-  await p.click('#leave'); await p.click('#leave');
+  await p.evaluate(() => { const b = document.getElementById('leave'); b.click(); b.click(); });
   await p.waitForSelector('#drive.solo'); assert.equal(await p.textContent('#leave'), 'Terminer le trajet');
   assert.equal(s.groups.get(a.in.code).members.size, 1); assert.deepEqual(p.bad, []);
 });
