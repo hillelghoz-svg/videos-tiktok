@@ -1,11 +1,12 @@
 import { unpack } from './salon.js';
 // Talkie-walkie : on capte seulement tant que le bouton est tenu, et on entend les autres même en parlant.
 export class Talk {
+  static mic = null; // micro choisi dans le Menu ; débranché, le téléphone en prend un autre
   constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = new Map(); this.calm = new Map(); this.turn = 0; }
   async start() {
     this.held = true;
     const turn = ++this.turn, over = () => !this.held || turn !== this.turn; // plusieurs appuis rapides
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(Talk.mic && { deviceId: { ideal: Talk.mic } }) } });
     const cut = () => { stream.getTracks().forEach(t => t.stop()); return false; };
     if (over()) return cut(); // relâché pendant la demande d'autorisation
     this.stream = stream;

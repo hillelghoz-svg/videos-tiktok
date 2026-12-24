@@ -71,6 +71,7 @@ dialog[open]{display:grid;gap:14px}
 #list li>span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis}#list small{color:var(--sun);font-size:14px;margin-left:8px}
 #list b{font-family:var(--num);white-space:nowrap}#list .far b{color:#ff8a8a}
 fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}legend{padding:0 0 8px;color:var(--soft)}
+#micro,#micList{grid-template-columns:1fr}#micList{display:grid;gap:6px}#micList[hidden]{display:none}#micro button{min-height:48px;padding:6px 10px}#micNote{margin:0}
 fieldset button{padding:0 4px;font-size:15px}fieldset button[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:#0d1022}
 fieldset:disabled button{cursor:default}fieldset:disabled [aria-pressed=false]{opacity:.45}
 #limitNote{margin:-6px 0 0;font-size:14px;color:var(--soft)}

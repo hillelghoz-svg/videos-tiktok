@@ -6,6 +6,7 @@ import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgen
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap, sunny } from './map.js';
 import { Talk } from './talk.js';
+import { chosen, tryMic } from './micro.js';
 import { Gate, pack, open as unfold } from './salon.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
@@ -1225,6 +1226,7 @@ function sums() {
 const spoken = k => { if (k === 'muet') speech(null); else loadVoice(); };
 const voices = choice('voices', 'voix', VOICES, 'tout', spoken);
 choice('volume', 'volume', VOLUMES, 'fort', async () => { mix(); if (!aloud || load('voix', 'tout') === 'muet') return; aloud.stop(); await aloud.load(timbre()); if (aloud.ready) aloud.play(['test'], true); });
+chosen(); tryMic({ ctx: () => { unlock(); return sound; }, mode: audioMode, quiet: q => (q ? (speech(null), ears?.pause(true)) : hush()), busy: () => party || pressing ? 'Quitte d’abord le salon vocal.' : myself()?.speed > 2 ? 'À faire à l’arrêt.' : '' });
 choice('colors3', 'couleurs', COLORS_OF, 'auto', daylight);
 choice('tilt', 'vue', { '3d': 'En relief', '2d': 'À plat' }, '3d', remap);
 toggle($('zoomAuto'), 'zoomauto', '1', () => { remap(); if (map) map.zoom = null; }); toggle($('northUp'), 'nord', '0', remap);
