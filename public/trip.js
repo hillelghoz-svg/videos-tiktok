@@ -71,6 +71,15 @@ export function trimmed(pts, m) {
   return pts.filter((_, i) => at[i] >= cut && at[i] <= at.at(-1) - cut);
 }
 
+// Le tracé mis à l'échelle dans une case (centre x, y ; taille au plus w × h), le nord en haut.
+export const ROUTE_BOX = { x: 540, y: 500, w: 760, h: 600 };
+export function outline(pts, b) {
+  if (pts.length < 2) return [];
+  const k = Math.cos(pts[0][1] * Math.PI / 180), P = pts.map(([a, c]) => [a * k, -c]), xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.min(b.w / (w || 1e-9), b.h / (h || 1e-9));
+  return P.map(([a, c]) => [b.x + (a - x0 - w / 2) * s, b.y + (c - y0 - h / 2) * s]);
+}
+
 const TITLES = { copilote: 'Super copilote', guide: 'Meilleur guide', ambiance: 'Roi de l’ambiance', pause: 'As de la pause' };
 export async function poster(t, photo) { // photo : image choisie par la personne, à la place du décor
   await Promise.all(['800 90px Lexend', '600 40px Lexend'].map(f => document.fonts.load(f, 'Aé').catch(() => {})));
@@ -88,10 +97,8 @@ export async function poster(t, photo) { // photo : image choisie par la personn
   const back = photo ?? new Image(), name = new Image(); if (!photo) back.src = 'img/decor.webp?v=1'; name.src = 'img/nom.webp?v=1'; await Promise.all([back, name].map(i => i.decode().catch(() => {})));
   if (back.naturalWidth) { const s = Math.max(W / back.naturalWidth, 1130 / back.naturalHeight), h = back.naturalHeight * s; x.drawImage(back, (W - back.naturalWidth * s) / 2, (1130 - h) * .5, back.naturalWidth * s, h); }
   x.fillStyle = photo ? grad(0, 1130, '#0d102240', '#0d102233', '#0d1022ee') : grad(0, 1130, '#0d1022aa', '#0d102255', '#0d1022dd'); x.fillRect(0, 0, W, 1130);
-  const pts = trimmed(t.pts, 500), k = Math.cos((pts[0]?.[1] ?? 45) * Math.PI / 180), P = pts.map(([a, b]) => [a * k, -b]);
-  if (P.length > 1) {
-    const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.min((photo ? 640 : 760) / (w || 1e-9), (photo ? 260 : 600) / (h || 1e-9)), mid = photo ? 830 : 500; // sur une photo, le tracé reste en bas pour laisser voir les visages
-    const Q = P.map(([a, b]) => [540 + (a - x0 - w / 2) * s, mid + (b - y0 - h / 2) * s]);
+  const Q = outline(trimmed(t.pts, 500), photo ? { x: 540, y: 830, w: 640, h: 260 } : ROUTE_BOX); // sur une photo, le tracé reste en bas pour laisser voir les visages
+  if (Q.length) {
     x.lineJoin = x.lineCap = 'round';
     for (const [lw, col] of [[34, '#ffffff'], [20, '#ff3d6e']]) { x.beginPath(); Q.forEach(([a, b]) => x.lineTo(a, b)); x.lineWidth = lw; x.strokeStyle = col; x.stroke(); }
     for (const [[a, b], col] of [[Q[0], '#56ccff'], [Q.at(-1), '#ffc94d']]) { x.beginPath(); x.arc(a, b, 28, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 9; x.strokeStyle = '#0d1022'; x.stroke(); }
