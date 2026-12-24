@@ -332,6 +332,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
           const same = group.hazards.find(x => x.r && x.lat === h.lat && x.lon === h.lon);
           if (same) { same.until = h.until; return; }
         }
+        // Dix motos passent sur les mêmes gravillons : un seul danger, prolongé, donc une seule annonce.
+        const twin = !h.r && group.hazards.find(x => x.k === h.k && metres(x, h) < 150);
+        if (twin) { twin.until = h.until; return; }
         group.hazards = [...group.hazards.slice(-29), h];
         broadcast(group);
       } else if (m.t === 'clear') {

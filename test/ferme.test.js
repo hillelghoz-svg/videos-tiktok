@@ -37,3 +37,13 @@ test('rôle : le chef le donne et le retire, il suit le billet, il tombe si la p
     a.send({ t: 'tail', id: id('Bob') }); await tail(id('Bob')); a.send({ t: 'leave' }); await until(() => g.lead === id('Bob')); assert.equal(g.tail, null);
   } finally { s.close(); }
 });
+test('le même danger signalé à moins de 150 m par plusieurs : un seul, prolongé', async () => {
+  const s = await startServer({ base: null, tickMs: 20 });
+  try {
+    const a = await phone(s.port, { t: 'create', name: 'Ana', color: 0 }), code = (await until(() => a.last('state'))).code, b = await phone(s.port, { t: 'join', code, name: 'Bob', color: 1 }), c = await phone(s.port, { t: 'join', code, name: 'Max', color: 2 }), g = s.groups.get(code);
+    const say = async (p, lat, k) => { p.send({ t: 'pos', lat, lon: 7 }); p.send({ t: 'hazard', k }); await new Promise(r => setTimeout(r, 60)); };
+    await say(a, 43, 'glisse'); const first = g.hazards[0], id = first.id; first.until -= 60_000; const was = first.until; await say(b, 43.001, 'glisse');
+    assert.deepEqual(g.hazards.map(h => h.id), [id]); assert.ok(first.until > was); await say(c, 43.002, 'glisse'); assert.equal(g.hazards.length, 2);
+    for (const p of g.members.values()) p.warned = 0; await say(b, 43.001, 'objet'); assert.equal(g.hazards.length, 3);
+  } finally { s.close(); }
+});
