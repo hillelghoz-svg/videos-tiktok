@@ -16,6 +16,11 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `public/voice.js`, `public/voix/` : voix de synthèse enregistrées à l'avance avec Supertonic 3 (Supertone, licence OpenRAIL-M) par `tools/voix.py`, à relancer si `PHRASES` ou `NAMES` changent (et augmenter le `?v=`).
 - `public/assistant.js` : copilote vocal. Il écoute dès l'ouverture d'un convoi et ne réagit qu'au mot « copilote » (réglable dans le Menu). Le navigateur transforme la voix en texte, puis une liste de règles reconnaît la demande.
 - `ia.js` : ce que la liste ne connaît pas part vers une IA, si `IA_CLE` est réglée. Une clé « gsk_… » utilise Groq (offre gratuite), une autre Mistral (payant à l’usage) (`IA_URL`, `IA_MODELE` pour un autre service compatible « chat/completions »). Envoyé : la question, les trois derniers échanges, l'heure, la destination, la distance restante et la taille du groupe. Jamais la position exacte ni les prénoms du groupe. Les réponses passent par un filtre : seules des actions connues sont exécutées.
+- `billet.js` : billet signé gardé par chaque téléphone, pour retrouver son groupe quand le serveur redémarre.
+- `trace.js`, `public/guidage.js` : itinéraires allégés, tracé gardé hors réseau, repérage de ceux qui prennent une autre route.
+- `respect.js` : blocage, signalements (90 jours), fermeture du groupe, micro coupé par le chef. `CLE_MODERATION` (16 caractères au moins) ouvre `/moderation` ; `CONTACT` est l'adresse affichée sur `confidentialite`, `regles` et `suppression`. Ces pages doivent rester vraies : les relire à chaque changement de ce qui est gardé ou envoyé.
+- `public/accord.js`, `public/invite.js`, `public/position.js` : premier accord, écran d'invitation, position refusée.
+- `public/bande.js` : merci, affiche du trajet, « On remet ça ».
 - `public/manifest.webmanifest`, `public/sw.js`, `public/install.js` : installation sur l'écran d'accueil. Le serveur est toujours lu d'abord ; les copies ne servent que sans réseau.
 - `public/` : l'application. Sans serveur, elle passe seule en démo (amis simulés Nice → Monaco).
 - `tools/` : fabrication de la carte de démo (Overture Maps / OpenStreetMap).
