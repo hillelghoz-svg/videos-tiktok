@@ -33,7 +33,7 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
       const { id, ...open } = me;
       if (path === '/api/me/copie' && m === 'GET') { if (tooMany('c' + id, 5, DAY / 24)) return json(429, { why: 'slow' }); return json(200, await s.copy(id)); }
       if (path === '/api/me') {
-        if (m === 'GET') { const r = { me: open, fresh: await s.fresh(id) }; if (now === turn) { if (fresh.size > 5000) fresh.clear(); fresh.set(key, { at: Date.now(), r }); } return json(200, r); }
+        if (m === 'GET') { const r = { me: open, fresh: await s.fresh(id), garage: await s.garage(id) }; if (now === turn) { if (fresh.size > 5000) fresh.clear(); fresh.set(key, { at: Date.now(), r }); } return json(200, r); }
         if (m === 'DELETE') { await s.erase(id); gone(id); return json(200, {}); }
         if (m === 'POST') { if (tooMany('%' + id, 60, DAY / 24)) return json(429, { why: 'slow' }); const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
       }

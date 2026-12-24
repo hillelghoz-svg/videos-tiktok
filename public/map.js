@@ -1,6 +1,7 @@
 /* global maplibregl */
 import { fond, mini } from './natif.js';
-import { icon, car } from './icons.js';
+import { icon } from './icons.js';
+import { onMap } from './garage.js';
 import { metres } from './logic.js';
 // Carte : fond, voitures, caméra.
 const ROAD = { 3: ['#e8a552', 3], 2: ['#6f7ba8', 2.4], 1: ['#515c86', 1.7], 0: ['#3b4468', 1.1] };
@@ -154,18 +155,18 @@ export class CarMap {
     for (let p of people) {
       if (p.lat == null) continue;
       seen.add(p.id);
-      let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`;
-      if (c && p.mine && c.ride !== p.car + p.color) { c.m.remove(); this.cars.delete(p.id); c = null; }
+      let c = this.cars.get(p.id); const look = `${p.photo}|${p.skin}`, ride = [p.car, p.model, p.paint, p.color].join();
+      if (c && p.mine && c.ride !== ride) { c.m.remove(); this.cars.delete(p.id); c = null; }
       if (c && !p.mine && c.look !== look) { c.look = look; c.el.firstChild.replaceChildren(p.face()); }
       if (!c) {
         const el = document.createElement('div');
-        if (p.mine) { el.append(document.createElement('i'), car(p.car, true)); el.style.setProperty('--c', p.color); }
+        if (p.mine) { el.append(document.createElement('i'), onMap(p)); el.style.setProperty('--c', p.color); }
         else {
           el.innerHTML = '<span class="dot"></span><em></em>';
           el.style.setProperty('--c', p.color);
           el.firstChild.append(p.face()); el.lastChild.textContent = p.name;
         }
-        c = { look, ride: p.car + p.color, lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
+        c = { look, ride, lat: p.lat, lon: p.lon, h: p.heading ?? 0, el, m: new maplibregl.Marker({ element: el, rotationAlignment: p.mine ? 'map' : 'viewport', pitchAlignment: p.mine ? 'map' : 'viewport' }).setLngLat([p.lon, p.lat]).addTo(this.map) };
         el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.mine ? 'Toi' : p.name);
         if (p.mine) el.style.zIndex = 5;
         this.cars.set(p.id, c);
@@ -194,9 +195,9 @@ export class CarMap {
   pose(c) {
     const up = this.map.getPitch() > 25;
     if (c.up !== up) { c.up = up; c.turned = c.view = null; c.el.classList.toggle('up', up); c.m.setPitchAlignment(up ? 'viewport' : 'map'); c.m.setRotationAlignment(up ? 'viewport' : 'map'); if (up) c.m.setRotation(0); }
-    if (!up) { if (c.turned == null || Math.abs(turn(c.h, c.turned)) >= .05) c.m.setRotation(c.turned = c.h); return; }
+    if (!up) { c.el.lastChild.turn(24); if (c.turned == null || Math.abs(turn(c.h, c.turned)) >= .05) c.m.setRotation(c.turned = c.h); return; }
     const a = ((c.h - this.map.getBearing()) % 360 + 360) % 360; if (c.view != null && Math.abs(turn(a, c.view * 15)) < 9) return; // un peu de marge : pas d'hésitation entre deux angles
-    c.view = Math.round(a / 15) % 24; const s = c.el.style; s.setProperty('--a', c.view * 15 + 'deg'); s.setProperty('--x', c.view % 6); s.setProperty('--y', Math.floor(c.view / 6));
+    c.view = Math.round(a / 15) % 24; const s = c.el.style; s.setProperty('--a', c.view * 15 + 'deg'); c.el.lastChild.turn(c.view);
   }
   tick(dt) {
     if (this.covered()) { this.slept = true; return; }

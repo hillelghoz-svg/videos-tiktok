@@ -32,7 +32,7 @@ function demoApi() {
   };
 }
 // me : ce que le téléphone sait de moi, même sans réseau.
-export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0 };
+export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0, garage: null };
 if (!FACES[S.me.skin]) S.me.skin = 0;
 if (!read('profil', null)) { const free = FACES.map((_, i) => i).filter(i => ![5, 6, 7, 9].includes(i)); S.me.skin = free[Math.floor(Math.random() * free.length)]; } // pas le visage d'un ami de la démo
 let api = null, hooks = {}, simulated = false;
@@ -50,11 +50,11 @@ export function ensure() {
   if (simulated) return Promise.resolve();
   return making ??= (async () => {
     if (S.key && S.account) return;
-    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = null; S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
+    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; pocket(r.garage); badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = null; S.friends = []; pocket({ virees: 0, vues: {} }); S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
     if (read('efface')) throw Object.assign(new Error('efface'), { why: 'efface' });
     if (!await consent()) throw Object.assign(new Error('accord'), { why: 'accord' }); // pas de compte, donc rien d'écrit aux autres, sans accord
     const r = await call('account', { name: S.me.name, skin: S.me.skin });
-    S.key = r.key; S.account = r.me; keep('compte', S.key); left.clear(); keep('attente', null);
+    S.key = r.key; S.account = r.me; keep('compte', S.key); pocket({ virees: 0, vues: {} }); left.clear(); keep('attente', null);
     if (S.me.picture) owe('picture'); if (S.me.shown === false) owe('shown'); if (left.size) flush();
   })().finally(() => { making = null; });
 }
@@ -230,12 +230,14 @@ export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.g
 export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
 
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
+// Le garage de ce compte. Sans réponse du serveur, on garde ce qu'on savait.
+function pocket(g) { if (!g) return; S.garage = g; if (!simulated) hooks.garage?.(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; pocket(simulated ? { virees: 2, vues: {} } : r.garage); const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
 }
 // Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
-addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
+addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); if (!S.key) pocket({ virees: 0, vues: {} }); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
   paintProfile(); refresh(); setInterval(() => { if (!(document.hidden || fond)) refresh(); }, 25_000);
@@ -271,7 +273,7 @@ $('eraseMe').addEventListener('click', async e => {
   const b = e.currentTarget;
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore : tout sera effacé'; clearTimeout(sure); sure = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Supprimer mon compte'; }, 4000); return; }
   clearTimeout(sure); b.classList.remove('sure'); b.textContent = 'Supprimer mon compte';
-  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('efface', 1); keep('compte', null); keep('ancien', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
+  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('efface', 1); pocket({ virees: 0, vues: {} }); keep('compte', null); keep('ancien', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
 });
 $('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
 $('unfriend').addEventListener('click', async e => {

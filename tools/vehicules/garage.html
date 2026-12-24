@@ -1,0 +1,7 @@
+<body style="margin:0"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">
+import * as T from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'; import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); document.body.append(r.domElement); r.toneMapping=T.ACESFilmicToneMapping;
+window.T=T;window.r=r;const env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
+window.load=async f=>{const g=(await new GLTFLoader().loadAsync(f)).scene; const s=new T.Scene(); s.environment=env; window.env0=env; s.environmentIntensity=.8; const d=new T.DirectionalLight(0xffffff,2.2); d.position.set(-3,6,3); s.add(d); s.add(g); g.updateMatrixWorld(true); window.s=s;window.g=g; const names=[];g.traverse(o=>o.isMesh&&names.push(o.name+':'+o.material.name)); return names.slice(0,60)};
+window.shot=(w,h,az,el,root)=>{r.setSize(w,h); const b=new T.Box3().setFromObject(root??g),c=b.getCenter(new T.Vector3()),R=b.getSize(new T.Vector3()).length()/2; const a=az*Math.PI/180,e=el*Math.PI/180; const m=new T.OrthographicCamera(-R*w/h,R*w/h,R,-R,.01,R*20); m.position.set(c.x+Math.sin(a)*Math.cos(e)*R*5,c.y+Math.sin(e)*R*5,c.z+Math.cos(a)*Math.cos(e)*R*5); m.lookAt(c); r.render(s,m); return r.domElement.toDataURL()};
+window.ok=1</script>

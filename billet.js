@@ -10,7 +10,7 @@ export function tickets(secret) {
     // Même contenu, même texte : on ne renvoie un billet que s'il a changé.
     content(g, p) {
       const set = {}; for (const k of SHARED) if (g[k] != null) set[k] = g[k];
-      return JSON.stringify({ code: g.code, id: p.id, token: p.token, name: p.name, car: p.car, color: p.color, skin: p.skin, lead: g.lead === p.id, led: g.led, was: g.deputy ?? undefined, ride: p.ride ?? undefined, setAt: g.setAt, born: g.born, set, by: here });
+      return JSON.stringify({ code: g.code, id: p.id, token: p.token, name: p.name, car: p.car, model: p.model ?? undefined, paint: p.paint ?? undefined, color: p.color, skin: p.skin, lead: g.lead === p.id, led: g.led, was: g.deputy ?? undefined, ride: p.ride ?? undefined, setAt: g.setAt, born: g.born, set, by: here });
     },
     issue(content) { const s = Buffer.from(content).toString('base64url'); return `${s}.${sign(s).toString('base64url')}`; },
     // Seulement un billet d'un démarrage précédent (`by`) : un groupe terminé aujourd'hui ne renaît pas. `any` : groupe vide effacé faute de place.

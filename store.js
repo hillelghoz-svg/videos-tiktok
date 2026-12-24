@@ -19,6 +19,10 @@ const SCHEMA = [
   // Ce qu'on dit d'une sortie en plus de sa réponse : « Je pars », « en retard », « J'y suis » (v = 0), ou un créneau qui convient (v = l'heure).
   `CREATE TABLE IF NOT EXISTS marks (outing TEXT NOT NULL REFERENCES outings(id) ON DELETE CASCADE, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, what TEXT NOT NULL, v BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (outing, account, what, v))`,
   'CREATE INDEX IF NOT EXISTS comers_account ON comers (account)', 'CREATE INDEX IF NOT EXISTS outings_owner ON outings (owner)',
+  // Garage : une ligne par vidéo regardée jusqu'au bout. Les billets ne servent qu'à relier l'appel de Google au compte, sans rien lui dire de la personne.
+  'CREATE TABLE IF NOT EXISTS billets (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, model TEXT NOT NULL, at BIGINT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS gains (tx TEXT PRIMARY KEY, billet TEXT NOT NULL UNIQUE, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, model TEXT NOT NULL, at BIGINT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS gains_account ON gains (account)',
   'CREATE INDEX IF NOT EXISTS notes_dst ON notes (dst, seen)', 'CREATE INDEX IF NOT EXISTS notes_pair ON notes (src, dst, at)',
   ...RESPECT,
 ];
@@ -51,7 +55,7 @@ function picture(v) {
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b.at(-2) === 0xff && b.at(-1) === 0xd9 ? b.toString('base64') : null;
 }
 // Déménagement vers une autre base (NEON_URL) : tout est copié une seule fois, l'ancienne n'est jamais modifiée.
-const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id' }, NEW = ['marks', 'blocks', 'reports']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
+const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
 export async function move(from, to) {
   await to.all('CREATE TABLE IF NOT EXISTS moved (at BIGINT NOT NULL)');
   if ((await to.all('SELECT at FROM moved')).length) return null;
@@ -127,6 +131,7 @@ export async function openStore(url, db, from) {
         messages_recus: { nombre: Number((await one('SELECT COUNT(*) AS n FROM notes WHERE dst = $1', [id])).n) },
         sorties_organisees: (await l('SELECT id, title, at, place, lat, lon, body, cancelled, made FROM outings WHERE owner = $1 ORDER BY at')).map(r => ({ titre: r.title, date: d(r.at), lieu: r.place, lat: r.lat, lon: r.lon, mot: r.body, annulee: Number(r.cancelled) === 1, creee_le: d(r.made) })),
         reponses_aux_sorties: (await l("SELECT o.id, o.title, o.at AS quand, c.answer, c.at FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer <> 'out' ORDER BY o.at")).map(r => ({ titre: r.title, date: d(r.quand), reponse: REP[r.answer] ?? r.answer, le: d(r.at), precisions: marks.filter(m => m.outing === r.id).map(m => (m.what === 'slot' ? { [DIT.slot]: d(m.v) } : { etat: m.what })) })),
+        voitures_gagnees_en_video: (await l('SELECT model, at FROM gains WHERE account = $1 ORDER BY at')).map(r => ({ voiture: r.model, le: d(r.at) })),
         signalements_envoyes: (await l('SELECT at, place, why, body FROM reports WHERE src = $1 ORDER BY at')).map(r => ({ le: d(r.at), endroit: r.place, motif: r.why, explication: r.body })),
       };
     },
@@ -140,6 +145,13 @@ export async function openStore(url, db, from) {
       const day = Math.floor(Date.now() / DAY), ok = !!await one(`SELECT 1 AS n FROM friends WHERE a = $1 AND state = 'ok' AND b IN (${others.map((_, i) => '$' + (i + 2)).join(', ')}) LIMIT 1`, [id, ...others]);
       if (ok) await db.all('UPDATE accounts SET rides = rides + 1, rode = $1 WHERE id = $2 AND rode < $3', [day, id, day]); return ok;
     },
+    async garage(id) {
+      const rows = await db.all('SELECT g.model, g.at FROM gains g WHERE g.account = $1', [id]), vues = {}, since = Date.now() - DAY; for (const r of rows) vues[r.model] = (vues[r.model] ?? 0) + 1;
+      return { virees: Number((await one('SELECT rides FROM accounts WHERE id = $1', [id]))?.rides ?? 0), vues, jour: rows.filter(r => Number(r.at) > since).length };
+    },
+    async ticket(id, account, model) { await db.all('INSERT INTO billets (id, account, model, at) VALUES ($1, $2, $3, $4)', [id, account, model, Date.now()]); },
+    // Un seul gain par appel de Google et par billet, en une écriture : un appel répété ne compte pas deux fois.
+    async reward(tx, ticket, at) { return (await db.all(`INSERT INTO gains (tx, billet, account, model, at) SELECT $1, id, account, model, ${Math.floor(Date.now())} FROM billets WHERE id = $2 AND at > $3 ON CONFLICT DO NOTHING RETURNING tx`, [tx, ticket, Math.floor(at) - 3600_000])).length > 0; },
     // Classement public : prénom, avatar dessiné et kilomètres. Jamais la photo ni le code ami.
     // Arrondi au kilomètre : sinon, en le relisant sans cesse, on verrait qui roule et à quelle vitesse.
     async ranking(id) {
@@ -303,7 +315,7 @@ export async function openStore(url, db, from) {
     async fresh(id) { const trips = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('invited', 'ask') AND o.cancelled = 0 AND o.at > $2", [id, Date.now()])).n); const off = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('yes', 'maybe', 'ask') AND o.owner <> $1 AND o.cancelled = 1 AND o.at > $2", [id, Date.now()])).n); return { ...(trips && { trips }), ...(off && { off }), notes: Number((await one('SELECT COUNT(*) AS n FROM notes n JOIN friends f ON f.a = n.dst AND f.b = n.src WHERE n.dst = $1 AND n.seen = 0 AND n.at >= f.at AND f.state = \'ok\'', [id])).n), asks: Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [id])).n) }; },
     // Octets envoyés depuis le début du mois (toutes personnes confondues).
     async meter(n) { const m = new Date().toISOString().slice(0, 7); if (n) await db.all('INSERT INTO meter (month, bytes) VALUES ($1, $2) ON CONFLICT (month) DO UPDATE SET bytes = meter.bytes + excluded.bytes', [m, Math.round(n)]); return Number((await one('SELECT bytes FROM meter WHERE month = $1', [m]))?.bytes ?? 0); },
-    async sweep() { await store.tidy(); await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
+    async sweep() { await store.tidy(); await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM billets WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers) AND id NOT IN (SELECT account FROM gains)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
     close: () => db.close(),
   };
   return store;

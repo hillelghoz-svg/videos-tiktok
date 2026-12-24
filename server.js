@@ -18,6 +18,8 @@ import { tickets, SHARED } from './billet.js';
 import { inFrance } from './public/france.js';
 import { unpack, shut } from './public/salon.js';
 import { shell } from './coquille.js';
+import { pub } from './pub.js';
+import { model, owned, PAINTS } from './public/voitures.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.mp3': 'audio/mpeg' };
@@ -56,7 +58,7 @@ export function assetlinks(pack = process.env.ANDROID_PAQUET, prints = process.e
   return JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: name, sha256_cert_fingerprints: keys } }]);
 }
 const gzip = promisify(zlib.gzip);
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim() } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim(), ads: adOptions } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const dead = new Map(); // code d'un groupe terminé -> jusqu'à quand on refuse ses billets
@@ -76,12 +78,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const gone = (id, face) => {
     for (const g of groups.values()) {
       if (!face) { g.chat = g.chat.filter(l => l.who !== id && g.members.get(l.by)?.account !== id); g.mutes?.delete(id); }
-      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null, drove: 0 }); g.dirty = true; }
+      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null, drove: 0, garage: null }); g.dirty = true; }
       for (const [k, p] of g.gone ?? []) if (p.account === id) face ? Object.assign(p, { name: 'Anonyme', photo: null }) : g.gone.delete(k);
     }
     if (!face) driving.delete(id);
   };
   const respect = live(store, groups), desk = moderation(store, modKey, tooMany, gone);
+  // Pas de vidéo en groupe, ni en roulant. Seul et à l'arrêt, l'application est reliée au serveur aussi : cela ne compte pas.
+  const busy = id => { const p = driving.get(id); return !!p?.ws && ((p.pos?.speed > 1.5 && Date.now() - p.seen < 15_000) || [...groups.values()].some(g => g.members.get(p.id) === p && g.members.size > 1)); };
+  const ads = pub({ store, read: readBody, tooMany, busy, stale: () => account.stale(), ...adOptions });
   const account = accounts(store, tooMany, gone, async (id, other, still) => { if (!still) await respect.changed(id, other); await respect.faces(id, other); }, {
     // Sorties prévues : le code n'est montré que si le groupe existe encore, et le groupe retient de quelle sortie il vient.
     live: (code, id) => groups.has(code) && !(id && groups.get(code).banned?.has(id)),
@@ -106,9 +111,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // L'ancienne adresse ne doit plus pouvoir être installée sur un téléphone.
       if (path === '/manifest.webmanifest' && HOME && /\.onrender\.com$/.test(req.headers.host ?? '')) return res.writeHead(404).end();
       if (path === '/.well-known/assetlinks.json') { const l = assetlinks(); return l ? res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' }).end(l) : res.writeHead(404).end(); }
-      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${HOME && `,"home":"${HOME}"`}}`);
+      if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${ads.on ? `,"pub":true` : ``}${HOME && `,"home":"${HOME}"`}}`);
       // Ce que les pages publiques ne peuvent pas deviner : elles n'affirment que ce qui est vrai de ce serveur-là.
-      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, version: (await kept())?.version?.slice(0, 6), old: !!from }));
+      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, pub: ads.on, reports: desk.on, version: (await kept())?.version?.slice(0, 6), old: !!from }));
       if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody).finally(account.stale) : res.writeHead(403).end();
       if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
       // Un problème, une idée : sans compte, sans position ni prénom. Lu sur la page de modération, donc seulement si elle est ouverte.
@@ -142,6 +147,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (tooMany('$' + who, 8) || tooMany('$j' + who, 60, 864e5)) return json(429, { why: 'slow' });
         try { return json(200, await ia.answer(await readBody(req, 6000))); } catch (e) { console.error('ia', e.message); return json(502, { why: 'panne' }); }
       }
+      if (await ads.serve(req, res, url, network(address(req)))) return; // avant le contrôle d'origine : c'est Google qui appelle
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation)$/.test(path) ? path + '.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
@@ -216,6 +222,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         // Changement de compte en route : les kilomètres déjà faits vont à l'ancien.
         if (p.account && p.account !== a.id) { save(p); p.along = 0; p.rode = false; if (driving.get(p.account) === p) driving.delete(p.account); }
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code, ...(a.cleaned && { name: 'Anonyme' }) });
+        p.garage = await s.garage(a.id); if (p.key !== key || p.gone) return;
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
         if (p === me) group.dirty = true;
         await respect.linked(s, g, p);
@@ -317,7 +324,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
         // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
-        if (group.members.size === 1) dress(me, m);
+        if (group.members.size === 1) dress(me, m); else if ('model' in m) { if (VEHICLES.includes(m.car)) me.car = m.car; wish(me, m); }
         group.dirty = true; link(me, m.key);
       } else if (m.t === 'sos') {
         // La position est gardée à part : elle doit rester visible même si le téléphone s'éteint.
@@ -565,7 +572,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!t || t.until < now) tries.set(ip, t = { n: 0, until: now + span });
     return ++t.n > max;
   }
-  function dress(p, m) { p.name = firstName(m.name) || p.name; if (VEHICLES.includes(m.car)) p.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) p.color = m.color; }
+  function dress(p, m) { p.name = firstName(m.name) || p.name; if (VEHICLES.includes(m.car)) p.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) p.color = m.color; wish(p, m); }
   function remove(g, id) {
     const gone = g.members.get(id); if (gone) { gone.gone = true; clearTimeout(gone.again); save(gone); if (driving.get(gone.account) === gone) driving.delete(gone.account); }
     if (gone) { (g.gone ??= new Map()).delete(id); g.gone.set(id, { id, name: gone.name, account: gone.account, photo: gone.photo }); if (g.gone.size > 30) g.gone.delete(g.gone.keys().next().value); }
@@ -661,7 +668,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function whole(g) {
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...(g.members.has(p.ride) && { ride: p.ride }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, ...ridden(p), skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...(g.members.has(p.ride) && { ride: p.ride }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
     return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), ...(process.env.CONTROLES === 'non' && { noControl: true }), helper: g.helper === g.lead ? null : g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...((g.dest?.libre || (g.fails >= 3 && !g.route)) && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: !!g.over || g.until < g.born + mostMs, ...(g.over && { over: true }) } }), members });
   }
 
@@ -751,9 +758,12 @@ function person(g, m, old) { // old : billet de quelqu'un qui revient
   const used = new Set([...g.members.values()].map(p => p.color)); let color = Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS ? m.color : g.members.size % COLORS;
   for (let i = 0; used.has(color) && used.size < COLORS && i < COLORS; i++) color = (color + 1) % COLORS;
   const p = { id: old?.id ?? randomUUID().slice(0, 8), token: old?.token ?? randomUUID(), name: unique, car: VEHICLES.includes(m.car) ? m.car : 'auto', color, skin: Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS ? m.skin : 0, sos: null, ride: old?.ride ?? null, pos: null, seen: 0, ws: null, left: null };
-  g.members.set(p.id, p);
+  wish(p, m); g.members.set(p.id, p);
   return p;
 }
+// La voiture du garage : le téléphone dit laquelle il veut, le serveur ne la montre que si elle est gratuite ou gagnée. Une ancienne version n'envoie rien et ne voit que `car`.
+function wish(p, m) { if ('model' in m) p.model = model(m.model)?.id ?? null; if ('paint' in m) p.paint = Number.isInteger(m.paint) && m.paint >= 0 && m.paint < PAINTS.length ? m.paint : null; }
+const ridden = p => ({ ...(p.model && model(p.model).kind === p.car && owned(p.model, p.garage) && { model: p.model }), ...(p.paint != null && { paint: p.paint }) });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = await startServer({ port: Number(process.env.PORT) || 3000 }), { port } = server;

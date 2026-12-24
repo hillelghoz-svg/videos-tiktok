@@ -39,10 +39,7 @@
     <div id="deadBox" hidden><button id="deadRetry" class="main" type="button">Réessayer</button><button id="deadCode" type="button">Entrer un code</button><button id="deadAlone" type="button">Continuer seul</button></div>
     <label for="name">Ton prénom</label>
     <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
-    <details id="mycar"><summary><span id="carNow"></span><b>Mon véhicule</b></summary>
-    <div id="cars" role="radiogroup" aria-label="Ton véhicule"></div>
-    <div id="colors" role="radiogroup" aria-label="Ta couleur"></div>
-    </details>
+    <button id="mycar" type="button"><span id="carNow"></span><span>Mon garage<small id="carName"></small></span></button>
     <button id="create" class="main" type="button">Créer un groupe</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
@@ -178,6 +175,7 @@
   <section class="page" id="p-menu" aria-labelledby="t-menu" hidden>
     <h2 id="t-menu" tabindex="-1">Menu</h2>
     <button type="button" class="profile-row" data-open="profile"><span class="me-face"></span><span>Mon profil<small class="my-level">Photo, personnage, code ami</small></span></button>
+    <button id="carMenu" type="button" class="profile-row"><span id="carRow"></span><span>Mon garage<small>Voiture, moto, couleurs</small></span></button>
     <button id="helpToo" type="button">J'ai besoin d'aide</button>
     <button id="urgOpen" type="button">Urgence : 112 et ma position</button>
     <button id="howTo" type="button">Comment ça marche</button>
@@ -389,8 +387,19 @@
   </div>
 </dialog>
 
+<dialog id="garage" aria-labelledby="garageT">
+  <div class="top"><h2 id="garageT">Mon garage</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="garageStage"><b id="garageName" aria-live="polite"></b><canvas id="turner" width="420" height="264" tabindex="0" role="img" aria-label="Ton véhicule. Glisse le doigt pour le faire tourner."></canvas></div>
+  <p id="garageNote" class="note" role="status"></p>
+  <div id="garageCars" role="radiogroup" aria-label="Véhicules"></div>
+  <div id="paints" role="radiogroup" aria-label="Peinture"></div>
+  <div id="garageGet" hidden><b id="garageLeft"></b><progress id="garageBar" max="1" value="0"></progress><small>Une virée : rouler en groupe avec un ami, comptée une fois par jour.</small><button id="garageAd" type="button" hidden></button></div>
+  <button id="garageOk" class="main" type="button">Rouler avec</button>
+  <fieldset><legend>Ta couleur dans le groupe</legend><div id="colors" role="radiogroup" aria-label="Ta couleur dans le groupe"></div></fieldset>
+</dialog>
 <dialog id="person" aria-labelledby="personName">
   <div class="top"><span id="personFace"></span><h2 id="personName"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <p id="personCar" hidden></p>
   <p id="personNote" class="note" role="status"></p>
   <p id="personLast" class="note" hidden></p>
   <button id="personSee" class="main" type="button">Voir sur la carte</button>

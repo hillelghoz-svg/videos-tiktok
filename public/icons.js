@@ -23,6 +23,7 @@ const P = {
   message: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
   microff: '<path d="M12 19v3"/><path d="M15 9.340V5a3 3 0 0 0-5.680-1.330"/><path d="M16.950 16.950A7 7 0 0 1 5 12v-2"/><path d="M18.890 13.230A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.120 2.120"/>',
   casque: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  cadenas: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   parler: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   copilote: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
   signaler: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -60,5 +61,3 @@ export function solid(k) { const i = document.createElement('span'); i.className
 export const icon = k => (TINT[k] ? solid(k) : line(k));
 // Dans la page : <i data-i="mic"> reçoit son dessin ici, <i data-i="…" class="tile"> avec sa pastille.
 for (const e of document.querySelectorAll('[data-i]')) e.replaceWith(e.classList.contains('tile') ? solid(e.dataset.i) : line(e.dataset.i));
-// Véhicule en 3D, peint en blanc : la couleur choisie (--c) est appliquée par la feuille de style.
-export const car = (k, top) => { const s = document.createElement('span'); s.className = `veh ${top ? 't' : 'v'}-${['auto', 'van', 'moto', 'scoot'].includes(k) ? k : 'auto'}`; return s; };

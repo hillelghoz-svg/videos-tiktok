@@ -122,9 +122,7 @@ footer.far{border-color:var(--red)}footer.far #sum b{color:#ff8a8a}
 button .v,.v{fill:#0d1022;stroke:none;width:30px;height:30px}
 h3{margin:4px 0 -4px;font-size:16px;font-weight:700;color:var(--soft)}
 .note{margin:0;font-size:14px;color:var(--soft)}.note:empty{display:none}
-#cars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-#cars button{padding:0;display:grid;place-items:center;background:var(--plum)}#cars .v{fill:#b6bdd6;width:38px;height:38px}
-#cars [aria-checked=true]{background:var(--c);border-color:#fff}#cars [aria-checked=true] .v{fill:#0d1022}
+
 #colors{display:grid;grid-template-columns:repeat(8,1fr)}
 #colors button{background:none;border:0;padding:0;min-height:44px;display:grid;place-items:center}
 #colors span{width:28px;height:28px;border-radius:50%;border:3px solid #0d1022;box-shadow:0 0 0 1px #ffffff40}
@@ -172,15 +170,14 @@ header{z-index:2}#tools{z-index:1}
 #drive.busy #viewText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 dialog[open]{display:flex;flex-direction:column}dialog>*{flex:none}
 .top{position:sticky;top:-18px;z-index:2;background:var(--panel);margin:-18px -18px 0;padding:18px 18px 8px}
-@media(orientation:landscape) and (max-height:520px){#home #scene{flex:0 0 34%}#start{max-width:none;grid-template-columns:1fr 1fr;padding:12px 20px;gap:8px 10px}#start>*{grid-column:1/-1}#start h1{font-size:26px;margin:0}#name{grid-column:1}#cars{grid-column:2}#create{grid-column:1}.join{grid-column:2}}
+@media(orientation:landscape) and (max-height:520px){#home #scene{flex:0 0 34%}#start{max-width:none;grid-template-columns:1fr 1fr;padding:12px 20px;gap:8px 10px}#start>*{grid-column:1/-1}#start h1{font-size:26px;margin:0}#name{grid-column:1}#create{grid-column:1}.join{grid-column:2}}
 
 .join .main{width:auto;min-height:48px;padding:0 22px}
 .invited .join{order:-1}.invited h1{order:-3}.invited label[for=name]{order:-2}.invited .who-row{order:-2}.invited #err{order:-1}
 @media(max-width:340px){#colors{grid-template-columns:repeat(4,1fr)}}
 @media(max-height:700px){#messages .top{order:-2}#messages #help{order:-1}
 #drive.busy #alert.info,#drive.busy #alert.back,#drive.calling #talking{display:none}}
-@media(orientation:landscape) and (max-height:520px){#create{grid-column:1}#start #history{grid-column:2}.invited #cars{order:-2}}
-
+@media(orientation:landscape) and (max-height:520px){#create{grid-column:1}#start #history{grid-column:2}}
 
 /* Onglets, carte principale et bandeau d'arrivée */
 footer{display:block;padding:0;border-top:0;background:none;box-shadow:none;z-index:1;pointer-events:none}footer>*{pointer-events:auto}
@@ -221,7 +218,6 @@ footer.far #panel{border-color:var(--red)}
 @media(max-width:350px){#tabs button{font-size:13px}.now{gap:8px}#eta b{font-size:22px}#eta span{font-size:14px}.acts button{font-size:14px}}
 @media(orientation:landscape) and (max-height:520px){footer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;background:var(--panel);border-right:4px solid var(--rose);overflow-y:auto}#panel{border:0;box-shadow:none;padding-block:8px;gap:8px}#strip{display:none}#tabs button{min-height:52px}#credit{left:calc(min(380px,50%) + 8px);bottom:4px}.page{left:min(380px,50%);bottom:0}.paged #alert,#ears,.paged #ears{left:calc(min(380px,50%) + 12px);bottom:12px}}
 
-
 /* Profil, amis, messages, classement, virages */
 .face{width:100%;height:100%;display:block;object-fit:cover;fill:initial;stroke:initial;stroke-width:initial}
 button svg.face{width:100%;height:100%;stroke:none;fill:none}
@@ -251,7 +247,7 @@ button:has(>.badge){position:relative}.count{font:700 13px/22px Lexend,sans-seri
 .paged #turn{display:none}
 #helpToo{background:#e0213f;border:0}
 @media(max-height:700px) and (orientation:portrait),(max-height:520px){#drive.busy #turn{display:none}}
-@media(orientation:landscape) and (max-height:520px){.who-row{grid-column:1!important}#start .trio{grid-column:1/-1}#start #cars{grid-row:auto}}
+@media(orientation:landscape) and (max-height:520px){.who-row{grid-column:1!important}#start .trio{grid-column:1/-1}}
 .who-row #name{grid-column:2}#pill b{display:none}
 @media(max-height:620px) and (orientation:portrait){#scene{min-height:96px!important;flex-basis:96px!important}}
 
@@ -321,16 +317,10 @@ h2{font-weight:750}
 #start label{color:#e6e9f6;font-weight:500}#start p{color:#cfd5ea}
 #start input,#start button:not(.main,.link,.me-face,#colors button){background:#1b2142d9;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px #ffffff24}
 #start input{border-color:transparent}
-#cars{gap:10px}#start #cars button{min-height:78px;padding:0;border-radius:20px;overflow:hidden}
-#start #cars [aria-checked=true]{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 45%,#1b2142),#1b2142e6);box-shadow:inset 0 0 0 2px var(--c),0 8px 24px #0006}
+
 #colors span{border:2px solid #fff3;box-shadow:inset 0 -5px 8px #0003,inset 0 3px 5px #ffffff73;width:30px;height:30px}#colors [aria-checked=true] span{box-shadow:inset 0 -5px 8px #0003,inset 0 3px 5px #ffffff73,0 0 0 3px #0d1022,0 0 0 6px #fff}
 
-/* Véhicules : image blanche multipliée par la couleur choisie */
-.veh{display:block;background:var(--m) center/contain no-repeat,var(--c,#fff);background-blend-mode:multiply;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
-.v-auto{--m:url(img/v-auto.webp?v=1)}.v-van{--m:url(img/v-van.webp?v=1)}.v-moto{--m:url(img/v-moto.webp?v=1)}.v-scoot{--m:url(img/v-scoot.webp?v=1)}
-.t-auto{--m:url(img/t-auto.webp?v=2)}.t-van{--m:url(img/t-van.webp?v=2)}.t-moto{--m:url(img/t-moto.webp?v=1)}.t-scoot{--m:url(img/t-scoot.webp?v=1)}
-#cars .veh{width:min(92%,96px);height:68px;margin:auto}#cars [aria-checked=false] .veh{--c:#dfe4f5}
-.car.me{width:84px;height:84px;display:grid;place-items:center}.car.me .veh{width:72px;height:72px;position:relative}
+.car.me{width:84px;height:84px;display:grid;place-items:center}
 .car.me i{position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 60%,transparent),color-mix(in srgb,var(--c) 22%,transparent) 62%,transparent)}
 
 /* Personnages */
@@ -400,8 +390,8 @@ progress{border:0;height:10px;border-radius:99px;background:#ffffff1f}progress::
 #pick{border:0;border-radius:28px 28px 0 0}#leave{background:none;box-shadow:none}
 .place{font:650 14px/1.15 var(--num)}
 @media(max-height:620px) and (orientation:portrait){#start{padding-top:14vh}#speed{width:62px;height:62px}#speed b{font-size:22px}.acts button{min-height:62px}.acts .i3{width:30px;height:30px}#panel{padding-top:10px}}
-@media(max-width:350px){.acts button,#tabs button{font-size:12px}#eta b{font-size:20px}#eta span{font-size:12.5px}#start #cars button{min-height:64px}#cars .veh{height:52px}}
-@media(orientation:landscape) and (max-height:520px){#home::before{background:linear-gradient(90deg,#0d102200 10%,#0d1022e0 46%)}#start{margin-left:auto;width:62%;max-width:620px;min-height:100%;padding:14px 22px;align-content:center}footer{background:#11152b;border:0}#panel{border-radius:0;background:none}.acts button{min-height:60px}.acts .i3{width:28px;height:28px}#start #cars button{min-height:52px}#cars .veh{height:46px}}
+@media(max-width:350px){.acts button,#tabs button{font-size:12px}#eta b{font-size:20px}#eta span{font-size:12.5px}}
+@media(orientation:landscape) and (max-height:520px){#home::before{background:linear-gradient(90deg,#0d102200 10%,#0d1022e0 46%)}#start{margin-left:auto;width:62%;max-width:620px;min-height:100%;padding:14px 22px;align-content:center}footer{background:#11152b;border:0}#panel{border-radius:0;background:none}.acts button{min-height:60px}.acts .i3{width:28px;height:28px}}
 @media(min-width:760px) and (min-height:521px){#home::before{background:linear-gradient(90deg,#0d102200 25%,#0d1022e6 62%)}#start{margin:0 0 0 auto;width:46%;max-width:560px;min-height:100%;align-content:center;padding:32px 48px}}
 #how ol{margin:0;padding-left:24px;display:grid;gap:12px;font-size:17px;line-height:1.4}#install,#install2{color:#ffd27a}
 @media(display-mode:standalone){#home{padding-top:env(safe-area-inset-top)}}
@@ -426,7 +416,7 @@ progress{border:0;height:10px;border-radius:99px;background:#ffffff1f}progress::
 #view{width:54px;height:54px;padding:0;display:grid;place-items:center}
 #sum{background:none;box-shadow:none;padding:0;min-height:44px;width:100%;text-align:left;font-weight:inherit}
 #inviteNow{width:100%}
-#mycar{background:#1b2142d9;border-radius:22px;padding:0 14px}#mycar summary{display:flex;align-items:center;gap:14px;min-height:64px;cursor:pointer;list-style:none}#mycar summary::-webkit-details-marker{display:none}#mycar summary::after{content:"Changer";margin-left:auto;color:var(--soft);font-size:15px}#mycar[open] summary::after{content:"Fermer"}#mycar[open]{padding-bottom:14px}#mycar #colors{margin-top:12px}#carNow .veh{height:46px}
+
 @media(max-height:760px) and (orientation:portrait){#start{padding-top:20vh}}
 @media(max-height:620px) and (orientation:portrait){#start{padding-top:8vh}#start h1{font-size:28px}}
 @media(orientation:landscape) and (max-height:520px){#start h1{font-size:26px}.acts button{min-height:72px}}
@@ -434,7 +424,7 @@ progress{border:0;height:10px;border-radius:99px;background:#ffffff1f}progress::
 #start h1{text-wrap:balance}@media(max-width:350px){#start .trio button{font-size:11px}}
 @media(orientation:portrait){#scene{-webkit-mask-image:linear-gradient(#000 62%,#0000 96%);mask-image:linear-gradient(#000 62%,#0000 96%)}}
 #start h1{font-size:clamp(28px,8.8vw,46px)}
-#carNow{display:block;width:74px;height:46px;flex:none}#carNow .veh{width:100%;height:100%}
+
 #start h1{font-size:clamp(24px,7.9vw,46px)}
 #sum{min-height:34px;margin-bottom:0}
 
@@ -503,17 +493,15 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 .ico .i{color:#fff!important}
 
 /* Voiture à l'échelle de la carte */
-.car.me{width:46px;height:46px}.car.me .veh{width:40px;height:40px}.car.me i{inset:0}
-.t-auto{--r:url(img/r-auto.webp?v=1)}.t-van{--r:url(img/r-van.webp?v=1)}.t-moto{--r:url(img/r-moto.webp?v=1)}.t-scoot{--r:url(img/r-scoot.webp?v=1)}
-/* En relief : planche de 6 × 4 vues ; le sol sous la voiture est aux 62 % de la hauteur. */
-.car.me.up .veh{width:88px;height:88px;margin:-21px;translate:0 -10.5px;background:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat,var(--c,#fff);-webkit-mask:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat;mask:var(--r) calc(var(--x,0)*20%) calc(var(--y,0)*33.333%)/600% 400% no-repeat;background-blend-mode:multiply}.car.me.up i{transform:scale(1.25,.75)}
-.car.me.up::before{content:'';position:absolute;inset:0;margin:auto;width:26px;height:62px;border-radius:9px;background:#000c;filter:blur(3px);transform:scaleY(.59) rotate(var(--a,0deg))}.car.me.up:has(.t-moto,.t-scoot)::before{width:13px;height:58px}
+.car.me{width:46px;height:46px}.car.me i{inset:0}
+.car.me.up i{transform:scale(1.25,.75)}
+.car.me.up::before{content:'';position:absolute;inset:0;margin:auto;width:26px;height:62px;border-radius:9px;background:#000c;filter:blur(3px);transform:scaleY(.59) rotate(var(--a,0deg))}.car.me.up:has(.two)::before{width:13px;height:58px}
 /* Seul au volant : rien que la carte et la recherche */
 .boot #start>*:not(h1,#err){display:none}
 .solo :is(.pills,#talk,#chat,#report,#helpToo,.among,#list){display:none}
 .solo #p-convoi>*:not(h2,#soloBox){display:none}#drive:not(.solo) #soloBox{display:none}
 #soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try){display:none}
-.page #mycar{background:#1b2142d9;padding:0 14px}.page #mycar summary::after{content:"Changer";transform:none;border:0;width:auto;height:auto;margin:0 0 0 auto;color:var(--soft);font-size:15px;font-weight:500}.page #mycar[open] summary::after{content:"Fermer"}
+
 #drive.busy :is(#tools,#speed){display:none}
 #goto span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #helpToo,#help{padding-inline:20px;font-size:17px}
@@ -689,3 +677,25 @@ html{touch-action:pan-x pan-y}
 .crown{animation:land .55s .85s cubic-bezier(.2,1.5,.4,1) backwards,sway 3.6s 1.6s ease-in-out infinite}#hubSteps .spark{animation:spark 1s 1.05s ease-out 2}
 #hubList li{animation:drop .3s ease-out backwards}#hubList li:nth-child(2){animation-delay:.04s}#hubList li:nth-child(3){animation-delay:.08s}#hubList li:nth-child(n+4){animation-delay:.12s}#hubList:has(li).still li{animation:none}
 @keyframes drop{from{opacity:0;transform:translateY(14px)}}@keyframes shine{25%,to{transform:translateX(110%)}}@keyframes land{from{opacity:0;transform:translateY(-34px) rotate(-18deg)}}@keyframes sway{0%,to{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}@keyframes spark{0%{opacity:1;transform:rotate(var(--t)) translateX(34px) scale(.4)}to{opacity:0;transform:rotate(var(--t)) translateX(74px) scale(1.5)}}}
+
+/* Garage */
+.thumb{display:block;width:100%;height:auto;aspect-ratio:168/106}
+.car.me .veh{position:relative;width:50px;height:50px;margin:-5px}
+.car.me.up .veh{width:88px;height:88px;margin:-21px;translate:0 -10.5px} /* le sol sous la voiture est aux 62 % de la hauteur */
+#mycar{display:flex;align-items:center;gap:14px;min-height:68px;padding:4px 16px 4px 10px;text-align:left;font-size:17px}#mycar::after{content:"Changer";margin-left:auto;color:var(--soft);font-size:15px;font-weight:500}
+#mycar small{display:block;color:var(--soft);font-size:14px;font-weight:500}:is(#carNow,#carRow){width:84px;flex:none}#carRow{width:62px;margin:-6px 0}
+#garage{gap:12px}#garageStage{position:relative;margin:0 -18px;background:radial-gradient(70% 26% at 50% 82%,#ff4d8d55,transparent),linear-gradient(#2a1a4f,#7a2a6b 46%,#ff7a59 66%,#1c1336 66.5%,#0f0c22);overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#garageStage::before{content:'';position:absolute;left:50%;bottom:9%;width:74%;height:20%;translate:-50%;border-radius:50%;background:radial-gradient(closest-side,#000c,#0006 60%,transparent)}
+#garageName{position:absolute;left:20px;top:12px;z-index:1;font-size:26px;font-weight:800;text-shadow:0 2px 12px #0009}
+#turner{transition:opacity .15s;display:block;position:relative;width:min(100%,460px);height:auto;max-height:44vh;object-fit:contain;aspect-ratio:420/264;margin:auto;cursor:grab;touch-action:pan-y}
+#turner.soon{opacity:0}
+#garage.locked #turner{filter:brightness(.62) saturate(.8)}
+#garageCars{display:flex;gap:10px;overflow-x:auto;margin:0 -18px;padding:4px 18px 8px;scroll-snap-type:x proximity;scrollbar-width:none}#garageCars::-webkit-scrollbar{display:none}
+#garageCars button{position:relative;flex:0 0 112px;padding:6px 6px 8px;background:#1b2142;border-radius:18px;font-size:14px;line-height:1.2;display:grid;justify-items:center;scroll-snap-align:center;box-shadow:inset 0 0 0 1px #ffffff1f}
+#garageCars [aria-checked=true]{background:linear-gradient(#4a2a6e,#2a1f52);box-shadow:inset 0 0 0 2.500px #ff8a5c}#garageCars .i{display:none}#garageCars .shut .i{display:block;position:absolute;right:8px;top:8px;width:18px;height:18px;color:#ffd977}#garageCars .shut .thumb{filter:brightness(.5)}
+#paints{display:grid;grid-template-columns:repeat(11,1fr)}#paints button{background:none;border:0;box-shadow:none;padding:0;min-height:48px;min-width:0;display:grid;place-items:center}#paints span{width:min(26px,90%);aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1.500px #ffffff59}#paints [aria-checked=true] span{box-shadow:0 0 0 2.500px #151a36,0 0 0 5px #fff}
+#garageGet:not([hidden]){display:grid;gap:8px}#garageGet small{color:var(--soft);font-size:14px}#garageBar{width:100%;height:10px;border:0;border-radius:9px;overflow:hidden;background:#0c1024;appearance:none;-webkit-appearance:none}#garageBar::-webkit-progress-bar{background:#0c1024}#garageBar::-webkit-progress-value{background:linear-gradient(90deg,#ff5c8d,#ffb63d);border-radius:9px}#garageBar::-moz-progress-bar{background:linear-gradient(90deg,#ff5c8d,#ffb63d)}
+#garage fieldset{display:block;margin:0;flex:none}#garage #colors{display:grid;grid-template-columns:repeat(8,1fr)}@media(min-height:560px){#garageOk:not(:disabled){position:sticky;bottom:0;z-index:2;box-shadow:0 0 0 8px #141a36}}#garageOk:disabled{background:#2b3360;color:#c5cbe6;opacity:1}#garageNote:empty{display:none}#personCar{display:flex;align-items:center;gap:12px;margin:0;font-size:16px}#personCar[hidden]{display:none}#personCar .thumb{width:104px}
+#list .ride{width:64px;flex:none;margin:-6px 0}@media(max-width:380px){#list .ride{width:46px;margin-inline:-12px -8px}}@media(max-width:340px){#list .ride{display:none}#paints{grid-template-columns:repeat(6,1fr)}}
+@media(max-height:520px){#turner{max-height:40vh;width:auto}#garage{max-width:640px}}
+@media(prefers-reduced-motion:no-preference){#garage.won #garageStage{animation:won 1.4s ease-out}@keyframes won{0%{filter:brightness(2.4) saturate(.4)}35%{filter:brightness(1.350)}100%{filter:none}}}

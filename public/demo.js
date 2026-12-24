@@ -46,7 +46,7 @@ export class Demo {
     const members = this.cars.filter(c => c.from <= this.t).map(c => {
       const a = this.point(c.s - 14), b = this.point(c.s + 14), p = this.point(c.s);
       const heading = (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
-      return { id: c.id, name: c.name, car: c.car, color: c.color, skin: c.skin, ...(c.sos && { sos: c.sos }), lon: p.lon, lat: p.lat, speed: c.v, heading, age: 0, online: true };
+      return { id: c.id, name: c.name, car: c.car, model: c.model, paint: c.paint, color: c.color, skin: c.skin, ...(c.sos && { sos: c.sos }), lon: p.lon, lat: p.lat, speed: c.v, heading, age: 0, online: true };
     });
     this.on.state({ code: this.code, me: 'moi', lead: this.lead, limit: this.max, meet: this.meet ?? null, dest: this.dest ?? null, hazards: this.hazards, vote: this.vote ? { ...this.vote, left: (this.vote.end - this.t) * 1000 } : null, clock: this.t * 1000 * SPEEDUP, members });
   }
