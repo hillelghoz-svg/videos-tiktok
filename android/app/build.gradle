@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+// Clé de signature : jamais dans ce dépôt (il est public). Voir README, « Application Android ».
+def cle = System.getenv('RALLYPOTE_CLE')
+android {
+    namespace = 'com.rallypote.app'
+    compileSdk = 36
+    defaultConfig { applicationId = 'com.rallypote.app'; minSdk = 26; targetSdk = 36; versionCode = 1; versionName = '1.0' }
+    buildFeatures { buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    signingConfigs { if (cle) envoi { storeFile = file(cle); storePassword = System.getenv('RALLYPOTE_PASSE'); keyAlias = 'rallypote'; keyPassword = System.getenv('RALLYPOTE_PASSE') } }
+    // Pour essayer un serveur sur l'ordinateur : gradle assembleDebug -Psite=http://localhost:8080/ puis adb reverse tcp:8080 tcp:8080
+    buildTypes { debug { buildConfigField 'String', 'SITE', "\"${project.findProperty('site') ?: 'https://rallypote.com/'}\"" }
+        release { buildConfigField 'String', 'SITE', '"https://rallypote.com/"'; minifyEnabled = false; if (cle) signingConfig = signingConfigs.envoi } }
+    testOptions { unitTests { includeAndroidResources = true } }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

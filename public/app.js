@@ -13,6 +13,8 @@ import { Trip, recover, usual, trips, forget, time, title, publicTitle, poster, 
 import { inFrance } from './france.js';
 import { helpSheet, opinionSheet } from './aide.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
+import { natif, dire, quand, fond } from './natif.js';
+import { musique } from './musique.js';
 import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
 import { agreed, accept, consent, forget as noAccord } from './accord.js';
@@ -370,10 +372,10 @@ function onState(s, local) {
       else if (p === me) say(`Tu n’es plus avec ${old.members.find(x => x.id === was)?.name ?? 'cette voiture'}`, 'info', 'ton téléphone redit les virages'); else if (was === s.me) say(`${p.name} n’est plus avec toi`, 'info', '', '');
     }
     if (s.ready && !old.ready && !s.ready.ok.includes(s.me)) { chime('info'); speech(`${nameOf(s.ready.ok[0])} demande si tout le monde est prêt`); }
-    if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`); }
+    if (s.vote && !old.vote && s.vote.by !== s.me) { chime('info'); speech(`${nameOf(s.vote.by)} propose un arrêt : ${STOPS[s.vote.k]}`); if (fond) dire({ t: 'alerte', titre: `${nameOf(s.vote.by)} propose un arrêt`, texte: 'Touche pour répondre.' }); }
   }
   for (const p of s.members) {
-    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); lastWord = performance.now(); } else if (!first) { red = 0; alerts.drop(i => i.type !== 'danger'); } } else if (!p.sos && helped.delete(p.id) && p !== me && !first) over(p, going.get(old.members.find(x => x.id === p.id)?.sos?.n));
+    if (p.sos && !helped.has(p.id)) { helped.add(p.id); if (p !== me) { for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); chime('far'); try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {} speech(`${p.name} a besoin d'aide`, true); if (fond) dire({ t: 'alerte', titre: `${p.name} a besoin d’aide`, texte: 'Touche pour voir où.' }); lastWord = performance.now(); } else if (!first) { red = 0; alerts.drop(i => i.type !== 'danger'); } } else if (!p.sos && helped.delete(p.id) && p !== me && !first) over(p, going.get(old.members.find(x => x.id === p.id)?.sos?.n));
     if (p === me && p.sos && !first) for (const id of p.sos.coming ?? []) if (!old.members.find(q => q.id === s.me)?.sos?.coming?.includes(id)) speech(`${nameOf(id)} arrive`, true);
   }
   if (me && live(me)) {
@@ -679,6 +681,7 @@ function paint() {
   $('sum').firstChild.textContent = calls.length ? (calls.includes(me) ? 'Tu as demandé de l’aide' : `${calls[0].name} a besoin d'aide`) : !others.length ? "Tu es seul pour l'instant" : out.length ? (out.length > 1 ? `${out.length} ont décroché` : out[0] === me ? 'Tu as décroché' : `${out[0].name} a décroché`) : others.some(p => !live(p)) ? 'Il manque du monde' : 'Groupe au complet';
   const my = there ? null : eta(me);
   if (my) { const total = startOf(`${s.code}${s.dest?.lat},${s.dest?.lon}`, my.left); $('way').value = Math.max(0, Math.min(1, 1 - my.left / Math.max(total, my.left, 1))); }
+  $('stop').hidden = solo && !s.dest && !demo; tellPhone(s, my);
   $('way').hidden = !my; $('eta').hidden = !my; $('goto').hidden = !!my;
   if (my) { const c = $('eta').classList; write($('etaAt'), hour(my.at)); write($('etaKm'), km(my.left)); write($('etaMin'), lasts(my.at - Date.now())); c.toggle('long', my.at - Date.now() > 36e5); }
   else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.noRoute ? 'Itinéraire indisponible' : lead?.lat == null ? `${lead?.name ?? 'Chef'}\nsans GPS` : 'Calcul de l’itinéraire…') : picks ? 'Où va-t-on ?' : `${lead?.name ?? 'Le chef'}\nchoisit`);
@@ -763,7 +766,7 @@ function say(text, type, more, spoken, still) {
   if (words(more)) lastSaid = { at: performance.now(), words: () => { const s = still?.(); return s === false ? null : words(typeof s === 'string' ? s : more); } };
   if (type === 'far') red = performance.now() + 7000;
   latest = alerts.push({ text, type, more, still, mine: touched, role: /^Tu (fermes la route|es le (nouveau chef|bras droit))/.test(text) });
-  if (IMPORTANT.includes(type)) { try { navigator.vibrate?.([200, 100, 200]); } catch {} }
+  if (IMPORTANT.includes(type)) { try { navigator.vibrate?.([200, 100, 200]); } catch {} if (fond) dire({ t: 'alerte', titre: text, texte: more ?? '' }); }
   chime(type);
 }
 function chime(type) {
@@ -1231,15 +1234,15 @@ $('ask').addEventListener('click', () => {
 });
 $('earsOff').addEventListener('click', () => { pending = null; ears.stop(); hideEars(); });
 const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 'Avec le bouton'); const on = ears.free; $('hands').setAttribute('aria-checked', on); $('hands').textContent = on ? 'Activé' : 'Désactivé'; };
-function hands(on) { if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands(); }
+function hands(on) { if (on && natif) return void write($('handsText'), 'Dans l’application Android, appuie sur le bouton du copilote : l’écoute en continu ferait sonner ton téléphone sans arrêt.'); if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands(); }
 $('hands').addEventListener('click', () => { hands(!ears.free); store('mainslibres', ears.free ? '1' : ''); });
 paintHands();
 // Proposé une seule fois, à l'arrêt, à quelqu'un qui vient de se servir du copilote.
 function offerHands() {
-  if (demo || solo || !state || ears.free || load('copilotevu', '') === '2' || load('mainslibres', '-') !== '-' || (myself()?.speed ?? 0) > 1.5) return;
+  if (natif || demo || solo || !state || ears.free || load('copilotevu', '') === '2' || load('mainslibres', '-') !== '-' || (myself()?.speed ?? 0) > 1.5) return;
   store('copilotevu', '2'); setTimeout(() => { if (!state || ears.free) return; say('Copilote mains libres ?', 'info', 'il écoute alors en continu ; réglable dans Menu', ''); act('Activer', () => { hands(true); store('mainslibres', ears.free ? '1' : ''); }); }, 7500);
 }
-function christen() { rebaptize(pilot()); if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
+function christen() { rebaptize(pilot()); if (natif) hands(true); else if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
 $('pilotForm').addEventListener('submit', e => {
   e.preventDefault(); $('pilotName').blur();
   const n = $('pilotName').value.replace(/[^\p{L} '’-]/gu, '').replace(/\s+/g, ' ').trim(), bad = n ? fitName(n) : null;
@@ -1436,7 +1439,39 @@ $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = butto
 function tones() { for (const b of $('timbres').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === timbre()); }
 tones();
 $('drop').addEventListener('click', () => { link?.drop(); show('carte'); });
-twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; const crew = demo || solo ? [] : state?.members.filter(p => p.id !== state.me && p.online) ?? []; const code = crew.length && state.code; crew.length ? part(link, ws => farewell(ws, crew)) : link.leave(); quit('', true); if (code) comeBack(code); });
+const goodbye = () => { if (!link) return; const crew = demo || solo ? [] : state?.members.filter(p => p.id !== state.me && p.online) ?? []; const code = crew.length && state.code; crew.length ? part(link, ws => farewell(ws, crew)) : link.leave(); quit('', true); if (code) comeBack(code); };
+twice($('leave'), 'Appuie encore pour terminer', goodbye);
+// Quitter depuis la carte : une fiche, pas de second appui à deviner. Le choix le plus courant est en premier.
+$('stop').addEventListener('click', () => {
+  if (!link || !state) return; const crew = !demo && !solo && state.members.length > 1, chief = state.lead === state.me;
+  write($('stopYes'), solo || demo ? 'Terminer le trajet' : 'Quitter le groupe');
+  write($('stopNote'), calling() ? 'Ton appel à l’aide s’arrêtera aussi.' : crew ? 'Les autres continuent sans toi. Ta position s’arrête tout de suite.' : solo ? 'Ton trajet est gardé dans Mes trajets.' : '');
+  $('stopAll').hidden = !crew || !chief || !!state.ends?.over; $('stopRoute').hidden = !state.dest || !able(); $('stopBox').showModal();
+});
+const stopping = (id, f) => $(id).addEventListener('click', () => { $('stopBox').close(); f(); });
+stopping('stopYes', goodbye); stopping('stopNo', () => {}); stopping('stopAll', () => post({ t: 'finish' })); stopping('stopRoute', () => $('destOff').click()); stopping('stopOff', shutdown);
+$('music').addEventListener('click', musique); $('music2').addEventListener('click', musique);
+/* Application Android */
+// Éteindre : on quitte le groupe, on range le trajet, puis Android ferme tout (GPS, notification, page).
+function shutdown() {
+  const l = link; l?.leave(); if (l) quit(); const end = Date.now() + 2500;
+  (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); dire({ t: 'fini' }); })();
+}
+if (natif) {
+  $('stopOff').hidden = $('off').hidden = false; twice($('off'), 'Appuie encore pour éteindre', shutdown); quand('eteindre', shutdown);
+  quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.halt(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
+  quand('mini', m => { if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
+  quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else dire({ t: 'reduire' }); });
+  // La musique baisse pendant qu'une voix parle.
+  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0; if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
+}
+// Texte de la notification permanente ; `seul` : rien à suivre, Android peut éteindre de lui-même après un long arrêt.
+let told2 = '';
+function tellPhone(s, my) {
+  if (!natif || demo) return; const n = s.members.length, bits = [!solo && (n > 1 ? `Groupe de ${n}` : 'Groupe ouvert'), my && `arrivée vers ${hour(my.at)}`].filter(Boolean).join(', ');
+  const m = { t: 'etat', titre: s.dest ? `En route vers ${s.dest.name}` : solo ? 'Rallypote est allumé' : 'Tu roules avec ton groupe', texte: bits || 'Le GPS continue. Touche pour revenir.', seul: solo && !s.dest }, k = JSON.stringify(m);
+  if (k !== told2) { told2 = k; dire(m); }
+}
 // Parti par erreur : dix minutes pour revenir.
 function comeBack(code) { const b = $('rejoin'); b.hidden = false; const t = setTimeout(() => { b.hidden = true; }, 600_000); b.onclick = () => { clearTimeout(t); $('code').value = code; enter('join'); }; }
 $('leave').addEventListener('click', e => { if (calling() && e.currentTarget.classList.contains('sure')) e.currentTarget.textContent = 'Arrêter ton appel et quitter ?'; });
@@ -1445,7 +1480,7 @@ addEventListener('popstate', () => {
   if (!link || linked()) return; // un lien touché n'est pas un retour : « hashchange » s'en occupe
   history.pushState(null, '', location.href);
   const top = [...document.querySelectorAll('dialog[open]')].at(-1);
-  if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else say(solo ? 'Pour quitter, ouvre Menu' : 'Pour quitter, ouvre Groupe', 'info', solo ? 'puis Terminer le trajet' : 'puis Quitter le groupe', '');
+  if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else $('stop').hidden ? say('Pour quitter, ouvre Menu', 'info', 'puis Terminer le trajet', '') : $('stop').click();
 });
 $('invite').addEventListener('click', async () => {
   if (!state) return;

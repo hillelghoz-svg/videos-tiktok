@@ -2,6 +2,7 @@
 // L'ancienne adresse les confie à la nouvelle dans la partie du lien après « # », qui n'est jamais envoyée au serveur.
 const OLD = 'https://gps-entre-amis.onrender.com', MAX = 1_400_000;
 
+import './natif.js'; // avant tout : dans l'application Android, il remplace ce que la vue ne sait pas faire
 // À l'arrivée : importé en premier par app.js, donc avant que quiconque lise les réglages.
 // Seul un lien ouvert depuis l'ancienne adresse est accepté : sinon, on pourrait faire ouvrir à quelqu'un le compte d'un autre.
 export let moved = false; // vient d'arriver de l'ancienne adresse avec son compte

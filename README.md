@@ -54,3 +54,16 @@ Les kilomètres sont comptés par le serveur : au plus 162 km/h et 1 000 km par 
 Rien ne part tout seul : `autoDeployTrigger: off`. Lancer `npm test`, pousser, puis déployer à la main depuis Render.
 
 En cas de problème : Render, service, « Events », choisir le dernier déploiement qui marchait, « Rollback ». Les groupes ouverts se retrouvent seuls grâce au billet de chaque téléphone. La base n'est pas touchée : un changement de table doit donc rester lisible par la version d'avant. Le trafic du mois est affiché dans `/moderation`.
+
+## Application Android
+
+Le dossier `android/` contient l'application Android (Java, sans bibliothèque). Elle affiche rallypote.com : une mise en ligne du site met donc aussi l'application à jour, sans repasser par le Play Store. Elle ajoute ce qu'un site ne peut pas faire :
+
+- `RouteService` garde GPS, réseau et groupe en vie quand l'application est réduite ou l'écran éteint, avec une notification permanente et son bouton « Éteindre » ;
+- `MainActivity` montre la petite carte par-dessus les autres applications (« picture-in-picture ») ;
+- `Musique` commande le lecteur déjà ouvert (Spotify, Deezer…). Le titre et la pochette demandent l'accès aux notifications, facultatif ; `Oreille` est vide exprès, aucune notification n'est lue ;
+- `Page` tient la page et le pont : la page envoie `{ t: … }` par `RallypoteNatif.dire`, le téléphone répond par `natifRecoit({ e: … })`. Le pendant côté site est `public/natif.js`. Un message inconnu est ignoré des deux côtés : le site peut avancer plus vite que l'application installée.
+
+Compiler : `cd android && gradle assembleRelease` (JDK 17 ou plus, SDK Android 36). Signature : `RALLYPOTE_CLE` (chemin du fichier de clé) et `RALLYPOTE_PASSE`, jamais dans ce dépôt, qui est public. Avec la clé, définir sur le serveur `ANDROID_PAQUET=com.rallypote.app` et `ANDROID_EMPREINTES` (empreintes SHA-256) pour que les invitations s'ouvrent dans l'application.
+
+Play Store : déclarer les services au premier plan « position » et « micro » avec une vidéo, l'accès à la position exacte, et l'usage de l'accès aux notifications.

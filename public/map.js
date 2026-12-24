@@ -1,4 +1,5 @@
 /* global maplibregl */
+import { fond } from './natif.js';
 import { icon, car } from './icons.js';
 import { metres } from './logic.js';
 // Carte : fond, voitures, caméra.
@@ -99,7 +100,7 @@ export class CarMap {
     const parts = [[box, 'h'], [document.querySelector('footer'), 'foot'], [document.querySelector('header'), 'head']], read = () => { for (const [el, k] of parts) this.size[k] = k === 'h' ? el.clientHeight : el.offsetHeight; this.size.w = box.clientWidth; };
     read(); this.eye = new ResizeObserver(read); for (const [el] of parts) this.eye.observe(el, { box: 'border-box' });
     let prev = performance.now();
-    const frame = n => { this.raf = requestAnimationFrame(frame); this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
+    const frame = n => { this.raf = requestAnimationFrame(frame); if (!fond) this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
     this.raf = requestAnimationFrame(frame);
   }
   // En relief ou à plat : réglage du menu, appliqué même si le téléphone réduit les animations (fréquent en économie de batterie).

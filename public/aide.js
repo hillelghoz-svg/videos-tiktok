@@ -1,4 +1,5 @@
 // Deux fiches : « Comment ça marche » et « Un problème, une idée ? ». Dans la page, pour ne pas quitter la carte des autres.
+import { natif } from './natif.js';
 import { line } from './icons.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -7,14 +8,15 @@ function sheet(id, title) {
   const d = el('dialog'), top = el('div', 'top'), h = el('h2', '', title), x = button('', () => {}, 'x'), box = el('div', 'help-box'); h.id = id + 'T'; d.id = id; d.setAttribute('aria-labelledby', h.id); x.setAttribute('aria-label', 'Fermer');
   top.append(h, x); d.append(top, box); document.body.append(d); return box;
 }
-const LEGEND = [['parler', 'Parler', 'Garde le doigt dessus, parle, relâche.'], ['casque', 'Salon', 'Discuter sans tenir de bouton.'], ['copilote', 'Copilote', 'Pose ta question à la voix.'], ['message', 'Dire au groupe', 'Un mot rapide, ou proposer un arrêt.'], ['attendez', 'Attendez-moi', 'Le groupe sait que tu es derrière.'], ['signaler', 'Signaler', 'Un danger sur la route.'], ['tout', 'Son', 'Tout entendre, l’important, ou rien.']];
+const LEGEND = [['parler', 'Parler', 'Garde le doigt dessus, parle, relâche.'], ['casque', 'Salon', 'Discuter sans tenir de bouton.'], ['copilote', 'Copilote', 'Pose ta question à la voix.'], ['message', 'Dire au groupe', 'Un mot rapide, ou proposer un arrêt.'], ['attendez', 'Attendez-moi', 'Le groupe sait que tu es derrière.'], ['signaler', 'Signaler', 'Un danger sur la route.'], ['musique', 'Musique', 'Spotify, Deezer ou un autre.'], ['sortir', 'Quitter', 'Terminer la course.'], ['tout', 'Son', 'Tout entendre, l’important, ou rien.']];
 const ASKED = [
   ['Inviter mes amis', 'Groupe, puis Inviter des amis. Ils touchent le lien et écrivent leur prénom.'],
   ['Qui voit ma position ?', 'Ton groupe seulement. Ça s’arrête dès que tu quittes le groupe.'],
-  ['On ne me voit pas', 'Garde Rallypote ouvert, écran allumé. Vérifie que la position est autorisée.'],
+  ['On ne me voit pas', natif ? 'Vérifie que la position est autorisée, et que la notification Rallypote est là.' : 'Garde Rallypote ouvert, écran allumé. Vérifie que la position est autorisée.'],
   ['Je n’entends rien', 'Monte le son du téléphone, puis regarde Menu, Son.'],
   ['Le micro ne marche pas', 'Autorise-le pour Rallypote, puis Menu, Son, Essayer mon micro.'],
   ['Qui choisit la route ?', 'Le chef de file, ou son bras droit.'],
+  ['Écouter ma musique', natif ? 'Touche la note de musique sur la carte.' : 'Touche la note de musique sur la carte pour ouvrir Spotify ou un autre service.'],
   ['Changer de téléphone', 'Mon profil, Copier ma clé secrète. Colle-la dans Mon profil sur le nouveau.'],
 ];
 {

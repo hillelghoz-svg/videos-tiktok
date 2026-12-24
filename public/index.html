@@ -50,7 +50,7 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
-    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. Garde Rallypote ouvert à l’écran, sinon il ne te voit plus. <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
+    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. <span class="web">Garde Rallypote ouvert à l’écran, sinon il ne te voit plus.</span><span class="app">Même quand Rallypote est réduit ou l’écran éteint.</span> <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
     <button id="others" type="button" class="link" hidden>Autres choix</button>
     <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
     <div class="trio"><button id="outingsOpen" type="button"><i data-i="sorties"></i>Sorties</button><button id="history" type="button"><i data-i="trajets"></i>Trajets</button><button type="button" data-open="ranking"><i data-i="trophee"></i>Classement</button><button type="button" data-open="friends"><i data-i="amis"></i>Amis<i class="badge count" hidden></i></button></div>
@@ -76,11 +76,13 @@
   </header>
   <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
   <div id="tools">
+    <button id="stop" type="button" aria-label="Quitter la course" hidden><i data-i="sortir"></i></button>
     <button id="waitMe" type="button" aria-label="Attendez-moi" hidden><i data-i="attendez"></i></button>
     <button id="mute" type="button"></button>
     <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg></button>
+    <button id="music" type="button" aria-label="Musique"><i data-i="musique"></i></button>
     <button id="report" type="button" aria-label="Signaler"><i data-i="signaler"></i></button>
   </div>
   <p id="credit"></p>
@@ -103,6 +105,7 @@
         <button id="chat" type="button"><i data-i="message"></i><span class="sr">Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
     </div>
+    <div id="lecteur" role="group" aria-label="Musique" hidden></div>
     <nav id="tabs" aria-label="Fenêtres">
       <button type="button" data-tab="lieux"><i data-i="lieux"></i><span>Lieux</span></button>
       <button type="button" data-tab="convoi"><i data-i="convoi"></i><span>Groupe</span></button>
@@ -179,6 +182,7 @@
       <fieldset id="timbres"><legend>La voix du GPS</legend></fieldset>
       <fieldset id="micro"><legend>Ton micro ou ton casque</legend><button id="micTry" type="button">Essayer mon micro</button><p id="micNote" class="note" role="status">Trois secondes, à l’arrêt. Tu te réécoutes, rien n’est envoyé.</p><div id="micList" role="group" aria-label="Micro à utiliser" hidden></div></fieldset>
     </details>
+    <button id="music2" type="button">Musique : Spotify, Deezer…</button>
     <details><summary>Carte<small id="sumCarte"></small></summary>
       <fieldset id="colors3"><legend>Couleurs</legend></fieldset>
       <fieldset id="tilt"><legend>Vue</legend></fieldset>
@@ -206,6 +210,7 @@
     <button id="tripsOpen" type="button">Mes trajets</button>
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
     <div id="leaveSolo"><button id="leave" type="button">Terminer le trajet</button></div>
+    <button id="off" type="button" hidden>Éteindre Rallypote</button>
     <p class="law"><a href="regles.html" target="_blank" rel="noopener">Règles</a><a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a><a href="suppression.html" target="_blank" rel="noopener">Supprimer mes données</a></p>
     <button id="opinion" type="button" hidden>Un problème, une idée ?</button>
     <p class="note">Les voix du GPS sont des voix de synthèse. <span id="version"></span></p>
@@ -217,13 +222,26 @@
 <dialog id="accord" aria-labelledby="accordT">
   <h2 id="accordT">Avant de rouler</h2>
   <ul>
-    <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.</span></li>
+    <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.<span class="app"> Rallypote utilise ta position même quand l’application est réduite ou l’écran éteint, pour que le guidage et le groupe continuent. Une notification le montre, avec un bouton Éteindre.</span></span></li>
     <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. On te demandera à ce moment-là.</span></li>
     <li><i data-i="amis"></i><span><b>Le respect</b>Pas d’insultes ni de menaces. Au volant, laisse un passager toucher l’écran.</span></li>
   </ul>
   <button id="accordYes" class="main" type="button">J’accepte</button>
   <button id="accordNo" type="button">Pas maintenant</button>
   <p class="note">Dès 15 ans. En touchant J’accepte, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</p>
+</dialog>
+<dialog id="stopBox" aria-labelledby="stopT">
+  <div class="top"><h2 id="stopT">Quitter la course ?</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <p id="stopNote" class="note"></p>
+  <button id="stopYes" class="main" type="button"></button>
+  <button id="stopAll" type="button">Terminer pour tout le monde</button>
+  <button id="stopRoute" type="button">Arrêter seulement le guidage</button>
+  <button id="stopOff" type="button" hidden>Tout éteindre</button>
+  <button id="stopNo" type="button">Rester</button>
+</dialog>
+<dialog id="musique" aria-labelledby="musiqueT">
+  <div class="top"><h2 id="musiqueT">Musique</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="musiqueBox"></div>
 </dialog>
 <dialog id="place" aria-labelledby="placeT">
   <div class="top"><h2 id="placeT">Autoriser ta position</h2><button class="x" type="button" aria-label="Fermer"></button></div>

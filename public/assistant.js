@@ -153,6 +153,7 @@ export function understand(said) {
   return { do: 'unknown', text };
 }
 
+import { fond } from './natif.js';
 const Engine = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 // Écoute. `once` : une demande après appui. `free` : écoute continue du mot « copilote ».
 export class Ears {
@@ -166,7 +167,7 @@ export class Ears {
   stop() { this.open = 0; this.halt(); if (this.free) this.start(); }
   start() {
     clearTimeout(this.timer);
-    if (!Engine || this.rec || (this.paused && !this.open) || document.hidden || (!this.free && !this.open)) return;
+    if (!Engine || this.rec || (this.paused && !this.open) || document.hidden || fond || (!this.free && !this.open)) return;
     const r = this.rec = new Engine();
     r.lang = 'fr-FR'; r.interimResults = true; r.continuous = this.free && !this.open; r.maxAlternatives = 1;
     const born = Date.now();
