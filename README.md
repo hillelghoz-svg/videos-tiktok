@@ -20,6 +20,11 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `trace.js`, `public/guidage.js` : itinéraires allégés, tracé gardé hors réseau, repérage de ceux qui prennent une autre route.
 - `respect.js` : blocage, signalements (90 jours), fermeture du groupe, micro coupé par le chef. `CLE_MODERATION` (16 caractères au moins) ouvre `/moderation` ; `CONTACT` est l'adresse affichée sur `confidentialite`, `regles` et `suppression`. Ces pages doivent rester vraies : les relire à chaque changement de ce qui est gardé ou envoyé.
 - `public/accord.js`, `public/invite.js`, `public/position.js` : premier accord, écran d'invitation, position refusée.
+- `public/annonces.js` : file des annonces à l'écran (aide, danger, perte, info). Tout passe par `say` et `act`.
+- `public/urgence.js` : états d'un appel à l'aide et fiche Urgence. L'appel est numéroté et répété jusqu'à confirmation du serveur.
+- `public/ferme.js` : serre-file. `carpool` (logic.js) : plusieurs téléphones dans une voiture.
+- `public/micro.js` : essai du micro, à l'arrêt.
+- `coquille.js`, `public/sw.js` : copie gardée sur le téléphone. Le serveur calcule la liste et la version ; rien à changer à la main, sauf le `?v=` d'une image ou d'une voix modifiée.
 - `public/bande.js` : merci, affiche du trajet, « On remet ça ».
 - `public/manifest.webmanifest`, `public/sw.js`, `public/install.js` : installation sur l'écran d'accueil. Le serveur est toujours lu d'abord ; les copies ne servent que sans réseau.
 - `public/` : l'application. Sans serveur, elle passe seule en démo (amis simulés Nice → Monaco).
