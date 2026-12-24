@@ -58,16 +58,18 @@ for (const [kind, make] of Object.entries(bases)) {
     await api('me', a.key, { shown: false }); assert.equal((await api('ranking', b.key)).body.top.length, 0);
     ws.close();
   });
-  run('sorties prévues : lien, réponses, code réservé aux participants', async (api, sign) => {
+  run('sorties prévues : lien, réponses, code réservé aux participants', async (api, sign, s) => {
+    const ws = new WebSocket(`ws://localhost:${s.port}/live`); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: 'create', name: 'Ana' }));
+    const CODE = await new Promise(r => ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'in') r(m.code); })); // le code n'est montré que si le groupe existe
     const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')], at = Date.now() + 3600_000;
     assert.equal((await api('outings', a.key, { what: 'plan', title: '', at, place: 'Nice' })).status, 400); assert.equal((await api('outings', a.key, { what: 'plan', title: 'x', at: Date.now() - 9e6, place: 'Nice' })).status, 400);
     const o = (await api('outings', a.key, { what: 'plan', title: 'Balade', at, place: 'Port de Nice', lat: 43.69, lon: 7.28, text: 'Café' })).body; assert.ok(o.own && o.id.length === 16 && o.n === 1);
     const seen = await api('outing?id=' + o.id); assert.equal(seen.status, 200); assert.equal(seen.body.title, 'Balade'); assert.ok(!seen.body.people && !seen.body.code && !seen.body.own);
     assert.equal((await api('outing?id=inconnu')).status, 404); assert.equal((await api('outings')).status, 401);
     const come = (await api('outings', b.key, { what: 'come', id: o.id, answer: 'yes' })).body; assert.equal(come.n, 2); assert.deepEqual(come.people.map(p => p.name), ['Ana', 'Bob']); assert.ok(!come.people.some(p => p.ref));
-    assert.equal((await api('outings', b.key, { what: 'start', id: o.id, code: 'ABCDEFGH' })).status, 400); assert.equal((await api('outings', b.key, { what: 'cancel', id: o.id })).status, 400);
-    assert.equal((await api('outings', a.key, { what: 'start', id: o.id, code: 'ABCDEFGH' })).body.code, 'ABCDEFGH');
-    assert.equal((await api('outings', b.key)).body[0].code, 'ABCDEFGH'); assert.ok(!(await api('outing?id=' + o.id, c.key)).body.code); assert.equal((await api('outings', c.key)).body.length, 0);
+    assert.equal((await api('outings', b.key, { what: 'start', id: o.id, code: CODE })).status, 400); assert.equal((await api('outings', b.key, { what: 'cancel', id: o.id })).status, 400);
+    assert.equal((await api('outings', a.key, { what: 'start', id: o.id, code: CODE })).body.code, CODE);
+    assert.equal((await api('outings', b.key)).body[0].code, CODE); assert.ok(!(await api('outing?id=' + o.id, c.key)).body.code); assert.equal((await api('outings', c.key)).body.length, 0);
     const mine = (await api('outing?id=' + o.id, a.key)).body, ref = mine.people.find(p => p.name === 'Bob').ref; assert.ok(ref);
     assert.equal((await api('outings', a.key, { what: 'out', id: o.id, ref })).body.n, 1); const out = (await api('outing?id=' + o.id, b.key)).body; assert.ok(!out.code && !out.people);
     assert.equal((await api('outings', b.key, { what: 'come', id: o.id, answer: 'yes' })).body.why, 'retire');

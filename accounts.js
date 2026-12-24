@@ -5,7 +5,9 @@ export const body = (req, max) => new Promise((ok, no) => {
   req.on('end', () => { try { const v = JSON.parse(Buffer.from(s, 'latin1').toString('utf8') || '{}'); ok(v && typeof v === 'object' ? v : {}); } catch { no(Object.assign(new Error('illisible'), { code: 400 })); } });
   req.on('error', no);
 });
-export function accounts(store, tooMany, gone = () => {}) {
+export function accounts(store, tooMany, gone = () => {}, convoi = { live: () => true, start: () => {} }) {
+  // Le groupe d'une sortie a pu disparaître : son code ne mène plus à rien, l'organisateur peut en relancer un.
+  const view = o => { if (!o?.code || convoi.live(o.code)) return o; const { code, ...rest } = o; return { ...rest, closed: true }; };
   const DAY = 86_400_000;
   return async (req, res, url, who) => {
     const path = url.pathname, m = req.method;
@@ -20,7 +22,7 @@ export function accounts(store, tooMany, gone = () => {}) {
       if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10) || tooMany('=j' + who, 100, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
       // Une invitation se lit avec son seul lien, sans créer de compte.
       const key = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
-      if (path === '/api/outing' && m === 'GET') { const o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), key && (await s.who(key))?.id); return o ? json(200, o) : json(404, { why: 'sortie' }); }
+      if (path === '/api/outing' && m === 'GET') { const o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), key && (await s.who(key))?.id); return o ? json(200, view(o)) : json(404, { why: 'sortie' }); }
       const me = await s.who(key);
       if (!me) { if (tooMany('!' + who, 60)) return json(429, { why: 'slow' }); return json(401, { why: 'key' }); }
       const { id, ...open } = me;
@@ -40,11 +42,12 @@ export function accounts(store, tooMany, gone = () => {}) {
         }
       }
       if (path === '/api/outings') {
-        if (m === 'GET') return json(200, await s.outings(id));
+        if (m === 'GET') return json(200, (await s.outings(id)).map(view));
         if (m === 'POST') {
           if (tooMany('o' + id, 30)) return json(429, { why: 'slow' });
           const b = await body(req, 2000), o = String(b.id ?? '').slice(0, 40), r = b.what === 'plan' ? await s.plan(id, b) : b.what === 'come' ? await s.come(id, o, b.answer) : await s.host(id, o, b);
-          return json(!r ? 404 : r.why ? 400 : 200, r ?? {});
+          if (b.what === 'start' && r?.code) await convoi.start(id, o, r.code);
+          return json(!r ? 404 : r.why ? 400 : 200, view(r) ?? {});
         }
       }
       if (path === '/api/talk') {

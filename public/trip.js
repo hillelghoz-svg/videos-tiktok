@@ -38,6 +38,7 @@ export class Trip {
     if (Date.now() - this.saved > 10_000) this.save();
   }
   save() { if (!this.d.demo) { this.saved = Date.now(); write('trajet', this.d); } }
+  meet(people) { this.d.ids ??= {}; for (const p of people) if (p.uid && (p.uid in this.d.ids || Object.keys(this.d.ids).length < 20)) this.d.ids[p.uid] = p.name; } // pour le carnet
   met(names) { this.d.friends = [...new Set([...this.d.friends, ...names])].slice(0, 20); }
   far(name) { this.d.far[name] = (this.d.far[name] ?? 0) + 1; }
   finish() { return keep(this.d); }
@@ -71,7 +72,7 @@ export function trimmed(pts, m) {
 }
 
 const TITLES = { copilote: 'Super copilote', guide: 'Meilleur guide', ambiance: 'Roi de l’ambiance', pause: 'As de la pause' };
-export async function poster(t) {
+export async function poster(t, photo) { // photo : image choisie par la personne, à la place du décor
   await Promise.all(['800 90px Lexend', '600 40px Lexend'].map(f => document.fonts.load(f, 'Aé').catch(() => {})));
   const c = document.createElement('canvas'), W = c.width = 1080, H = c.height = 1920, x = c.getContext('2d');
   const grad = (y0, y1, ...s) => { const g = x.createLinearGradient(0, y0, 0, y1); s.forEach((v, i) => g.addColorStop(i / (s.length - 1), v)); return g; };
@@ -84,20 +85,19 @@ export async function poster(t) {
   x.fillStyle = '#0d1022'; x.fillRect(0, 0, W, H);
   // Case du haut : le tracé sur fond de coucher de soleil
   x.save(); x.beginPath(); [[0, 0], [W, 0], [W, 1010], [0, 1130]].forEach(([a, b]) => x.lineTo(a, b)); x.clip();
-  const back = new Image(); back.src = 'img/decor.webp'; await back.decode().catch(() => {});
+  const back = photo ?? new Image(), name = new Image(); if (!photo) back.src = 'img/decor.webp'; name.src = 'img/nom.webp?v=1'; await Promise.all([back, name].map(i => i.decode().catch(() => {})));
   if (back.naturalWidth) { const s = Math.max(W / back.naturalWidth, 1130 / back.naturalHeight), h = back.naturalHeight * s; x.drawImage(back, (W - back.naturalWidth * s) / 2, (1130 - h) * .5, back.naturalWidth * s, h); }
-  x.fillStyle = grad(0, 1130, '#0d1022aa', '#0d102255', '#0d1022dd'); x.fillRect(0, 0, W, 1130);
+  x.fillStyle = photo ? grad(0, 1130, '#0d102240', '#0d102233', '#0d1022ee') : grad(0, 1130, '#0d1022aa', '#0d102255', '#0d1022dd'); x.fillRect(0, 0, W, 1130);
   const pts = trimmed(t.pts, 500), k = Math.cos((pts[0]?.[1] ?? 45) * Math.PI / 180), P = pts.map(([a, b]) => [a * k, -b]);
   if (P.length > 1) {
-    const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.min(760 / (w || 1e-9), 600 / (h || 1e-9));
-    const Q = P.map(([a, b]) => [540 + (a - x0 - w / 2) * s, 500 + (b - y0 - h / 2) * s]);
+    const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.min((photo ? 640 : 760) / (w || 1e-9), (photo ? 260 : 600) / (h || 1e-9)), mid = photo ? 830 : 500; // sur une photo, le tracé reste en bas pour laisser voir les visages
+    const Q = P.map(([a, b]) => [540 + (a - x0 - w / 2) * s, mid + (b - y0 - h / 2) * s]);
     x.lineJoin = x.lineCap = 'round';
     for (const [lw, col] of [[34, '#ffffff'], [20, '#ff3d6e']]) { x.beginPath(); Q.forEach(([a, b]) => x.lineTo(a, b)); x.lineWidth = lw; x.strokeStyle = col; x.stroke(); }
     for (const [[a, b], col] of [[Q[0], '#56ccff'], [Q.at(-1), '#ffc94d']]) { x.beginPath(); x.arc(a, b, 28, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 9; x.strokeStyle = '#0d1022'; x.stroke(); }
   }
   x.restore();
-  const lag = laggard(t);
-  x.save(); if (!t.friends.length && !lag) x.translate(0, 110); // texte moins haut quand on roule seul
+  x.save(); if (!t.friends.length) x.translate(0, 70); // texte moins haut quand on roule seul
   // Titre long : deux lignes plutôt que minuscule.
   const T = publicTitle(t); x.font = '800 104px Lexend, sans-serif';
   if (x.measureText(T).width > (W - 160) * 1.35) { const w = T.split(' '); let i = 1; while (i < w.length && w.slice(0, i + 1).join(' ').length <= T.length * .55) i++; line(w.slice(0, i).join(' '), 1200, 84, '#fff'); if (i < w.length) line(w.slice(i).join(' '), 1284, 84, '#fff'); } else line(T, 1270, 112, '#fff');
@@ -111,8 +111,9 @@ export async function poster(t) {
   const withText = () => `Avec ${t.friends.slice(0, n).join(', ')}${n < t.friends.length ? ` et ${t.friends.length - n} autre${t.friends.length - n > 1 ? 's' : ''}` : ''}`;
   while (n > 1 && x.measureText(withText()).width > W - 160) n--;
   if (t.friends.length) line(withText(), 1680, 46, '#fff', 'fin');
-  if (lag) line(`Le retardataire : ${lag[0]} (${lag[1]} fois)`, 1760, 46, '#ff8a8a', 'fin');
-  const best = t.podium?.[0]; if (best && TITLES[best[1]]) line(`${TITLES[best[1]]} : ${best[0]}`, 1840, 46, '#ffc94d', 'fin');
+  const best = t.podium?.[0]; if (best && TITLES[best[1]]) line(`${TITLES[best[1]]} : ${best[0]}`, 1750, 46, '#ffc94d', 'fin');
   x.restore();
-  return new Promise(r => c.toBlob(r, 'image/png'));
+  if (name.naturalWidth) x.drawImage(name, 70, 1794, 278, 86);
+  x.save(); x.textAlign = 'right'; x.fillStyle = '#b6bdd6'; x.font = '600 40px Lexend, sans-serif'; x.fillText('rallypote.com', W - 80, 1852); x.restore();
+  return new Promise(r => photo ? c.toBlob(r, 'image/jpeg', .88) : c.toBlob(r, 'image/png'));
 }

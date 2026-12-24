@@ -6,9 +6,10 @@ import { CarMap, sunny } from './map.js';
 import { Talk } from './talk.js';
 import { Gate, open as unfold } from './salon.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
+import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
 import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
-import { outings, outingLink, openOuting, toMeet } from './outing.js';
+import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, openProfile, openChat, ask } from './social.js';
 import { Ears, understand, refuses, rebaptize, fitName } from './assistant.js';
@@ -110,7 +111,7 @@ const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? 
   server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();
-  if (!h?.down && !socialized) { socialized = true; social({ changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
+  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }) }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
   $('mode').textContent = down ? '' : server ? "En groupe, tes amis voient ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
 let resumed = false;
@@ -226,7 +227,7 @@ function onState(s) {
   trip ??= (!demo && Trip.resume(s.code)) || new Trip({ demo });
   if (trip.d.code !== s.code) { trip.d.code = s.code; trip.save(); } trip.d.dest = s.dest?.name ?? trip.d.dest;
   trip.add((demo || first) && me && live(me) ? me : null, s.clock ?? Date.now()); // en vrai, les points viennent directement du GPS
-  trip.met(s.members.filter(p => p !== me).map(p => p.name));
+  trip.met(s.members.filter(p => p !== me).map(p => p.name)); trip.meet(s.members.filter(p => p !== me));
   for (const p of s.members) if (!known.has(p.id)) { known.add(p.id); if (joined && p !== me) say(`${p.name} a rejoint le groupe`, 'back'); }
   joined = true;
   const events = watch(status, s).filter(e => !(e.id === s.me && e.type === 'back' && e.was !== 'far'));
@@ -296,7 +297,7 @@ function onEvent(m) {
   if (m.t === 'route') { path = m.route && { ...track(m.route.line), seconds: m.route.seconds };
     if (path) path.steps = (m.route.steps ?? []).map(([k, at, name]) => ({ k, name, at: at * path.len / (m.route.metres || path.len), told: 0 })); if (!own) map.route(m.route?.line); if (state) { paint(); cars(state); } }
   else if (m.t === 'mine') ownRoute(m.route);
-  else if (m.t === 'podium') { podiumList = m.list; if (trip) trip.d.podium = m.list.slice(0, 4).map(x => [x.name, x.k]); if ($('podium').open) paintPodium(); else if (m.list.length) { const x = m.list.find(x => x.id === state?.me); if (x) say(`On te remercie : ${THANKS[x.k][0].toLowerCase()}`, 'back', '', ''); } }
+  else if (m.t === 'podium') { const thanks = newThanks(podiumList, m.list, state?.me); podiumList = m.list; if (trip) trip.d.podium = m.list.slice(0, 4).map(x => [x.name, x.k]); if ($('podium').open) paintPodium(); else if (thanks && THANKS[thanks.k]) say(`On te remercie : ${THANKS[thanks.k][0].toLowerCase()}`, 'back', '', ''); }
   else if (m.t === 'gathered') { const late = m.late.map(nameOf); late.length ? say(`Pas encore prêt : ${late.join(', ')}`, 'info') : say('Tout le monde est prêt', 'back', 'bonne route !'); }
   else if (m.t === 'said' && QUICK[m.k]) say(QUICK[m.k], 'info', nameOf(m.id), `${nameOf(m.id)} : ${QUICK[m.k]}`), ['ok', 'merci'].includes(m.k) || act('Répondre OK', () => post({ t: 'say', k: 'ok' }));
   else if (m.t === 'chats') groupReset(m.list, link.id);
@@ -385,6 +386,20 @@ $('thankWhat').append(...Object.entries(THANKS).map(([k, [t, i]]) => button([sol
 })));
 function openPodium() { write($('thankNote'), ''); paintPodium(); $('podium').showModal(); }
 $('podiumOpen').addEventListener('click', openPodium);
+// En partant : on a déjà quitté le groupe, et la ligne reste ouverte une minute pour un merci. Un merci par ami et par titre.
+let parting = null;
+function farewell(ws, crew) {
+  if (document.querySelector('dialog[open]:not(#recap)')) return ws.close();
+  let to = crew[0]; parting = ws; write($('byeNote'), ''); $('byeEnd').textContent = 'Passer';
+  $('byeWho').replaceChildren(...crew.map(p => { const b = button([dot(p), el('span', '', p.name)], () => { to = p; for (const x of $('byeWho').children) x.setAttribute('aria-pressed', x === b); }); b.setAttribute('aria-pressed', p === to); return b; }));
+  $('byeWhat').replaceChildren(...Object.entries(THANKS).map(([k, [t, i]]) => button([solid(i), t], () => {
+    if (ws.readyState !== 1) return write($('byeNote'), 'Le groupe est fermé, le merci n’est pas parti.');
+    ws.send(JSON.stringify({ t: 'thank', k, id: to.id })); write($('byeNote'), `${to.name} reçoit : ${t}.`); $('byeEnd').textContent = 'Terminé';
+  })));
+  $('bye').showModal();
+}
+$('byeEnd').addEventListener('click', () => $('bye').close());
+$('bye').addEventListener('close', () => { parting?.close(); parting = null; });
 
 // Deux heures de conduite sans arrêt de dix minutes : on propose une pause.
 let wheel = Date.now(), slow = 0;
@@ -1005,7 +1020,7 @@ $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = butto
 function tones() { for (const b of $('timbres').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === timbre()); }
 tones();
 $('drop').addEventListener('click', () => { link?.drop(); show('carte'); });
-twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; link.leave(); quit('', true); });
+twice($('leave'), 'Appuie encore pour terminer', () => { if (!link) return; const crew = demo || solo ? [] : state?.members.filter(p => p.id !== state.me && p.online) ?? []; crew.length ? part(link, ws => farewell(ws, crew)) : link.leave(); quit('', true); });
 // Bouton retour du téléphone : ferme la fiche ou revient à la carte au lieu de quitter le trajet.
 addEventListener('popstate', () => {
   if (!link) return;
@@ -1034,26 +1049,40 @@ async function drawQr() {
 function label() { $('invite').textContent = demo ? 'Copier le code' : 'Inviter des amis'; }
 
 /* Historique et affiche */
-let shown = null, picture = null;
+let shown = null, picture = null, shot = null; // shot : photo choisie pour l'affiche, oubliée à la fermeture
 function countTrips() { const n = trips().length; $('history').lastChild.textContent = n ? `Trajets (${n})` : 'Trajets'; }
 function listTrips() {
   const l = trips(), sum = k => l.reduce((a, t) => a + t[k], 0);
   $('totals').replaceChildren(...[[time(sum('ms')), 'sur la route'], [km(sum('m')), 'parcourus'], [String(l.length), l.length > 1 ? 'trajets' : 'trajet']].map(([v, t]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', t)); return d; }));
+  const crew = bande(l).slice(0, 8); $('crew').hidden = !crew.length; $('crewList').replaceChildren(...crew.map(e => { const li = el('li'); li.append(el('b', '', e.name), el('span', '', summary(e))); return li; }));
   $('tripList').replaceChildren(...l.map(t => { const li = el('li'), when = new Date(t.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); li.append(button([el('b', '', title(t)), el('span', '', `${t.demo ? 'Démo, ' : ''}${when} · ${time(t.ms)} · ${km(t.m)}`)], () => openTrip(t))); return li; }));
   if (!l.length) $('tripList').append(el('li', 'none', 'Ton premier trajet apparaîtra ici, avec son temps, sa distance et son affiche.'));
 }
 $('history').addEventListener('click', () => { listTrips(); $('trips').showModal(); });
 async function openTrip(t, fresh) {
-  shown = t; picture = null;
+  shown = t; shot = null; $('shotFile').value = '';
   $('rt').textContent = t.lost ? 'Trajet terminé, mais pas enregistré : mémoire du téléphone pleine' : fresh ? 'Trajet terminé' : title(t);
   const lag = laggard(t);
-  $('poster').alt = `${publicTitle(t)} : ${km(t.m)} en ${time(t.ms)}, dont ${time(t.ms - t.stopped)} en roulant.${lag ? ` Le retardataire : ${lag[0]}.` : ''}`;
-  $('poster').removeAttribute('src'); $('share').disabled = true;
+  $('poster').alt = `${publicTitle(t)} : ${km(t.m)} en ${time(t.ms)}, dont ${time(t.ms - t.stopped)} en roulant.`;
+  $('recapNote').textContent = [together(trips(), t), lag && `Le plus souvent décroché : ${lag[0]}`].filter(Boolean).join('. ');
+  $('again').hidden = !server || demo || !t.friends.length || !!t.demo;
   if (!$('recap').open) $('recap').showModal();
-  picture = await poster(t);
-  if (shown !== t || !picture) return;
+  await paintPoster();
+}
+let painting = 0;
+async function paintPoster() {
+  const t = shown, n = ++painting; picture = null; $('poster').removeAttribute('src'); $('share').disabled = true; $('shot').textContent = shot ? 'Enlever la photo' : 'Votre photo';
+  const blob = await poster(t, shot); if (n !== painting || !blob) return; picture = blob;
   const r = new FileReader(); r.onload = () => { $('poster').src = r.result; $('share').disabled = false; }; r.readAsDataURL(picture);
 }
+$('shot').addEventListener('click', () => { if (!shot) return $('shotFile').click(); shot = null; $('shotFile').value = ''; paintPoster(); });
+$('shotFile').addEventListener('change', async () => {
+  const f = $('shotFile').files[0], t = shown; if (!f) return;
+  try { const i = await openPhoto(f); if (shown !== t || !$('recap').open) return; shot = i; await paintPoster(); } catch { $('recapNote').textContent = 'Cette image ne s’ouvre pas. Essaie une autre photo.'; }
+});
+$('recap').addEventListener('close', () => { shot = null; });
+$('again').addEventListener('click', () => again(shown));
+const posterName = () => picture?.type === 'image/jpeg' ? 'viree.jpg' : 'viree.png';
 async function saveFile(name, blob, b, was) {
   const done = t => { b.textContent = t; setTimeout(() => { b.textContent = was; }, 2500); };
   if (window.claude?.use) { try { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); done('Enregistré'); } } catch {} return; }
@@ -1065,14 +1094,14 @@ $('gpx').addEventListener('click', () => {
   saveFile('trajet.gpx', new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Rallypote" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(publicTitle(shown))}</name><trkseg>${pts.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg></trk></gpx>`], { type: 'application/gpx+xml' }), $('gpx'), 'Enregistrer le tracé (GPX)');
 });
 $('share').addEventListener('click', async () => {
-  const f = new File([picture], 'virée.png', { type: 'image/png' }), done = t => { $('share').textContent = t; setTimeout(() => { $('share').textContent = "Partager l'affiche"; }, 2500); };
+  const f = new File([picture], posterName(), { type: picture.type }), done = t => { $('share').textContent = t; setTimeout(() => { $('share').textContent = "Partager l'affiche"; }, 2500); };
   try {
     if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] });
   } catch (e) { if (e.name === 'AbortError') return; }
   if (window.claude?.use) {
-    try { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: 'viree.png', data: picture }); return done('Enregistrée'); } } catch { return; }
+    try { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: posterName(), data: picture }); return done('Enregistrée'); } } catch { return; }
     return done("Appuie longuement sur l'affiche pour l'enregistrer");
   }
-  const a = el('a'); a.href = $('poster').src; a.download = 'viree.png'; a.click(); done('Enregistrée');
+  const a = el('a'); a.href = $('poster').src; a.download = posterName(); a.click(); done('Enregistrée');
 });
 twice($('erase'), 'Appuie encore pour supprimer', () => { forget(shown.id); $('recap').close(); countTrips(); if ($('trips').open) listTrips(); });

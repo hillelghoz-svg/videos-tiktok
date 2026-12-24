@@ -533,3 +533,8 @@ html{touch-action:pan-x pan-y}
 .acts #partyMic:not([hidden]){width:auto;border-radius:99px;display:flex;align-items:center;gap:7px;padding:0 17px 0 14px;font-size:15.5px}#talk[hidden],#partyTop[hidden]{display:none!important}
 #partyTop{min-height:44px;padding:0 14px 0 11px;display:flex;align-items:center;gap:7px;border:0;border-radius:16px;background:#141933e0;color:#fff;font:600 14px/1 var(--num);box-shadow:inset 0 0 0 1px #ffffff1f}#partyTop .i{width:20px;height:20px;color:var(--sun)}#partyTop.on{background:var(--ok);color:#0d1022}#partyTop.on .i{color:#0d1022}
 @media(max-width:350px){.acts #partyMic span{display:none}.acts #partyMic:not([hidden]){width:50px;padding:0;display:grid}}
+/* lot5 : la bande */
+.faces-row{display:flex;gap:10px;overflow-x:auto;padding:4px}.faces-row button{display:grid;justify-items:center;gap:6px;padding:10px 12px;font-size:14px;min-width:84px;flex:none}.faces-row span:last-child{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.faces-row [aria-pressed=true]{box-shadow:0 0 0 3px var(--sun)}
+#byeWhat .i3{width:48px;height:48px}#byeWhat button{min-height:104px}#pInvite[hidden],#crew[hidden]{display:none}#pInvite{display:grid;gap:8px;min-width:0}
+#crew{display:grid;gap:8px}#crewList{list-style:none;margin:0;padding:0;display:grid;gap:6px}#crewList li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:14px;background:#ffffff0f}#crewList b{overflow:hidden;text-overflow:ellipsis}#crewList span{color:var(--sun);white-space:nowrap}
+#recapNote{text-align:center}
