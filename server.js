@@ -149,6 +149,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       alive = false;
       ws.ping();
     }, 15_000);
+    const boss = () => me.id === group.lead || me.id === group.helper; // le chef, ou son bras droit
     const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
     const history = (g, p) => { const list = chatFor(g, p); if (list.length) p.ws?.readyState === 1 && p.ws.send(JSON.stringify({ t: 'chats', list })); };
     const enter = (g, m, later) => { // later : son compte n'est pas encore lu, donc on ne sait pas encore qui est bloqué
@@ -206,6 +207,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       const out = Buffer.concat([Buffer.of(me.salon.slot), raw]);
       for (const p of group.members.values()) if (p !== me && !cut(me, p) && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
+    // Lieu choisi par le chef, ou par son bras droit (`by`) : dans ce cas, un chef coupé garde le droit de reprendre son rôle.
+    function decided(m) { const p = place(m), own = me.id !== group.helper; if (own) group.deputy = null; else if (p) p.by = me.id; return p; }
     function read(raw) {
       if (raw.length > (me ? 2048 : 4096)) return; // un billet peut accompagner l'arrivée
       if (--budget < 0) return budget < -200 && ws.close(4008, 'trop de messages'); // des appuis rapides sont ignorés, un abus est coupé
@@ -269,11 +272,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (m.on === true) me.sos = me.pos ? { lat: me.pos.lat, lon: me.pos.lon } : {};
         else if (group.members.has(m.id) && (m.id === me.id || me.id === group.lead)) group.members.get(m.id).sos = null;
         group.dirty = true;
-      } else if (m.t === 'meet' && me.id === group.lead) {
-        group.meet = place(m); group.deputy = null;
+      } else if (m.t === 'helper' && me.id === group.lead && (m.id == null || (m.id !== me.id && group.members.has(m.id)))) { // le bras droit choisit où l'on va à la place du chef, qui conduit
+        group.helper = m.id ?? null; group.deputy = null; broadcast(group);
+      } else if (m.t === 'lead' && me.id === group.lead && m.id !== me.id && group.members.get(m.id)?.ws) { // tête confiée : pas de retour automatique
+        group.helper = null; crown(group, m.id); broadcast(group);
+      } else if (m.t === 'meet' && boss()) {
+        group.meet = decided(m);
         broadcast(group);
-      } else if (m.t === 'dest' && me.id === group.lead) {
-        group.dest = place(m); group.route = null; group.fails = 0; group.again = false; group.deputy = null;
+      } else if (m.t === 'dest' && boss()) {
+        group.dest = decided(m); group.route = null; group.fails = 0; group.again = false;
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
@@ -305,7 +312,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         v[m.yes === true ? 'yes' : 'no'].push(me.id);
         count(group);
       } else if (m.t === 'ready') { // « Tout le monde est prêt ? » : lancé par le chef, chacun répond
-        if (m.ask === true) { if (me.id !== group.lead || group.ready) return; group.ready = { ok: [me.id], until: Date.now() + readyMs }; }
+        if (m.ask === true) { if (!boss() || group.ready) return; group.ready = { ok: [me.id], until: Date.now() + readyMs }; }
         else if (!group.ready) return;
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
@@ -457,7 +464,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (!g.members.size) return end(g);
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.deputy === id) g.deputy = null;
-    if (g.lead === id) crown(g, ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id, g.deputy);
+    if (g.lead === id) crown(g, (heir(g) ?? g.members.values().next().value).id, g.deputy);
+    if (g.helper === id || (g.helper === g.lead && !g.deputy)) g.helper = null;
     if (g.ready) gather(g);
     if (g.vote) { for (const k of ['yes', 'no']) g.vote[k] = g.vote[k].filter(x => x !== id); return count(g); }
     broadcast(g);
@@ -468,10 +476,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     groups.delete(g.code); dead.set(g.code, Date.now() + mostMs);
     for (const [c, x] of former) if (x === g) { former.delete(c); dead.set(c, Date.now() + mostMs); }
   }
-  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
+  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), helper: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
   // `led` : depuis quand ce chef l'est. `claimed` vaut 0 tant que le chef d'un groupe retrouvé n'est pas revenu.
   // `deputy` : chef coupé, remplacé en attendant ; il reprend son rôle au retour, sauf si le remplaçant a décidé quelque chose.
   function crown(g, id, deputy = null) { g.lead = id; g.deputy = deputy; if (g.claimed) g.led = g.claimed = Date.now(); }
+  // Qui remplace le chef : son bras droit s'il est là, sinon le plus ancien encore connecté.
+  const heir = g => { const h = g.members.get(g.helper); return h?.ws && h.id !== g.lead ? h : [...g.members.values()].find(p => p.ws); };
   const lapsed = (p, now = Date.now()) => !p.ws && !p.sos && now - p.left > absentMs;
   // Une place pour un nouveau : au besoin, celle de l'absent parti depuis le plus longtemps.
   function seat(g) {
@@ -528,7 +538,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
-    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
+    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), helper: g.helper ?? null, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
   }
 
   let n = 0, saved = Date.now(), swept = 0;
@@ -540,7 +550,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // Les absents gardent leur place jusqu'à la fin du groupe (pause déjeuner, téléphones verrouillés), sans position.
       const folk = [...g.members.values()], empty = folk.every(p => !p.ws);
       if (empty) { for (const p of folk) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null; if (folk.every(p => lapsed(p, now))) g.route = null; continue; } // personne à prévenir ; le tracé, lourd, sera recalculé
-      const lead = g.members.get(g.lead), next = [...g.members.values()].find(p => p.ws);
+      const lead = g.members.get(g.lead), next = heir(g);
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { crown(g, next.id, g.deputy ?? lead.id); g.dirty = true; } // chef injoignable
       const alive = g.hazards.filter(h => h.until > now);
       if (alive.length < g.hazards.length) { g.hazards = alive; g.dirty = true; }
