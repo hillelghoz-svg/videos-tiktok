@@ -84,7 +84,7 @@ web('invité : qui invite, un bouton, puis le groupe et le bouton pour partir', 
   // Le copilote mains libres est proposé après un premier usage, jamais imposé.
   await p.click('[data-tab=carte]'); await p.click('#ask'); await p.waitForFunction(() => window.ear);
   await p.evaluate(() => window.ear.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'où est Ana' }], { isFinal: true })] }));
-  await p.waitForFunction(() => document.getElementById('alert').textContent.includes('mains libres')); 
+  await p.waitForFunction(() => document.getElementById('alert').textContent.includes('mains libres'));  await p.waitForTimeout(450); // un bouton qui vient de remplacer une autre annonce ignore l'appui en cours
   assert.deepEqual(await p.evaluate(() => { const t = () => document.getElementById('hands').textContent, was = t(); document.querySelector('#alert button').click(); return [was, t()]; }), ['Désactivé', 'Activé']); await p.click('[data-tab=convoi]');
   clearInterval(alive); a.ws.terminate(); await p.waitForFunction(() => /vu il y a \d+ s/.test(document.getElementById('list').textContent)); await shot(p, 'vu');
   await p.locator('#leave').scrollIntoViewIfNeeded(); assert.equal(await p.textContent('#leave'), 'Quitter le groupe'); await shot(p, 'quitter');
