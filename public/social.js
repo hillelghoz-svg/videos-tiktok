@@ -1,4 +1,5 @@
 // Compte, amis, messages et classement. Sans serveur (démo), tout est simulé sur le téléphone.
+import { fond } from './natif.js';
 import { face, drawn, FACES } from './faces.js';
 import { km, level } from './logic.js';
 import { consent } from './accord.js';
@@ -177,7 +178,7 @@ async function load() {
     for (const n of l) { c.last = Math.max(c.last, n.at); if (c.ids.has(n.id)) continue; c.ids.add(n.id); line(n); }
     if (!c.ids.size) note('chatNote', 'Écris le premier message.'); else note('chatNote', '');
   } catch (e) { if (c !== chat) return; note('chatNote', e.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[e.why] ?? FAIL.error); if (e.why === 'friend') return; }
-  if (c === chat && $('chatbox').open) poll = setTimeout(load, document.hidden ? 20_000 : 4000);
+  if (c === chat && $('chatbox').open) poll = setTimeout(load, (document.hidden || fond) ? 20_000 : 4000);
 }
 export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
 export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
@@ -191,7 +192,7 @@ export async function refresh() {
 addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
-  paintProfile(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 25_000);
+  paintProfile(); refresh(); setInterval(() => { if (!(document.hidden || fond)) refresh(); }, 25_000);
 }
 
 /* Boutons */

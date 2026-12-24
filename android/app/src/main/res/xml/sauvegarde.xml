@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- D'un ancien téléphone vers un nouveau, branchés ensemble : oui. En ligne : non. -->
 <data-extraction-rules>
-    <cloud-backup><exclude domain="root" /><exclude domain="file" /><exclude domain="database" /><exclude domain="sharedpref" /><exclude domain="external" /></cloud-backup>
+    <cloud-backup><exclude domain="root" path="." /><exclude domain="file" path="." /><exclude domain="database" path="." /><exclude domain="sharedpref" path="." /><exclude domain="external" path="." /></cloud-backup>
     <device-transfer><include domain="root" path="." /></device-transfer>
 </data-extraction-rules>

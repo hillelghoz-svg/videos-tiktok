@@ -1,4 +1,5 @@
 // Vrai groupe : positions GPS du téléphone, envoyées au serveur.
+import { natif, quand } from './natif.js';
 import { metres } from './logic.js';
 import { OLD } from './urgence.js';
 export const pledge = token => { try { const c = JSON.parse(localStorage.getItem('appel')); return c?.token === token && token ? c : null; } catch { return null; } };
@@ -12,8 +13,11 @@ export function merge(full, list, gone) {
   const at = new Map(list.map(x => [x[0], x])), less = o => o && { ...o, left: Math.max(0, o.left - gone * 1000) };
   return { ...full, vote: less(full.vote), ready: less(full.ready), ...(full.ends && { ends: less(full.ends) }), members: full.members.map((p, i) => { const x = at.get(i); return x ? { ...p, lat: x[1], lon: x[2], speed: x[3], heading: x[4], age: x[5] * 100 } : p.age == null ? p : { ...p, age: p.age + gone * 1000 }; }) };
 }
+let current = null; quand('tic', () => current?.tick());
 export class Live {
-  constructor(on) { this.on = on; this.wait = 1000; }
+  constructor(on) { this.on = on; this.wait = 1000; current = this; }
+  // Application Android sans fenêtre : ses minuteries dorment, le téléphone donne le rythme.
+  tick() { if (this.over) return; if (this.due && Date.now() >= this.due) { clearTimeout(this.timer); this.due = 0; return this.open(); } this.watch?.(); this.redo?.(); if (!this.leaving) this.pulse?.(); }
   create(who) { this.hello = { t: 'create', once: crypto.randomUUID(), ...who }; this.open(); this.locate(); }
   join(code, who, token) { this.hello = { t: 'join', code, token, once: crypto.randomUUID(), ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.recall(token); this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
   open() {
@@ -22,12 +26,12 @@ export class Live {
     ws.binaryType = 'arraybuffer';
     this.heard = stamp();
     // Le serveur parle toutes les 5 s : un long silence veut dire que le réseau est mort sans prévenir.
-    this.guard ??= setInterval(() => {
+    this.guard ??= setInterval(this.watch = () => {
       if (this.over || since(this.heard) < 12_000 || this.ws.readyState > 1) return;
       const dead = this.ws; dead.onmessage = dead.onopen = dead.onclose = null; dead.close();
       this.lost();
     }, 2000);
-    this.again ??= setInterval(() => { this.push(); if (this.id && !this.leaving && since(this.saved) > 300_000) this.keep(); }, 3000); // l'heure gardée est celle de la dernière activité
+    this.again ??= setInterval(this.redo = () => { this.push(); if (this.id && !this.leaving && since(this.saved) > 300_000) this.keep(); }, 3000); // l'heure gardée est celle de la dernière activité
     ws.onopen = () => ws.send(JSON.stringify({ ...this.hello, v: 2, ...(this.leaving && { leaving: true }) })); // v : je sais lire le format court
     ws.onmessage = e => {
       this.heard = stamp();
@@ -70,7 +74,7 @@ export class Live {
   lost() {
     if (this.leaving && ++this.leaving > 12) return this.stop();
     if (!this.leaving) this.on.link(false);
-    this.timer = setTimeout(() => this.open(), this.wait);
+    this.due = Date.now() + this.wait; this.timer = setTimeout(() => { this.due = 0; this.open(); }, this.wait);
     this.wait = Math.min(this.wait * (1.4 + Math.random() * .6), 15_000);
   }
   // Le second exemplaire sert à revenir si l'onglet a été fermé par erreur.
@@ -142,7 +146,7 @@ export class Live {
     navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (this.over || this.leaving) return; this.perm = p; p.onchange = () => { if (this.denied && p.state !== 'denied') this.follow(); }; }).catch(() => {});
     // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
-    this.beat = setInterval(() => { if (this.last && this.id && !this.vague && since(this.sent) > 8000 && since(this.fix) < 60_000 && document.visibilityState === 'visible') { this.sent = stamp(); this.send(this.last); } }, 4000);
+    this.beat = setInterval(this.pulse = () => { if (this.last && this.id && !this.vague && since(this.sent) > 8000 && since(this.fix) < 60_000 && (natif || document.visibilityState === 'visible')) { this.sent = stamp(); this.send(this.last); } }, 4000);
   }
   async awake() { try { if (!navigator.wakeLock) throw 0; this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch { if (document.visibilityState === 'visible' && !this.dozy) { this.dozy = true; dispatchEvent(new Event('veille')); } } }
   leave() {

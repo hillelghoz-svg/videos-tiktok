@@ -22,19 +22,26 @@ if (natif) {
   const eyes = new Map(); let n = 0, off, last = null, rights = { geolocation: 'prompt', microphone: 'prompt' }; const asked = [];
   const wrong = (code, message) => ({ code, message, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
   const late = x => { clearTimeout(x.t); if (x.wait) x.t = setTimeout(() => { x.no?.(wrong(3, 'délai')); late(x); }, x.wait); };
+  // Avant la question d'Android : dire que la position sert aussi en arrière-plan. Une seule fois.
+  const told = () => { try { return localStorage.getItem('accordpos') === '1'; } catch { return false; } }, sheet = document.getElementById('accordPos'); let yes = false;
+  const start = () => { if (told() || yes || rights.geolocation === 'granted') return dire({ t: 'gps', on: true }); for (const x of eyes.values()) clearTimeout(x.t); if (!sheet.open) sheet.showModal(); };
+  document.getElementById('posYes').addEventListener('click', () => { yes = true; try { localStorage.setItem('accordpos', '1'); } catch {} sheet.close(); });
+  document.getElementById('posNo').addEventListener('click', () => sheet.close());
+  sheet.addEventListener('close', () => { if (yes) { if (eyes.size) start(); for (const x of eyes.values()) late(x); } else for (const [i, x] of [...eyes]) { eyes.delete(i); x.no?.(wrong(1, 'pas maintenant')); } });
   const geolocation = {
-    watchPosition(ok, no, o = {}) { const x = { ok, no, wait: o.timeout }; const id = ++n; eyes.set(id, x); clearTimeout(off); dire({ t: 'gps', on: true }); late(x); if (last && Date.now() - last.timestamp <= (o.maximumAge ?? 0)) setTimeout(() => eyes.has(id) && ok(last)); return id; },
+    watchPosition(ok, no, o = {}) { const x = { ok, no, wait: o.timeout }; const id = ++n; eyes.set(id, x); clearTimeout(off); late(x); start(); if (last && Date.now() - last.timestamp <= (o.maximumAge ?? 0)) setTimeout(() => eyes.has(id) && ok(last)); return id; },
     // La page relâche puis reprend le GPS d'un même geste : on attend un peu avant d'arrêter le service.
     clearWatch(i) { clearTimeout(eyes.get(i)?.t); eyes.delete(i); if (!eyes.size) { clearTimeout(off); off = setTimeout(() => eyes.size || dire({ t: 'gps', on: false }), 2000); } },
     getCurrentPosition(ok, no, o) { const i = geolocation.watchPosition(p => { geolocation.clearWatch(i); ok(p); }, e => { geolocation.clearWatch(i); no?.(e); }, o); },
   };
   swap(navigator, 'geolocation', geolocation);
   quand('fix', m => { last = { timestamp: m.at, coords: { latitude: m.lat, longitude: m.lon, accuracy: m.acc, speed: m.v ?? null, heading: m.cap ?? null, altitude: null, altitudeAccuracy: null } }; for (const x of [...eyes.values()]) { late(x); x.ok(last); } });
-  quand('gpsnon', m => { for (const x of [...eyes.values()]) x.no?.(wrong(m.refus ? 1 : 2, 'gps')); });
+  quand('gpsnon', m => { for (const [i, x] of [...eyes]) { if (m.refus) { clearTimeout(x.t); eyes.delete(i); } x.no?.(wrong(m.refus ? 1 : 2, 'gps')); } }); // comme un navigateur, un refus termine la surveillance
   quand('droits', m => { const was = rights; rights = { geolocation: m.gps, microphone: m.micro }; for (const s of asked) if (was[s.name] !== rights[s.name]) s.onchange?.(); });
-  const query = navigator.permissions?.query?.bind(navigator.permissions);
-  if (navigator.permissions) swap(navigator.permissions, 'query', d => { if (!(d.name in rights)) return query(d); const s = { name: d.name, get state() { return rights[d.name]; }, onchange: null }; asked.push(s); return Promise.resolve(s); });
-  swap(navigator, 'wakeLock', { request: async () => { dire({ t: 'ecran', on: true }); return { release: async () => dire({ t: 'ecran', on: false }), addEventListener() {} }; } });
+  const old = navigator.permissions, query = old?.query?.bind(old); // absent de certaines vues Android
+  const ask = d => { if (!Object.hasOwn(rights, d.name)) return query ? query(d) : Promise.reject(new TypeError(d.name)); const s = { name: d.name, get state() { return rights[d.name]; }, onchange: null }; asked.push(s); return Promise.resolve(s); };
+  old ? swap(old, 'query', ask) : swap(navigator, 'permissions', { query: ask });
+  let lock = null; swap(navigator, 'wakeLock', { request: async () => { const l = lock = { released: false, addEventListener() {}, release: async () => { l.released = true; if (lock === l) { lock = null; dire({ t: 'ecran', on: false }); } } }; dire({ t: 'ecran', on: true }); return l; } }); // seul le dernier verrou demandé compte
 
   /* Voix du téléphone, pour les phrases qui ne sont pas enregistrées. */
   const says = new Map(); let u = 0;
@@ -42,26 +49,26 @@ if (natif) {
   swap(globalThis, 'SpeechSynthesisUtterance', Utterance);
   swap(globalThis, 'speechSynthesis', {
     pending: false, get speaking() { return says.size > 0; }, getVoices: () => [], addEventListener() {},
-    speak(x) { if (!x.volume) return void setTimeout(() => { x.onstart?.(); x.onend?.(); }); says.set(++u, x); dire({ t: 'dis', id: u, texte: x.text, volume: x.volume }); },
+    speak(x) { if (!x.volume) return void setTimeout(() => { x.onstart?.(); x.onend?.(); }); const id = ++u; says.set(id, x); setTimeout(() => { if (says.delete(id)) x.onend?.(); }, 30_000 + x.text.length * 120); dire({ t: 'dis', id, texte: x.text, volume: x.volume }); }, // moteur de voix muet : on ne reste pas bloqué
     cancel() { if (!says.size) return; const all = [...says.values()]; says.clear(); dire({ t: 'taire' }); for (const x of all) x.onend?.(); },
   });
   quand('dit', m => { const x = says.get(m.id); if (!x) return; if (m.debut) return x.onstart?.(); says.delete(m.id); (m.rate ? x.onerror ?? x.onend : x.onend)?.call(x); });
 
   /* Dictée, pour le copilote. */
-  let ear = null;
+  let ear = null, earT; const deaf = r => { clearTimeout(earT); if (ear !== r) return; ear = null; dire({ t: 'ecoute', on: false }); r.onend?.(); }, wait = () => { clearTimeout(earT); const r = ear; if (r) earT = setTimeout(deaf, 20_000, r); };
   class Dictee {
-    start() { if (ear) throw new Error('déjà en écoute'); ear = this; dire({ t: 'ecoute', on: true, longue: !!this.continuous }); }
-    stop() { if (ear === this) dire({ t: 'ecoute', on: false }); }
-    abort() { if (ear === this) { ear = null; dire({ t: 'ecoute', on: false }); } }
+    start() { if (ear) throw new Error('déjà en écoute'); ear = this; dire({ t: 'ecoute', on: true, longue: !!this.continuous }); wait(); }
+    stop() { setTimeout(deaf, 0, this); }
+    abort() { if (ear === this) { clearTimeout(earT); ear = null; dire({ t: 'ecoute', on: false }); } }
   }
   swap(globalThis, 'SpeechRecognition', Dictee);
-  quand('entendu', m => { const text = [{ transcript: m.texte }]; text.isFinal = !!m.fini; ear?.onresult?.({ resultIndex: 0, results: [text] }); });
-  quand('sourd', m => { const r = ear; ear = null; if (m.erreur) r?.onerror?.({ error: m.erreur }); r?.onend?.(); });
+  quand('entendu', m => { wait(); const text = [{ transcript: m.texte }]; text.isFinal = !!m.fini; ear?.onresult?.({ resultIndex: 0, results: [text] }); });
+  quand('sourd', m => { clearTimeout(earT); const r = ear; ear = null; if (m.erreur) r?.onerror?.({ error: m.erreur }); r?.onend?.(); });
 
   /* Micro : le service Android doit savoir qu'il sert, sinon il est coupé dès que l'application est réduite. */
   const real = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices); let live = 0;
   if (real) swap(navigator.mediaDevices, 'getUserMedia', async o => {
-    const s = await real(o); if (!o?.audio) return s;
+    const s = await real(o).catch(e => { if (o?.audio && !live) dire({ t: 'micro', on: false }); throw e; }); if (!o?.audio) return s;
     for (const t of s.getAudioTracks()) { let on = true; const done = () => { if (on) { on = false; if (!--live) dire({ t: 'micro', on: false }); } }, stop = t.stop.bind(t); if (!live++) dire({ t: 'micro', on: true }); t.stop = () => { stop(); done(); }; t.addEventListener('ended', done); }
     return s;
   });

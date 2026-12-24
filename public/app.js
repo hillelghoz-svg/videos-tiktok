@@ -115,7 +115,8 @@ addEventListener('hashchange', () => {
 
 /* Seul au volant : l'application s'ouvre directement sur la carte. En coulisses, c'est un groupe d'une personne, dont le code reste caché tant qu'on ne l'ouvre pas aux autres. */
 let carry = null; // destination choisie seul, à remettre après un changement de groupe ou une coupure
-let want = new URLSearchParams(location.search).get('va'); if (want) history.replaceState(null, '', location.pathname + location.hash); // raccourci de l'icône : Maison, Travail, Créer un groupe
+const reprise = natif && new URLSearchParams(location.search).has('reprise'); // Android a dû recréer la page en route : on retourne au groupe sans demander
+let want = new URLSearchParams(location.search).get('va'); if (want || reprise) history.replaceState(null, '', location.pathname + location.hash); // raccourci de l'icône : Maison, Travail, Créer un groupe
 let solo = false, word = null; // word : phrase à dire une fois la carte prête
 const whoami = () => ({ name: myName() || 'Moi', ...mine, skin: S.me.skin, ...(S.key && { key: S.key }) });
 function startSolo() { if (link || !server) return; solo = true; $('code').value = ''; $('err').textContent = ''; go('create', '', whoami()); }
@@ -172,7 +173,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
   if (last?.code && last.code !== opened) { alone ??= last; last = null; try { localStorage.setItem('seul', JSON.stringify(alone)); localStorage.removeItem('dernier'); } catch {} } // rangé par une version d'avant
   if (!resume && server && hash.length !== CODE) {
     const recent = (x, h) => x?.code && Date.now() - x.at < h * 3600_000, mineAgain = recent(alone, 2);
-    if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) word = () => { say('Ton groupe est peut-être encore ouvert', 'info', '', ''); act('Y revenir', back); }; }
+    if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD || reprise) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) word = () => { say('Ton groupe est peut-être encore ouvert', 'info', '', ''); act('Y revenir', back); }; }
     if (mineAgain) { solo = true; return void go('join', alone.code, whoami(), alone.token); }
     return byOuting && !agreed() ? undefined : startSolo();
   }
@@ -1454,22 +1455,26 @@ $('music').addEventListener('click', musique); $('music2').addEventListener('cli
 /* Application Android */
 // Éteindre : on quitte le groupe, on range le trajet, puis Android ferme tout (GPS, notification, page).
 function shutdown() {
-  const l = link; l?.leave(); if (l) quit(); const end = Date.now() + 2500;
-  (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); dire({ t: 'fini' }); })();
+  // Sans réseau, le départ ne part pas : on garde de quoi revenir, et de quoi arrêter un appel à l'aide que le groupe verrait encore.
+  const l = link, kept2 = ['dernier', 'appel'].map(k => [k, load(k, '')]); l?.leave(); if (l) quit(); const end = Date.now() + 2500;
+  (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); if (l && !l.over) for (const [k, v] of kept2) if (v) store(k, v); dire({ t: 'fini' }); })();
 }
 if (natif) {
-  $('stopOff').hidden = $('off').hidden = false; twice($('off'), 'Appuie encore pour éteindre', shutdown); quand('eteindre', shutdown);
-  quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.halt(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
+  // La page « Supprimer mon compte » s'ouvrirait dans le navigateur, qui ne connaît pas ce compte-ci : tout se fait dans Mon profil.
+  for (const a of document.querySelectorAll('a[href="suppression.html"]')) a.addEventListener('click', e => { e.preventDefault(); document.querySelector('.profile-row').click(); setTimeout(() => $('eraseMe').scrollIntoView({ block: 'center' }), 300); });
+  $('stopOff').hidden = $('off').hidden = false; twice($('off'), 'Appuie encore pour éteindre', shutdown); // Un appel à l'aide ne s'arrête pas d'un seul appui sur la notification.
+  let sureOff = 0; quand('eteindre', () => { if (calling() && Date.now() - sureOff > 15_000) { sureOff = Date.now(); return dire({ t: 'reste', texte: 'Ton appel à l’aide est en cours. Appuie encore sur Éteindre pour l’arrêter.' }); } shutdown(); });
+  quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.open = 0; ears.halt(); hideEars(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
   quand('mini', m => { if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
   quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else dire({ t: 'reduire' }); });
   // La musique baisse pendant qu'une voix parle.
-  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0; if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
+  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
 }
 // Texte de la notification permanente ; `seul` : rien à suivre, Android peut éteindre de lui-même après un long arrêt.
 let told2 = '';
 function tellPhone(s, my) {
   if (!natif || demo) return; const n = s.members.length, bits = [!solo && (n > 1 ? `Groupe de ${n}` : 'Groupe ouvert'), my && `arrivée vers ${hour(my.at)}`].filter(Boolean).join(', ');
-  const m = { t: 'etat', titre: s.dest ? `En route vers ${s.dest.name}` : solo ? 'Rallypote est allumé' : 'Tu roules avec ton groupe', texte: bits || 'Le GPS continue. Touche pour revenir.', seul: solo && !s.dest }, k = JSON.stringify(m);
+  const m = { t: 'etat', titre: s.dest ? `En route vers ${s.dest.name}` : solo ? 'Rallypote est allumé' : 'Tu roules avec ton groupe', texte: bits || 'Le GPS continue. Touche pour revenir.', seul: solo && !s.dest, aide: calling() }, k = JSON.stringify(m);
   if (k !== told2) { told2 = k; dire(m); }
 }
 // Parti par erreur : dix minutes pour revenir.

@@ -63,7 +63,7 @@
             android:foregroundServiceType="location|microphone"
             android:stopWithTask="false" />
 
-        <!-- Accès facultatif : Android l'exige pour savoir quel titre joue. Aucune notification n'est lue (types tous coupés, et la classe est vide). -->
+        <!-- Accès facultatif : Android l'exige pour savoir quel titre joue. Aucune notification n'est lue (la classe est vide, et depuis Android 12 tous les types sont coupés). -->
         <service
             android:name=".Oreille"
             android:exported="false"

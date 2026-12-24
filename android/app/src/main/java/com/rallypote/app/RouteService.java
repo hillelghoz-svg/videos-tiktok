@@ -28,7 +28,7 @@ import android.util.Log;
 public class RouteService extends Service implements LocationListener {
     static final int TRAJET = 1, ALERTE = 2;
     static final String ETEINDRE = "com.rallypote.app.ETEINDRE", MUSIQUE = "com.rallypote.app.MUSIQUE", REMETTRE = "com.rallypote.app.REMETTRE";
-    /** Oublié allumé : seul et sans destination vingt minutes, ou en groupe trois heures, sans bouger ni revenir à l'écran. */
+    /** Oublié allumé : seul et sans destination, vingt minutes hors de l'écran, même en roulant ; sinon trois heures sans bouger. */
     static final long OUBLI_SEUL = 20 * 60_000, OUBLI_GROUPE = 3 * 3600_000;
     @SuppressLint("StaticFieldLeak") private static RouteService vivant;
     private static boolean voulu;
@@ -42,7 +42,9 @@ public class RouteService extends Service implements LocationListener {
     static void rafraichis(Context c) { if (vivant != null) vivant.montre(); }
 
     private LocationManager gps; private PowerManager.WakeLock reveil; private final Handler main = new Handler(Looper.getMainLooper());
-    private int genre; private boolean suivi; private long dernierGps, bouge = SystemClock.elapsedRealtime(); private Location ancre;
+    private int genre; private boolean suivi; private long dernierGps, bouge = SystemClock.elapsedRealtime(), vu = bouge; private Location ancre;
+    /** Fenêtre fermée : le moteur web ralentit ses minuteries. On lui donne l'heure nous-mêmes. */
+    private final Runnable tic = new Runnable() { @Override public void run() { Page p = Page.ouverte(); if (p != null && p.ecran == null) p.envoie("tic"); main.postDelayed(this, 2000); } };
     private final Runnable garde = new Runnable() { @Override public void run() { oubli(); main.postDelayed(this, 60_000); } };
 
     @Override public void onCreate() { vivant = this; gps = getSystemService(LocationManager.class); reveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rallypote:trajet"); reveil.setReferenceCounted(false); }
@@ -83,7 +85,7 @@ public class RouteService extends Service implements LocationListener {
             else for (String x : fin ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER} : new String[]{LocationManager.NETWORK_PROVIDER}) if (gps.getAllProviders().contains(x)) { gps.requestLocationUpdates(x, 1000, 0, this, Looper.getMainLooper()); un = true; }
         } catch (RuntimeException e) { Log.w("Rallypote", e); }
         suivi = un; if (!un || (Build.VERSION.SDK_INT >= 28 && !gps.isLocationEnabled())) p.envoie("gpsnon", "refus", false);
-        reveil.acquire(10 * 60_000); bouge = SystemClock.elapsedRealtime(); main.removeCallbacks(garde); main.postDelayed(garde, 60_000);
+        reveil.acquire(10 * 60_000); bouge = SystemClock.elapsedRealtime(); main.removeCallbacks(garde); main.postDelayed(garde, 60_000); main.removeCallbacks(tic); main.postDelayed(tic, 2000);
     }
 
     @Override public void onLocationChanged(Location l) {
@@ -99,10 +101,10 @@ public class RouteService extends Service implements LocationListener {
 
     private void oubli() {
         Page p = Page.ouverte(); long t = SystemClock.elapsedRealtime(); if (p == null) { stop(); return; }
-        if (!p.fond) { bouge = t; return; }
-        if (t - bouge > (p.seul ? OUBLI_SEUL : OUBLI_GROUPE)) p.eteindre();
+        if (!p.fond || p.aide) { vu = bouge = t; return; } if (!p.seul) vu = t;
+        if (t - vu > OUBLI_SEUL || t - bouge > OUBLI_GROUPE) p.eteindre();
     }
 
-    private void stop() { gps.removeUpdates(this); suivi = false; main.removeCallbacks(garde); if (reveil.isHeld()) reveil.release(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); if (vivant == this) vivant = null; }
+    private void stop() { gps.removeUpdates(this); suivi = false; main.removeCallbacks(garde); main.removeCallbacks(tic); if (reveil.isHeld()) reveil.release(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); if (vivant == this) vivant = null; }
     @Override public void onDestroy() { if (vivant == this) { voulu = false; stop(); } }
 }

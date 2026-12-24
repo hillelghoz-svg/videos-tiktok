@@ -6,17 +6,17 @@ import { execFileSync } from 'node:child_process';
 import { startServer } from '../server.js';
 let chromium; for (const at of [import.meta.url, () => execFileSync('npm', ['root', '-g']).toString().trim() + '/x']) try { chromium ??= createRequire(typeof at === 'string' ? at : at())('playwright').chromium; } catch {}
 
-async function phone(b, port, nat, hash = '') {
+async function phone(b, port, nat, hash = '', told = true) {
   const c = await b.newContext({ viewport: { width: 360, height: 680 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', geolocation: { latitude: 43.695, longitude: 7.268 }, permissions: ['geolocation'] }), p = await c.newPage(); p.setDefaultTimeout(10_000);
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); await p.route(u => u.hostname !== 'localhost' || u.pathname.includes('/voix/'), r => r.abort());
-  await p.addInitScript(nat => {
-    localStorage.accord = '1'; localStorage.prenom = nat ? 'Léa' : 'Tom'; if (!nat) return; window.dits = []; let gps;
+  await p.addInitScript(([nat, told]) => {
+    localStorage.accord = '1'; if (told) localStorage.accordpos = '1'; localStorage.prenom = nat ? 'Léa' : 'Tom'; if (!nat) return; window.dits = []; let gps;
     window.RallypoteNatif = { dire: j => { const m = JSON.parse(j); dits.push(m);
-      if (m.t === 'pret') setTimeout(() => natifRecoit({ e: 'droits', gps: 'granted', micro: 'prompt' }));
+      if (m.t === 'pret') setTimeout(() => natifRecoit({ e: 'droits', gps: told ? 'granted' : 'prompt', micro: 'prompt' }));
       if (m.t === 'gps') { clearInterval(gps); if (m.on) gps = setInterval(() => natifRecoit({ e: 'fix', lat: 43.695, lon: 7.268, acc: 8, v: 0, at: Date.now() }), 300); }
       if (m.t === 'dis') setTimeout(() => { natifRecoit({ e: 'dit', id: m.id, debut: true }); natifRecoit({ e: 'dit', id: m.id }); }, 50);
     } };
-  }, nat);
+  }, [nat, told]);
   await p.goto(`http://localhost:${port}/${hash}`); return p;
 }
 const said = (p, t) => p.evaluate(t => dits.filter(m => m.t === t), t), tell = (p, m) => p.evaluate(m => natifRecoit(m), m), shown = (p, s) => p.waitForSelector(s, { state: 'visible' });
@@ -32,7 +32,7 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     await tell(a, { e: 'musique', joue: true, titre: 'Nightcall', artiste: 'Kavinsky', apps: ['spotify'], acces: true }); await shown(a, '#lecteur'); assert.match(await a.textContent('#lecteur'), /Nightcall/);
     await a.click('#lecteur .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture');
     await a.click('#music'); await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
-    await tell(a, { e: 'musique', joue: false, apps: [], acces: false }); await a.waitForSelector('#lecteur', { state: 'hidden' });
+    await tell(a, { e: 'musique', joue: false, apps: [], acces: true }); await a.waitForSelector('#lecteur', { state: 'hidden' });
 
     // Voix du téléphone : l'état « en train de parler » suit ses réponses.
     assert.equal(await a.evaluate(async () => { const u = new SpeechSynthesisUtterance('Tourne à droite'); u.volume = .5; const end = new Promise(r => { u.onend = r; }); speechSynthesis.speak(u); const during = speechSynthesis.speaking; await end; return during && !speechSynthesis.speaking; }), true);
@@ -61,5 +61,19 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     // « Éteindre » : le groupe est quitté avant qu'Android ferme tout.
     await tell(a, { e: 'eteindre' }); await a.waitForFunction(() => dits.some(m => m.t === 'fini')); assert.ok(!s.groups.get(code)?.members.size, 'groupe quitté');
     assert.deepEqual([...a.errors, ...t.errors], []);
+  } finally { await b.close(); s.close(); }
+});
+
+test('application Android : la position en arrière-plan est expliquée avant la question d’Android', { skip: !chromium && 'Playwright absent', timeout: 60_000 }, async () => {
+  const s = await startServer({ base: null }), b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const a = await phone(b, s.port, true, '', false); await shown(a, '#accordPos'); assert.match(await a.textContent('#accordPos'), /écran est éteint/); assert.equal((await said(a, 'gps')).length, 0, 'rien demandé avant');
+    await a.click('#posYes'); await a.waitForFunction(() => dits.some(m => m.t === 'gps' && m.on)); await a.waitForSelector('#accordPos', { state: 'hidden' });
+    // Refusée, puis accordée dans les réglages : le GPS repart sans rien toucher.
+    await tell(a, { e: 'droits', gps: 'denied', micro: 'prompt' }); await a.evaluate(() => { window.RallypoteNatif.dire('{"t":"gps","on":false}'); dits.length = 0; }); await tell(a, { e: 'gpsnon', refus: true }); await shown(a, '#warnHow');
+    await tell(a, { e: 'droits', gps: 'granted', micro: 'prompt' }); await a.waitForFunction(() => dits.some(m => m.t === 'gps' && m.on));
+    // Deux verrous d'écran : libérer l'ancien deux fois n'éteint pas le nouveau.
+    assert.equal(await a.evaluate(async () => { const x = await navigator.wakeLock.request('screen'); const y = await navigator.wakeLock.request('screen'); dits.length = 0; await x.release(); await x.release(); const n = dits.length; await y.release(); return n * 10 + dits.length; }), 1);
+    assert.deepEqual(a.errors, []);
   } finally { await b.close(); s.close(); }
 });

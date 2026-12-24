@@ -66,4 +66,4 @@ Le dossier `android/` contient l'application Android (Java, sans bibliothèque).
 
 Compiler : `cd android && gradle assembleRelease` (JDK 17 ou plus, SDK Android 36). Signature : `RALLYPOTE_CLE` (chemin du fichier de clé) et `RALLYPOTE_PASSE`, jamais dans ce dépôt, qui est public. Avec la clé, définir sur le serveur `ANDROID_PAQUET=com.rallypote.app` et `ANDROID_EMPREINTES` (empreintes SHA-256) pour que les invitations s'ouvrent dans l'application.
 
-Play Store : déclarer les services au premier plan « position » et « micro » avec une vidéo, l'accès à la position exacte, et l'usage de l'accès aux notifications.
+Play Store : déclarer les services au premier plan « position » et « micro », avec une vidéo pour chacun montrant la personne qui lance l'action, et décrire le lecteur de musique (accès aux notifications) dans la fiche et les notes pour l'examinateur. La position exacte se déclare à partir de l'API 37.

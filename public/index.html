@@ -50,7 +50,7 @@
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
-    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. <span class="web">Garde Rallypote ouvert à l’écran, sinon il ne te voit plus.</span><span class="app">Même quand Rallypote est réduit ou l’écran éteint.</span> <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
+    <p id="deal" hidden>Le groupe verra ta position jusqu’à ce que tu quittes. <span class="web">Garde Rallypote ouvert à l’écran, sinon il ne te voit plus.</span><span class="app">Même quand Rallypote est réduit ou fermé, ou l’écran éteint.</span> <span id="dealLaw">Dès 15 ans. En touchant Rejoindre, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</span></p>
     <button id="others" type="button" class="link" hidden>Autres choix</button>
     <button id="rejoin" type="button" hidden>Revenir dans ton groupe</button>
     <div class="trio"><button id="outingsOpen" type="button"><i data-i="sorties"></i>Sorties</button><button id="history" type="button"><i data-i="trajets"></i>Trajets</button><button type="button" data-open="ranking"><i data-i="trophee"></i>Classement</button><button type="button" data-open="friends"><i data-i="amis"></i>Amis<i class="badge count" hidden></i></button></div>
@@ -222,13 +222,20 @@
 <dialog id="accord" aria-labelledby="accordT">
   <h2 id="accordT">Avant de rouler</h2>
   <ul>
-    <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.<span class="app"> Rallypote utilise ta position même quand l’application est réduite ou l’écran éteint, pour que le guidage et le groupe continuent. Une notification le montre, avec un bouton Éteindre.</span></span></li>
-    <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. On te demandera à ce moment-là.</span></li>
+    <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.</span></li>
+    <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. On te demandera à ce moment-là.<span class="app"> Dans le salon, il reste ouvert même si Rallypote est réduit ou l’écran éteint, jusqu’à ce que tu le coupes.</span></span></li>
     <li><i data-i="amis"></i><span><b>Le respect</b>Pas d’insultes ni de menaces. Au volant, laisse un passager toucher l’écran.</span></li>
   </ul>
   <button id="accordYes" class="main" type="button">J’accepte</button>
   <button id="accordNo" type="button">Pas maintenant</button>
   <p class="note">Dès 15 ans. En touchant J’accepte, tu acceptes les <a href="regles.html" target="_blank" rel="noopener">règles</a> et la <a href="confidentialite.html" target="_blank" rel="noopener">confidentialité</a>.</p>
+</dialog>
+<dialog id="accordPos" aria-labelledby="accordPosT">
+  <h2 id="accordPosT">Ta position</h2>
+  <p>Rallypote utilise ta position pour te guider et te montrer à ton groupe, <b>même quand l’application est réduite, fermée, ou que l’écran est éteint</b>.</p>
+  <p class="note">Elle part vers notre serveur et, en groupe, vers ses membres. Pour arrêter : « Éteindre », dans le Menu ou dans la notification de Rallypote.</p>
+  <button id="posYes" class="main" type="button">J’accepte</button>
+  <button id="posNo" type="button">Pas maintenant</button>
 </dialog>
 <dialog id="stopBox" aria-labelledby="stopT">
   <div class="top"><h2 id="stopT">Quitter la course ?</h2><button class="x" type="button" aria-label="Fermer"></button></div>

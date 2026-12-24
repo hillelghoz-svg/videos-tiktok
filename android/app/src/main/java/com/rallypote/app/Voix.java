@@ -30,7 +30,7 @@ class Voix {
     void dis(int id, String texte, float volume) {
         Runnable r = () -> {
             Bundle b = new Bundle(); b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
-            if (bouche == null || bouche.speak(texte, TextToSpeech.QUEUE_ADD, b, String.valueOf(id)) != TextToSpeech.SUCCESS) page.envoie("dit", "id", id, "rate", true);
+            if (bouche == null || bouche.speak(texte, TextToSpeech.QUEUE_ADD, b, String.valueOf(id)) != TextToSpeech.SUCCESS) { page.envoie("dit", "id", id, "rate", true); if (bouche != null) { bouche.shutdown(); bouche = null; prete = false; } } // la phrase suivante refera le moteur
         };
         if (bouche != null && prete) { r.run(); return; }
         attente.add(r); if (bouche != null) return;

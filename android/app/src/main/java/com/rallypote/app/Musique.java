@@ -85,6 +85,7 @@ class Musique {
     private Intent ouvrable(String paquet) { return c.getPackageManager().getLaunchIntentForPackage(paquet); }
 
     void fait(String f) {
+        if (!f.equals("apres") && !f.equals("avant") && !f.equals("lecture")) return; // site plus récent que l'application
         if (lecteur != null) {
             MediaController.TransportControls t = lecteur.getTransportControls();
             if (f.equals("apres")) t.skipToNext(); else if (f.equals("avant")) t.skipToPrevious(); else if (joue()) t.pause(); else t.play();
