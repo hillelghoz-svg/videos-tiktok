@@ -26,7 +26,7 @@ export class Talk {
   duck(on) { this.vol?.gain.setTargetAtTime(on ? .3 : 1, this.ctx.currentTime, .08); }
   // Chaque personne a sa propre file : deux voix se superposent au lieu de se mettre à la suite.
   play(data) {
-    const b = new Uint8Array(data), who = b[0], soft = who >= 32 ? unpack(b.subarray(1)) : null, n = who >= 32 ? soft?.length : b.length - 1; if (!n) return;
+    const b = new Uint8Array(data), who = b[0], light = who >= 32 || b.length === 804, soft = light ? unpack(b.subarray(1)) : null, n = light ? soft?.length : b.length - 1; if (!n) return;
     const buf = this.ctx.createBuffer(1, n, 16000), f = buf.getChannelData(0);
     if (soft) f.set(soft); else for (let i = 0; i < n; i++) { const y = b[i + 1] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
     if (!this.out) { // évite la saturation quand plusieurs voix s'additionnent
