@@ -11,7 +11,7 @@ export function installable() {
   if (on) return; on = true; paint(); if (moved && !alone()) setTimeout(welcome, 1500);
   // Une nouvelle copie est prête : elle peut servir, cette page-ci a fini de charger.
   const go = w => { const ready = () => w.state === 'installed' && w.postMessage('prêt'); ready(); w.addEventListener('statechange', ready); };
-  navigator.serviceWorker?.register('sw.js').then(r => { if (r.waiting) go(r.waiting); if (r.installing) go(r.installing); r.addEventListener('updatefound', () => r.installing && go(r.installing)); return r.update(); }).catch(e => console.warn('installation', e.message));
+  setTimeout(() => navigator.serviceWorker?.register('sw.js').then(r => { if (r.waiting) go(r.waiting); if (r.installing) go(r.installing); r.addEventListener('updatefound', () => r.installing && go(r.installing)); return r.update(); }).catch(e => console.warn('installation', e.message)), 3000); // la carte d'abord
 }
 // L'onglet du navigateur surprend quand on avait déjà l'application : on propose tout de suite de la remettre.
 function welcome() {
