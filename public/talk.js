@@ -1,7 +1,7 @@
 import { unpack } from './salon.js';
 // Talkie-walkie : on capte seulement tant que le bouton est tenu, et on entend les autres même en parlant.
 export class Talk {
-  constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = new Map(); this.turn = 0; }
+  constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = new Map(); this.calm = new Map(); this.turn = 0; }
   async start() {
     this.held = true;
     const turn = ++this.turn, over = () => !this.held || turn !== this.turn; // plusieurs appuis rapides
@@ -27,11 +27,21 @@ export class Talk {
     this.src = this.node = this.stream = null;
   }
   duck(on) { this.vol?.gain.setTargetAtTime(on ? .3 : 1, this.ctx.currentTime, .08); }
+  // Salon : rattrape le retard en sautant des paquets au milieu d'un silence. Le premier paquet calme passe toujours,
+  // comme celui où la voix monte à la fin : c'est peut-être le début d'un mot.
+  late(who, f) {
+    let peak = 0, end = 0; const c = this.calm.get(who) ?? { top: 0, was: false };
+    for (let i = 0; i < f.length; i += 160) { let e = 0; for (let j = i; j < i + 160 && j < f.length; j++) e += f[j] ** 2; const l = Math.sqrt(e / 160); peak = Math.max(peak, l); if (i >= f.length - 480) end = Math.max(end, l); }
+    c.top = Math.max(peak, c.top * .98); this.calm.set(who, c);
+    const quiet = peak < c.top * .1 && end < c.top * .05, wait = (this.next.get(who) ?? 0) - this.ctx.currentTime, go = quiet && c.was && wait > .16;
+    c.was = quiet; return go;
+  }
   // Chaque personne a sa propre file : deux voix se superposent au lieu de se mettre à la suite.
   play(data) {
     const b = new Uint8Array(data), who = b[0], light = who >= 32 || b.length === 804, soft = light ? unpack(b.subarray(1)) : null, n = light ? soft?.length : b.length - 1; if (!n) return;
     const buf = this.ctx.createBuffer(1, n, 16000), f = buf.getChannelData(0);
     if (soft) f.set(soft); else for (let i = 0; i < n; i++) { const y = b[i + 1] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
+    if (who >= 32 && this.late(who, f)) return;
     if (!this.out) { // évite la saturation quand plusieurs voix s'additionnent
       this.out = this.ctx.createDynamicsCompressor(); this.out.threshold.value = -12;
       this.vol = this.ctx.createGain(); this.out.connect(this.vol).connect(this.ctx.destination);
