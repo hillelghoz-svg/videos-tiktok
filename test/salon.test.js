@@ -15,6 +15,14 @@ test('salon : le bruit de la route n’est pas envoyé, la voix oui', () => {
   n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2)).length; assert.equal(n, 12); // les deux paquets d'avant partent aussi
   n = 0; for (let i = 0; i < 20; i++) n += g.push(noise()).length; assert.ok(n <= 7);
 });
+test('salon : radio continue et vent grave retenus, voix du GPS aussi, sans couper qui parle déjà', () => {
+  const f = 1600, radio = i => tone(.08, f, 500 + i % 3 * 90), wind = () => tone(.3, f, 40); let g = new Gate(), n = 0;
+  for (let i = 0; i < 100; i++) { const k = g.push(radio(i)).length; if (i > 40) n += k; } assert.equal(n, 0, 'radio');
+  g = new Gate(); for (let i = 0; i < 10; i++) g.push(tone(.001)); n = 0; for (let i = 0; i < 40; i++) n += g.push(wind()).length; assert.equal(n, 0, 'vent');
+  g = new Gate(); const calm = () => { for (let i = 0; i < 12; i++) g.push(tone(.001)); }; calm();
+  n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2), false, true).length; assert.equal(n, 0, 'GPS envoyé');
+  calm(); assert.equal(g.push(tone(.2)).length, 3); n = 0; for (let i = 0; i < 10; i++) n += g.push(tone(.2), false, true).length; assert.equal(n, 10, 'phrase coupée');
+});
 test('salon : on entend ceux qui ont le micro ouvert, sauf ceux qu’on a coupés', async () => {
   const s = await startServer({ base: null, tickMs: 30 });
   const phone = async m => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), p = { ws, snd: [], said: 0, send: x => ws.send(JSON.stringify(x)) }; ws.on('message', (d, bin) => { if (bin) return p.snd.push(d[0]); d = JSON.parse(d); if (d.t === 'in') p.me = d; if (d.t === 'said') p.said++; if (d.t === 'state') p.state = d; }); await new Promise(r => ws.on('open', r)); p.send(m); while (!p.me) await wait(5); return p; };

@@ -226,7 +226,7 @@ function refused(why) {
   if (server && why !== 'elsewhere' && (asked !== 'create' || had)) { word = silent ? null : () => say(text, 'info', '', ''); startSolo(); }
 }
 function quit(msg = '', left = false) {
-  clearTimeout(later); red = 0; endTalk(); leaveParty(true); speech(null);
+  clearTimeout(later); red = 0; endTalk(true); leaveParty(true); speech(null);
   if (!demo && location.hash) history.replaceState(null, '', location.pathname);
   const done = trip?.finish();
   if (choosing) pick(null);
@@ -606,6 +606,7 @@ function chime(type) {
   });
 }
 const timbre = () => (TIMBRES[load('timbre', 'f1')] ? load('timbre', 'f1') : 'f1');
+let said = null; // dernière phrase dite : { text, parts, at }
 let voice, voiceTimer; // garder l'annonce en mémoire évite que certains navigateurs la coupent
 function speech(text, important, parts) {
   try {
@@ -613,14 +614,16 @@ function speech(text, important, parts) {
     const v = load('voix', 'tout');
     if (!text || v === 'muet' || (v !== 'tout' && !important) || (v === 'alertes' && important === 'turn')) return;
     if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
+    const keep = () => { said = { text, parts, at: performance.now() }; };
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
     if (keys && aloud?.ready && sound.state === 'running') {
       if (!important && aloud.until - sound.currentTime > 6) return; // pas de file d'attente interminable
-      return void aloud.play(keys, first).catch(e => console.warn('voix', e));
+      keep(); return void aloud.play(keys, first).catch(e => console.warn('voix', e));
     }
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     if (busy && !important) return;
+    keep();
     const u = voice = new SpeechSynthesisUtterance(text.replace(/(\d) km/g, '$1 kilomètres').replace(/(\d) m\b/g, '$1 mètres').replace(/(\d) min\b/g, '$1 minutes'));
     u.volume = LOUD[load('volume', 'fort')] ?? 1; u.lang = 'fr-FR'; const best = phoneVoice(); if (best) u.voice = best;
     u.onend = u.onerror = () => clearTimeout(voiceTimer);
@@ -631,8 +634,7 @@ function speech(text, important, parts) {
 }
 
 /* Talkie */
-// Volume choisi ; la voix du GPS se fait discrète pendant une conversation.
-function mix() { if (aloud) aloud.out.gain.value = (LOUD[load('volume', 'fort')] ?? 1) * (talkers.length ? .45 : 1); }
+function mix() { if (aloud) aloud.out.gain.value = LOUD[load('volume', 'fort')] ?? 1; }
 function setTalkers(ids) {
   talkers = ids;
   const me = ids.includes(state?.me), others = ids.filter(id => id !== state?.me).map(nameOf);
@@ -640,13 +642,14 @@ function setTalkers(ids) {
   $('talking').hidden = !ids.length;
   if (ids.length) write($('talking'), me ? (demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : names ? `Tu parles avec ${names}` : 'Le groupe t’écoute') : `${names} ${others.length > 1 ? 'parlent' : 'parle'}…`);
   $('talk').classList.toggle('on', me);
-  mix();
+  beat();
   hush();
 }
-let pressing = false, pressed = 0;
+let pressing = false, pressed = 0, tail = 0; // tail : la fin de la phrase part encore 0,2 s après le relâchement
 async function startTalk() {
   if (pressing || !link || !state) return;
   pressing = true; pressed = performance.now(); speech(null); ears.open = 0; hideEars(); hush(); partyMic(); $('talk').classList.add('hold');
+  if (tail) { clearTimeout(tail); tail = 0; if (talk?.node && !talk.dead && talkers.includes(state.me)) return; talk?.stop(); } // repris aussitôt : le micro n'a pas été fermé
   if (demo) return void link.send({ t: 'talk', on: true });
   if (!sound || !navigator.mediaDevices) { endTalk(); return say('Micro indisponible', 'info'); }
   try {
@@ -658,7 +661,8 @@ function endTalk(quiet) {
   if (!pressing) return;
   pressing = false; $('talk').classList.remove('hold');
   if (quiet !== true && performance.now() - pressed < 400) say('Reste appuyé pour parler', 'info', '', '');
-  talk?.stop(); audioMode(party?.mic ? 'play-and-record' : 'playback'); hush(); partyMic(); link?.send?.({ t: 'talk', on: false });
+  const end = () => { tail = 0; talk?.stop(); audioMode(party?.mic ? 'play-and-record' : 'playback'); hush(); partyMic(); link?.send?.({ t: 'talk', on: false }); };
+  if (quiet !== true && talk?.node && talkers.includes(state?.me)) tail = setTimeout(end, 200); else end();
 }
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk').addEventListener(ev, endTalk);
@@ -666,17 +670,20 @@ $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
 $('talk').addEventListener('keyup', endTalk); $('talk').addEventListener('blur', endTalk);
 addEventListener('pagehide', () => trip?.save());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { endTalk(); trip?.save(); } else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { endTalk(true); trip?.save(); } else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
 
 /* Salon vocal : on y reste, micro ouvert ou non, et chacun choisit qui il entend. */
-// Les amis baissent pendant que le GPS parle : dans un salon ouvert en continu, le virage passe d'abord.
-let party = null, openMic = null, gate = null, chatty = false, invitedTo = false; // party : { mic, deaf: Set }
+// Les amis baissent pendant que le GPS parle, au salon comme au talkie : le virage passe d'abord.
+let party = null, openMic = null, gate = null, chatty = false, invitedTo = false, lost = null; // lost : micro perdu tout seul, { tries, at } ; party : { mic, deaf: Set }
 let slots = new Map(); // numéro de talkie -> personne
 const heard = new Map(); // personne -> heure du dernier son reçu
 const airing = id => Date.now() - (heard.get(id) ?? 0) < 600;
 // Deux micros en même temps ne marchent pas : le copilote n'écoute pas tant que le salon ou le talkie parle.
+const micOn = () => !!party?.mic && !lost;
+let spoke = 0; // le GPS parle, ou vient de finir : son écho arrive un peu après
+const gpsTalks = () => { const t = performance.now(); if ((sound && aloud?.until > sound.currentTime) || globalThis.speechSynthesis?.speaking) spoke = t + 400; return t < spoke; };
 const hush = () => ears?.pause(pressing || talkers.length > 0 || !!party?.mic);
-const tellParty = () => link?.send?.(party ? { t: 'salon', on: true, mic: party.mic, deaf: [...party.deaf] } : { t: 'salon', on: false });
+const tellParty = () => link?.send?.(party ? { t: 'salon', on: true, mic: micOn(), deaf: [...party.deaf] } : { t: 'salon', on: false });
 function hear(b) {
   const n = new Uint8Array(b, 0, 1)[0];
   if (n >= 32) { const p = state?.members.find(p => p.slot === n); if (!party || !p || party.deaf.has(p.id)) return; heard.set(p.id, Date.now()); beat(); }
@@ -690,20 +697,28 @@ async function joinParty(mic) {
   if (fresh) { tellParty(); if (!mic) say('Tu es dans le salon', 'back', 'tu écoutes, micro coupé', ''); }
   setMic(mic);
 }
-function setMic(on) { if (!party) return; if (on && state?.members.find(p => p.id === state.me)?.muted) { on = false; say('Le chef a coupé ton micro', 'info', 'tu peux écouter', ''); } party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
-function leaveParty(quiet) { if (!party) return; party = null; heard.clear(); partyMic(); hush(); if (!quiet) tellParty(); beat(); paintParty(); }
+function setMic(on) { if (!party) return; if (on && state?.members.find(p => p.id === state.me)?.muted) { on = false; say('Le chef a coupé ton micro', 'info', 'tu peux écouter', ''); } lost = null; party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
+function leaveParty(quiet) { if (!party) return; party = lost = null; heard.clear(); partyMic(); hush(); if (!quiet) tellParty(); beat(); paintParty(); }
 // Ouvre ou ferme vraiment le micro : fermé pendant le talkie et quand on parle au copilote.
 async function partyMic() {
   const want = !!party?.mic && !pressing && !(ears?.open > Date.now());
+  if (openMic?.dead && want) { // un appel l'a coupé : on dit « Coupé », et on le rouvre
+    openMic.stop(); openMic = null; heard.delete(state?.me); lost = { tries: lost?.tries ?? 0, at: performance.now() + 2000 * (lost?.tries ?? 0) }; tellParty(); paintParty();
+  }
   if (want === !!openMic) return;
   if (!want) { openMic.stop(); openMic = null; if (!pressing) audioMode('playback'); heard.delete(state?.me); return; }
   if (!navigator.mediaDevices) { setMic(false); return say('Micro indisponible', 'info'); }
+  if (lost) {
+    if (document.hidden || performance.now() < lost.at) return;
+    if (++lost.tries > 3) { setMic(false); return say('Micro coupé', 'info', 'touche Micro pour le rouvrir', ''); }
+  }
   gate = new Gate(); audioMode('play-and-record');
   const m = openMic = new Talk(sound, b => {
     if (openMic !== m || !party?.mic) return;
-    for (const x of gate.push(unfold(b), chatty && [...heard.keys()].some(id => id !== state?.me && airing(id)))) { link?.sound?.(x); heard.set(state?.me, Date.now()); beat(); }
+    if (lost && !m.dead) { lost = null; tellParty(); paintParty(); }
+    for (const x of gate.push(unfold(b), chatty && [...heard.keys()].some(id => id !== state?.me && airing(id)), gpsTalks() && !state?.members.some(p => p.sos))) { link?.sound?.(x); heard.set(state?.me, Date.now()); beat(); }
   });
-  try { await m.start(); } catch (e) { console.warn('micro', e.name); if (openMic !== m) return; m.stop(); openMic = null; setMic(false); say('Micro refusé', 'info', 'tu peux quand même écouter le salon'); }
+  try { await m.start(); } catch (e) { console.warn('micro', e.name); if (openMic !== m) return; m.stop(); openMic = null; if (lost) return void (lost.at = performance.now() + lost.tries * 2000); setMic(false); say('Micro refusé', 'info', 'tu peux quand même écouter le salon'); }
 }
 // Fin des douze heures : prévenu 15, 10 puis 5 minutes avant. Seul, on continue sans rien demander (un jour au plus).
 let warnedAt = 0, stayed = -1e9;
@@ -716,9 +731,9 @@ function closing(s) {
 $('stay').addEventListener('click', () => post({ t: 'stay' }));
 let beating;
 function beat() { // qui parle en ce moment : un simple passage toutes les 0,3 s tant qu'il y a du son
-  if (beating) return; const turn = () => { chatty = [...heard.keys()].some(airing); talk?.duck(!talkers.length && (aloud?.until > sound?.currentTime || speechSynthesis.speaking)); paintParty(); if (state && map) cars(state); beating = chatty ? setTimeout(turn, 300) : 0; }; beating = 1; turn();
+  if (beating) return; const turn = () => { chatty = [...heard.keys()].some(airing); talk?.duck(gpsTalks()); paintParty(); if (state && map && (chatty || !talkers.length)) cars(state); beating = chatty || talkers.length ? setTimeout(turn, 300) : 0; }; beating = 1; turn();
 }
-setInterval(() => { if (party) partyMic(); }, 700);
+setInterval(() => { if (link && sound && sound.state !== 'running' && !document.hidden) sound.resume().catch(() => {}); if (party) partyMic(); }, 700); // un appel suspend aussi le son
 function callParty(s) { // un ami ouvre le salon : on le propose une fois
   const there = s.members.filter(p => p.salon && p.id !== s.me); if (!there.length) invitedTo = false;
   else if (!party && !invitedTo && !demo && !solo) { invitedTo = true; say(`${there[0].name} est dans le salon vocal`, 'info', '', ''); act('Rejoindre', () => { joinParty(false); show('convoi'); }); }
@@ -726,7 +741,7 @@ function callParty(s) { // un ami ouvre le salon : on le propose une fois
 function paintParty() {
   $('party').hidden = demo || solo || !state; const b = $('partyMic'); b.hidden = !party; $('talk').hidden = !!party; $('partyTop').hidden = $('party').hidden;
   if (!state || demo) return;
-  const all = state.members.filter(p => p.salon), mic = !!party?.mic, key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, p.muted, isBlocked(p.id), airing(p.id)])]);
+  const all = state.members.filter(p => p.salon), mic = micOn(), key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, p.muted, isBlocked(p.id), airing(p.id)])]);
   if ($('party').dataset.key === key) return; $('party').dataset.key = key;
   b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé')); $('partyTop').lastChild.textContent = all.length || 'Salon'; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `Salon vocal${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
   $('partyN').textContent = all.length ? `${all.length} dedans` : '';
@@ -744,7 +759,7 @@ function paintParty() {
 }
 $('partyJoin').addEventListener('click', () => joinParty(true)); $('partyHear').addEventListener('click', () => joinParty(false));
 $('partyTop').addEventListener('click', () => { show('convoi'); $('party').scrollIntoView({ block: 'center' }); });
-$('partyLeave').addEventListener('click', () => leaveParty()); for (const i of ['partyMe', 'partyMic']) $(i).addEventListener('click', () => setMic(!party?.mic));
+$('partyLeave').addEventListener('click', () => leaveParty()); for (const i of ['partyMe', 'partyMic']) $(i).addEventListener('click', () => setMic(!micOn()));
 
 /* Messages et signalements */
 const reached = () => demo || !!state?.members.some(p => p.id !== state.me && p.online); // un ami au moins peut voir l'appel à l'aide

@@ -13,10 +13,13 @@ export class Talk {
     if (over()) return cut();
     this.src = this.ctx.createMediaStreamSource(stream);
     this.node = new AudioWorkletNode(this.ctx, 'mic', { numberOfOutputs: 0 });
-    this.node.port.onmessage = e => this.held && this.send(e.data);
-    this.src.connect(this.node);
+    this.node.port.onmessage = e => { this.at = performance.now(); this.got = true; if (this.held) this.send(e.data); };
+    const low = this.ctx.createBiquadFilter(); low.type = 'highpass'; low.frequency.value = 180; // moins de vent et de moteur chez les autres
+    this.src.connect(low).connect(this.node); this.at = performance.now();
     return true;
   }
+  // Après un appel, le téléphone peut garder le micro fermé sans rien dire : piste finie, muette, ou plus aucun son depuis 2 s.
+  get dead() { return !!this.node && (performance.now() - this.at > 2000 || this.stream.getTracks().some(t => t.readyState !== 'live' || t.muted)); }
   stop() {
     this.held = false;
     this.src?.disconnect(); this.node?.disconnect();
