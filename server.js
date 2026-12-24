@@ -373,6 +373,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         // La personne est vraiment partie (plus de position) ; seuls ses mercis passent encore.
         if (m.thanks !== true || !g.members.size) return ws.close(1000);
         clearTimeout(hello); bye = { g, p: left }; send({ t: 'bye' }); setTimeout(() => ws.close(1000), byeMs).unref();
+      } else if (m.t === 'tail' && me.id === group.lead && (m.id == null || (m.id !== me.id && group.members.has(m.id)))) { // serre-file : celui qui roule en dernier
+        group.tail = m.id ?? null; group.deputy = null; broadcast(group);
       } else if (m.t === 'kick' && me.id === group.lead && m.id !== me.id && group.members.has(m.id) && !(group.boss && group.members.get(m.id).account === group.boss)) { // jamais l'organisateur de la sortie
         // La personne retirée connaît le code : on en donne un nouveau au groupe.
         group.deputy = null;
@@ -488,6 +490,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     // Le chef est parti : on passe le rôle au plus ancien encore connecté.
     if (g.deputy === id) g.deputy = null;
     if (g.lead === id) crown(g, ([...g.members.values()].find(p => p.ws) ?? g.members.values().next().value).id, g.deputy);
+    if ([id, g.lead].includes(g.tail)) g.tail = null;
     if (g.ready) gather(g);
     if (g.vote) { for (const k of ['yes', 'no']) g.vote[k] = g.vote[k].filter(x => x !== id); return count(g); }
     broadcast(g);
@@ -498,7 +501,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     groups.delete(g.code); dead.set(g.code, Date.now() + mostMs);
     for (const [c, x] of former) if (x === g) { former.delete(c); dead.set(c, Date.now() + mostMs); }
   }
-  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
+  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), tail: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
   // `led` : depuis quand ce chef l'est. `claimed` vaut 0 tant que le chef d'un groupe retrouvé n'est pas revenu.
   // `deputy` : chef coupé, remplacé en attendant ; il reprend son rôle au retour, sauf si le remplaçant a décidé quelque chose.
   function crown(g, id, deputy = null) { g.lead = id; g.deputy = deputy; if (g.claimed) g.led = g.claimed = Date.now(); }
@@ -560,7 +563,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
-    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
+    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
   }
 
   let n = 0, saved = Date.now(), swept = 0;

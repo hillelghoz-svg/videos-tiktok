@@ -1,7 +1,7 @@
 // Billet : ce que chaque téléphone garde pour retrouver son groupe quand le serveur redémarre.
 // Signé par le serveur, propre à une personne, sans position ni message. Rien n'est écrit en base.
 import { createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-export const SHARED = ['limit', 'dest', 'meet', 'closed', 'outing', 'until']; // réglages du groupe portés par le billet
+export const SHARED = ['limit', 'dest', 'meet', 'closed', 'outing', 'until', 'tail']; // réglages du groupe portés par le billet
 export function tickets(secret) {
   // Sans base, la clé change à chaque démarrage : aucun billet d'avant n'est accepté.
   const key = secret ? Buffer.from(hkdfSync('sha256', secret, '', 'rallypote-billet', 32)) : randomBytes(32), here = randomUUID().slice(0, 8);
