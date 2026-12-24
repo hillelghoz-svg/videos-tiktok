@@ -533,3 +533,11 @@ html{touch-action:pan-x pan-y}
 .acts #partyMic:not([hidden]){width:auto;border-radius:99px;display:flex;align-items:center;gap:7px;padding:0 17px 0 14px;font-size:15.5px}#talk[hidden],#partyTop[hidden]{display:none!important}
 #partyTop{min-height:44px;padding:0 14px 0 11px;display:flex;align-items:center;gap:7px;border:0;border-radius:16px;background:#141933e0;color:#fff;font:600 14px/1 var(--num);box-shadow:inset 0 0 0 1px #ffffff1f}#partyTop .i{width:20px;height:20px;color:var(--sun)}#partyTop.on{background:var(--ok);color:#0d1022}#partyTop.on .i{color:#0d1022}
 @media(max-width:350px){.acts #partyMic span{display:none}.acts #partyMic:not([hidden]){width:50px;padding:0;display:grid}}
+/* lot1 : affichage de route, plus grand et à place fixe */
+#turn{grid-template-columns:auto 1fr;gap:0 16px;padding:12px 18px}#turnIcon{grid-row:1/3}#turnIcon .i{width:68px;height:68px}#turnFar{font-size:44px;line-height:1.05}#turnName{font-size:21px;font-weight:650;line-height:1.2;-webkit-line-clamp:2}#turnName:empty{display:none}
+#map.day~header #turn{background:#fff;color:#0d1022;box-shadow:inset 0 0 0 2px #1d3aa8,0 8px 24px #0d102259}#map.day~header #turnIcon .i{color:#1d3aa8}
+#speed{width:68px;height:68px}#speed b{font-size:29px}#speed span{font-size:12px}#strip{left:88px}
+#map.day~footer #speed{background:#fff;color:#0d1022;box-shadow:inset 0 0 0 2px #1d3aa8,0 6px 18px #0d102259}#map.day~footer #speed span{color:#3a4266}
+#waitMe[hidden]{display:none}#waitMe .i{color:#6fe3ff}
+#alert button+button{margin-left:8px}#alert button{display:inline-block;min-height:52px;padding:0 18px;font-size:17px}
+@media(orientation:landscape) and (max-height:520px){#turn{grid-template-columns:auto auto 1fr;padding:7px 14px;gap:0 12px}#turnIcon{grid-row:auto}#turnIcon .i{width:42px;height:42px}#turnFar{font-size:30px}#turnName{font-size:16px}#speed{left:calc(100% + 12px);bottom:-64px}#strip{left:calc(100% + 88px);right:auto;width:210px;bottom:-58px}}
