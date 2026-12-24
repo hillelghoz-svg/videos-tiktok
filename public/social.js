@@ -70,7 +70,7 @@ const when = t => new Date(t).toLocaleString('fr-FR', { ...(Date.now() - t > 72e
 const open = id => { if (!$(id).open) $(id).showModal(); };
 
 function badge() {
-  const n = S.fresh.notes + S.fresh.asks;
+  const n = S.fresh.notes + S.fresh.asks + (S.fresh.trips ?? 0);
   for (const b of document.querySelectorAll('.badge')) { const v = b.dataset.of === 'group' ? S.groupFresh : n; b.hidden = !v; b.textContent = v > 9 ? '9+' : v; b.setAttribute('aria-label', `${v} non lu${v > 1 ? 's' : ''}`); }
 }
 
@@ -169,7 +169,7 @@ export function groupReset(list = [], me) { const had = new Set(S.group.map(n =>
 
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; S.fresh = r.fresh; badge(); paintProfile(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; const trips = S.fresh.trips ?? 0; S.fresh = r.fresh; badge(); paintProfile(); if ((S.fresh.trips ?? 0) !== trips) hooks.trips?.(); } catch {}
 }
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();

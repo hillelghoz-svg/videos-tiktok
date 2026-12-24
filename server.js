@@ -12,7 +12,7 @@ import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans I, O, 0, 1 : trop faciles à confondre
 const LIMITS = [500, 1000, 2000, 5000];
 const MAX_MEMBERS = 20;
@@ -35,7 +35,7 @@ const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heur
 const NEON = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(process.env.NEON_URL ?? '')?.[0];
 // ADRESSE : la nouvelle adresse de l'application, que l'ancienne propose à ses habitués (public/arrive.js).
 const HOME = /^https:\/\/[a-z0-9.-]+$/.exec(process.env.ADRESSE ?? '')?.[0] ?? '';
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, ia = copilot() } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, ia = copilot() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -48,7 +48,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     return opened;
   };
   store();
-  const account = accounts(store, tooMany, id => { const p = driving.get(id); if (p) { Object.assign(p, { account: null, uid: null, photo: null }); driving.delete(id); } });
+  const account = accounts(store, tooMany, id => { const p = driving.get(id); if (p) { Object.assign(p, { account: null, uid: null, photo: null }); driving.delete(id); } }, {
+    // Sorties prévues : le code n'est montré que si le groupe existe encore, et le groupe retient de quelle sortie il vient.
+    live: code => groups.has(code),
+    start: async (owner, outing, code) => {
+      const g = groups.get(code), lead = g?.members.get(g.lead);
+      for (let i = 0; i < 10 && lead && !lead.account; i++) await new Promise(r => setTimeout(r, 200)); // compte pas encore relié
+      if (lead && lead.account === owner) g.outing = outing;
+    },
+  });
   const driving = new Map(); // compte -> personne : un seul trajet compté à la fois
 
   const http = createServer(async (req, res) => {
@@ -90,6 +98,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('error', () => {});
     if (sockets.get(who) > socketsPerIp) return ws.close(4008, 'trop de connexions');
     const hello = setTimeout(() => { if (!me) ws.close(4008, 'rien reçu'); }, helloMs);
+    let bye = null; // parti du groupe, mais la ligne reste ouverte un moment pour les mercis
     let group = null, me = null, alive = true, budget = 20, sound = 70;
     const refill = setInterval(() => {
       budget = 20; sound = 70;
@@ -156,6 +165,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       let m;
       try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
+      if (bye) return void (m.t === 'thank' && thank(bye.g, bye.id, m));
 
       if (!me && m.t === 'create') {
         if (tooMany('+' + who, createsPerMinute)) return send({ t: 'no', why: 'slow' });
@@ -249,11 +259,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
       } else if (m.t === 'rejoin') { rejoin(me, group, send);
-      } else if (m.t === 'thank' && THANKS.includes(m.k) && m.id !== me.id && group.members.has(m.id)) {
-        // Un remerciement de chaque sorte par personne ; le nom est gardé pour ceux qui partent avant la fin.
-        const to = group.members.get(m.id);
-        group.thanks.set(me.id + m.k, { k: m.k, id: to.id, name: to.name, skin: to.skin });
-        if (group.thanks.size <= 200) tell(group, podium(group));
+      } else if (m.t === 'thank') { thank(group, me.id, m);
       } else if (m.t === 'talk') {
         const now = Date.now(), all = group.talkers, t = all.get(me.id);
         if (m.on !== true) hush(group, me.id);
@@ -268,7 +274,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const g = group, id = me.id;
         me = group = null;
         remove(g, id);
-        ws.close(1000);
+        // La personne est vraiment partie (plus de position) ; seuls ses mercis passent encore.
+        if (m.thanks !== true || !g.members.size) return ws.close(1000);
+        clearTimeout(hello); bye = { g, id }; send({ t: 'bye' }); setTimeout(() => ws.close(1000), byeMs).unref();
       } else if (m.t === 'kick' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) {
         // La personne retirée connaît le code : on en donne un nouveau au groupe.
         const out = group.members.get(m.id), line = out.ws;
@@ -276,6 +284,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         groups.delete(group.code); former.set(group.code, group);
         const old = [...former].filter(([, x]) => x === group); if (old.length > 20) former.delete(old[0][0]);
         group.code = newCode(groups, former); groups.set(group.code, group);
+        if (group.outing) recode(group, out);
         remove(group, m.id);
         line?.close(4001, 'retiré');
       }
@@ -301,6 +310,20 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const r = g.ready, late = [...g.members.values()].filter(p => p.ws && !r.ok.includes(p.id));
     if (!late.length || Date.now() >= r.until) { g.ready = null; tell(g, { t: 'gathered', late: late.map(p => p.id) }); }
     broadcast(g);
+  }
+  // Un remerciement de chaque sorte par personne ; le nom est gardé pour ceux qui partent avant la fin.
+  function thank(g, from, m) {
+    const to = m.id !== from && THANKS.includes(m.k) && g.members.get(m.id); if (!to) return;
+    g.thanks.set(from + m.k, { k: m.k, id: to.id, name: to.name, skin: to.skin });
+    if (g.thanks.size <= 200) tell(g, podium(g));
+  }
+  // Groupe lancé depuis une sortie : la personne retirée sort de la sortie AVANT que le nouveau code y soit écrit. L'un après l'autre.
+  function recode(g, out) {
+    const { code, outing } = g;
+    g.recoding = Promise.resolve(g.recoding).then(async () => {
+      const s = await store(); if (!s) throw new Error('indisponible');
+      await s.recode(outing, out.account ?? (out.key && (await s.who(out.key))?.id), code);
+    }).catch(e => console.error('sortie', e.message)); // sans base, l'ancien code ne mène plus nulle part : personne n'entre par erreur
   }
   function podium(g) {
     const n = new Map(); for (const x of g.thanks.values()) { const e = n.get(x.id + x.k) ?? { ...x, n: 0 }; e.n++; n.set(x.id + x.k, e); }
