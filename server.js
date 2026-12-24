@@ -182,7 +182,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const s = await store(); if (!s) throw new Error('indisponible');
         const a = await s.who(key); if (!a || p.key !== key) return;
         // Changement de compte en route : les kilomètres déjà faits vont à l'ancien.
-        if (p.account && p.account !== a.id) { save(p); if (driving.get(p.account) === p) driving.delete(p.account); }
+        if (p.account && p.account !== a.id) { save(p); p.along = 0; p.rode = false; if (driving.get(p.account) === p) driving.delete(p.account); }
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code });
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
         if (p === me) group.dirty = true;
@@ -261,7 +261,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (!from || now - from.at > 120_000) { me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         else if (d > 25 && !me.away) me.away = d;
         else if (d <= 25) me.away = 0;
-        else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) me.drove = (me.drove ?? 0) + d; me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
+        else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) { me.drove = (me.drove ?? 0) + d; if ([...group.members.values()].some(p => p !== me && p.ws && p.account)) me.along = (me.along ?? 0) + d; } me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         me.pos = { lat: near(m.lat, 1e5), lon: near(m.lon, 1e5), speed: inRange(m.speed, 150) ? near(Math.max(0, m.speed), 10) : 0, heading: inRange(m.heading, 360) ? Math.round(m.heading) : null }; // au mètre près
         me.seen = Date.now(); group.moved = true; if (me.vague) { me.vague = false; group.dirty = true; }
         if (me.sos) { if (me.sos.lat == null || me.sos.acc) group.dirty = true; Object.assign(me.sos, { lat: me.pos.lat, lon: me.pos.lon, at: me.seen, acc: undefined }); } // le lieu de l'appel suit la personne
@@ -495,6 +495,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     p.drove = 0;
     store().then(s => { if (!s) throw new Error('indisponible'); return s.drive(id, n); }).catch(e => { if (p.account === id) p.drove += n; console.error('kilomètres', e.message); });
   }
+  // Virée à plusieurs : cinq kilomètres, avec quelqu'un qui roule aussi. La base vérifie que c'est un ami.
+  function tally(g, p) {
+    if (!p.account || (p.along ?? 0) < 5000 || p.rode) return;
+    const id = p.account, near = [...g.members.values()].filter(o => o !== p && o.account && o.account !== id && (o.along ?? 0) >= 3000).map(o => o.account), key = near.join();
+    if (!near.length || (key === p.tried && Date.now() < p.retry)) return; p.tried = key; p.retry = Date.now() + 600_000; // pas encore amis : on redemande dix minutes plus tard
+    store().then(s => s?.ride(id, near)).then(ok => { if (ok && p.account === id) p.rode = true; }).catch(e => console.error('virées', e.message));
+  }
   function tooMany(ip, max, span = 60_000) {
     const now = Date.now();
     let t = tries.get(ip);
@@ -621,7 +628,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!groups.has(g.code)) continue;
       if (g.dirty || n % 30 === 0) broadcast(g); else if (g.moved || all) positions(g, all || g.members.size <= SMALL || n % 2 === 0);
     }
-    if (now - saved > saveMs) { saved = now; for (const p of driving.values()) save(p); }
+    if (now - saved > saveMs) { saved = now; for (const p of driving.values()) save(p); for (const g of groups.values()) if (g.members.size > 1) for (const p of g.members.values()) tally(g, p); }
     if (now - swept > 6 * 3600_000) { swept = now; store().then(s => s?.sweep()).catch(e => console.error('ménage', e.message)); }
     if (all) for (const [ip, t] of tries) if (t.until < now) tries.delete(ip);
     if (all) for (const l of [dead, asleep]) for (const [c, t] of l) if (t < now) l.delete(c);

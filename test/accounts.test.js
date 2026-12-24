@@ -42,6 +42,17 @@ for (const [kind, make] of Object.entries(bases)) {
     assert.equal((await api('friends', a.key)).body.length, 0); await api('friends', a.key, { code: b.me.code }); assert.equal((await api('me', b.key)).body.fresh.asks, 0, 'une personne bloquée ne peut plus demander'); assert.equal((await api('friends', a.key)).body[0].state, 'sent', 'mais rien ne le lui dit');
     assert.equal((await api('friends', b.key, { code: a.me.code })).body.why, 'ok'); // Bob change d'avis : Ana avait redemandé
   });
+  run('virées ensemble : cinq kilomètres, avec un ami accepté, une par jour ; 500 km comptés par jour', async (api, sign, s) => {
+    const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')], wait = ms => new Promise(r => setTimeout(r, ms)), rides = async p => (await api('me', p.key)).body.me.rides;
+    await api('friends', a.key, { code: b.me.code }); await api('friends', b.key, { code: a.me.code, what: 'yes' }); await api('friends', c.key, { code: a.me.code }); // Zoé : demande sans réponse
+    const come = async (p, code) => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), got = []; ws.on('message', (d, bin) => bin || got.push(JSON.parse(d))); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: code ? 'join' : 'create', code, name: p.me.name, key: p.key })); await wait(120); return { ws, code: got.find(m => m.t === 'state')?.state?.code ?? got.find(m => m.t === 'state')?.code }; };
+    const go = async (l, km, from = 0) => { for (let i = 0; i <= km * 2; i++) { for (const x of l) x.ws.send(JSON.stringify({ t: 'pos', lat: 43 + (from + i) * .0045, lon: 7 })); await wait(25); } await wait(200); };
+    const A = await come(a), B = await come(b, A.code), C = await come(c, A.code);
+    await go([A, C], 6); assert.equal(await rides(a), 0, 'Bob est là, mais n’a pas roulé'); await go([A, B, C], 7, 13);
+    assert.equal(await rides(a), 1); assert.equal(await rides(b), 1); assert.equal(await rides(c), 0, 'pas encore son amie');
+    A.ws.close(); B.ws.close(); C.ws.close();
+    const A2 = await come(a), B2 = await come(b, A2.code); await go([A2, B2], 6); assert.equal(await rides(a), 1, 'une seule par jour'); A2.ws.close(); B2.ws.close();
+  });
   run('kilomètres comptés par le serveur, classement', async (api, sign, s) => {
     const a = await sign('Ana'), b = await sign('Bob');
     const ws = new WebSocket(`ws://localhost:${s.port}/live`), got = []; ws.on('message', (d, bin) => bin || got.push(JSON.parse(d)));

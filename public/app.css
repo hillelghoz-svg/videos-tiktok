@@ -587,6 +587,9 @@ html{touch-action:pan-x pan-y}
 #urgWhere{display:block;font:750 26px/1.25 var(--num);user-select:all;-webkit-user-select:all}#urgNote{font-weight:600}
 /* b5 : dernier rappel, seule la case de la flèche change ; le jaune plein reste aux dangers */
 #turn{cursor:pointer}#turnIcon{border-radius:16px}#map~header #turn.soon #turnIcon{background:#ffc94d;box-shadow:0 0 0 2px #0d1022}#map~header #turn.soon #turnIcon .i{color:#0d1022}
+/* Trajets de tous les jours */
+#daily{grid-column:1/-1;order:9;margin-top:9px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#daily button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 10px;font-size:15.5px;border-radius:99px;background:#0d1022b3;border-color:transparent;box-shadow:inset 0 0 0 1px var(--line)}#daily .i{width:20px;height:20px;flex:none}
+#slots .slot{padding:0;align-items:stretch;justify-content:stretch}#daily[hidden],#daily [hidden]{display:none}#slots .often{display:block;color:var(--sun)}#tellEta{width:100%;margin-bottom:14px}#rides{color:var(--sun)}
 /* Finitions : petits écrans, trajets, affiche */
 @media(max-height:700px) and (orientation:portrait) and (max-width:639px){#home::before{background:linear-gradient(#0d102200 14%,#0d1022b3 26%,#0d1022e6 40%,#0d1022 62%)}#start h1{text-shadow:0 2px 12px #0d1022}}
 @media(max-width:380px){#start .trio{gap:6px}#start .trio button{font-size:11.5px;letter-spacing:-.01em}}

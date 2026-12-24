@@ -5,9 +5,9 @@ import { memory, TABLES as RESPECT } from './respect.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DAY = 86_400_000, KEEP = 90 * DAY, MAX_FRIENDS = 200, MAX_INVITES = 10, MAX_NOTES = 500; // messages par jour
-const DAILY = 1_000_000, LISTED = 1000; // mètres comptés par jour au plus ; mètres pour entrer au classement
+const DAILY = 500_000, LISTED = 1000; // mètres comptés par jour au plus ; mètres pour entrer au classement
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, secret TEXT NOT NULL UNIQUE, name TEXT NOT NULL, skin INTEGER NOT NULL DEFAULT 0, photo TEXT, picture TEXT, metres BIGINT NOT NULL DEFAULT 0, shown INTEGER NOT NULL DEFAULT 1, seen BIGINT NOT NULL, day INTEGER NOT NULL DEFAULT 0, today BIGINT NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, secret TEXT NOT NULL UNIQUE, name TEXT NOT NULL, skin INTEGER NOT NULL DEFAULT 0, photo TEXT, picture TEXT, metres BIGINT NOT NULL DEFAULT 0, shown INTEGER NOT NULL DEFAULT 1, seen BIGINT NOT NULL, day INTEGER NOT NULL DEFAULT 0, today BIGINT NOT NULL DEFAULT 0, rides INTEGER NOT NULL DEFAULT 0, rode INTEGER NOT NULL DEFAULT 0)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS accounts_photo ON accounts (photo)',
   'CREATE INDEX IF NOT EXISTS accounts_metres ON accounts (metres)',
   `CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (a, b))`,
@@ -76,12 +76,12 @@ export async function openStore(url, db, from) {
   db ??= await connect(url);
   for (const q of SCHEMA) await db.all(q);
   // Base créée avant ces colonnes.
-  if (db.later) for (const c of ['day INTEGER', 'today BIGINT']) await db.all(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS ${c} NOT NULL DEFAULT 0`);
+  if (db.later) for (const c of ['day INTEGER', 'today BIGINT', 'rides INTEGER', 'rode INTEGER']) await db.all(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS ${c} NOT NULL DEFAULT 0`);
   if (from) await move(from, db);
   const one = async (q, v) => (await db.all(q, v))[0];
   const card = r => ({ code: r.code, name: r.name, skin: Number(r.skin), photo: r.photo ?? null });
-  const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), shown: Number(r.shown) === 1 });
-  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, shown, seen FROM accounts WHERE secret = $1', [hash(key)]) : undefined);
+  const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), rides: Number(r.rides), shown: Number(r.shown) === 1 });
+  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, rides, shown, seen FROM accounts WHERE secret = $1', [hash(key)]) : undefined);
   const link = (a, b) => one('SELECT state FROM friends WHERE a = $1 AND b = $2', [a, b]);
   const put = (a, b, state) => db.all('INSERT INTO friends (a, b, state, at) VALUES ($1, $2, $3, $4) ON CONFLICT (a, b) DO UPDATE SET state = excluded.state, at = excluded.at', [a, b, state, Date.now()]);
   const store = {
@@ -113,6 +113,11 @@ export async function openStore(url, db, from) {
       const day = Math.floor(Date.now() / DAY), r = metres > 0 && await one('SELECT day, today FROM accounts WHERE id = $1', [id]); if (!r) return;
       const had = Number(r.day) === day ? Number(r.today) : 0, add = Math.min(Math.round(metres), Math.max(0, DAILY - had));
       await db.all('UPDATE accounts SET metres = metres + $1, seen = $2, day = $3, today = $4 WHERE id = $5', [add, Date.now(), day, had + add, id]);
+    },
+    // Une virée ensemble : une par jour au plus, et seulement avec un ami accepté. On ne garde que le nombre et le dernier jour compté.
+    async ride(id, others) {
+      const day = Math.floor(Date.now() / DAY), ok = !!await one(`SELECT 1 AS n FROM friends WHERE a = $1 AND state = 'ok' AND b IN (${others.map((_, i) => '$' + (i + 2)).join(', ')}) LIMIT 1`, [id, ...others]);
+      if (ok) await db.all('UPDATE accounts SET rides = rides + 1, rode = $1 WHERE id = $2 AND rode < $3', [day, id, day]); return ok;
     },
     // Classement public : prénom, avatar dessiné et kilomètres. Jamais la photo ni le code ami.
     // Arrondi au kilomètre : sinon, en le relisant sans cesse, on verrait qui roule et à quelle vitesse.

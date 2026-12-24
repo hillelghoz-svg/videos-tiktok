@@ -81,6 +81,7 @@ export function openProfile() { drawSkins(); paintProfile(); note('profileNote')
 function paintProfile() {
   $('myface').replaceChildren(avatar(myFace(), 'big')); const look = `${S.me.skin}${S.me.picture ?? S.account?.photo ?? ''}`, photo = !!(S.me.picture || S.account?.photo);
   const lv = level(simulated ? 126e3 : S.account?.metres ?? 0); $('levelName').textContent = `Niveau ${lv.n} · ${lv.title}`; $('levelBar').value = lv.part; $('levelLeft').textContent = lv.left ? `Encore ${km(lv.left)} pour le niveau ${lv.n + 1}` : 'Dernier niveau atteint';
+  const n = simulated ? 0 : S.account?.rides ?? 0; $('rides').hidden = !n; $('rides').textContent = n > 1 ? `${n} virées ensemble` : 'Une virée ensemble';
   for (const e of document.querySelectorAll('.my-level')) e.textContent = `Niveau ${lv.n} · ${lv.title}`;
   // On ne redessine que si l'avatar change : refaire le bouton pendant un appui ferait perdre cet appui.
   if (look !== shownFace) { shownFace = look; for (const b of document.querySelectorAll('.me-face')) b.replaceChildren(avatar(myFace())); }
