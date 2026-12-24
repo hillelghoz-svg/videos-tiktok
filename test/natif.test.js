@@ -32,8 +32,11 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     await tell(a, { e: 'musique', apps: ['spotify'], n: 0 }); assert.equal(await a.isHidden('#music'), true, 'rien ne joue : rien à l’écran');
     await tell(a, { e: 'musique', n: 1 }); await shown(a, '#music'); await a.click('#music'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Pause');
     await tell(a, { e: 'musique', n: 1, joue: true, titre: 'L’aventurier', artiste: 'Indochine' }); assert.match(await a.textContent('#musique .about'), /L’aventurier.*Indochine/);
-    await a.click('#musique .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture');
-    await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
+    await a.click('#musique .play'); assert.equal((await said(a, 'musique')).filter(m => m.fait !== 'etat').at(-1).fait, 'pause', 'un ordre franc'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture');
+    await tell(a, { e: 'musique', n: 1 }); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture', 'le lecteur met un instant à obéir : le dessin ne clignote pas'); await tell(a, { e: 'musique', n: 0 });
+    await a.waitForTimeout(2200); await tell(a, { e: 'musique', n: 1 }); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Pause', 'relancée depuis le lecteur'); await tell(a, { e: 'musique', n: 0 }); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture');
+    await a.click('#musique .play'); assert.equal((await said(a, 'musique')).filter(m => m.fait !== 'etat').at(-1).fait, 'joue');
+    await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).filter(m => m.fait !== 'etat').at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
 
     // Voix du téléphone : l'état « en train de parler » suit ses réponses.
     assert.equal(await a.evaluate(async () => { const u = new SpeechSynthesisUtterance('Tourne à droite'); u.volume = .5; const end = new Promise(r => { u.onend = r; }); speechSynthesis.speak(u); const during = speechSynthesis.speaking; await end; return during && !speechSynthesis.speaking; }), true);

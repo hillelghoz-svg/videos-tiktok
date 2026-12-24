@@ -1,0 +1,20 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+const said = []; globalThis.RallypoteNatif = { dire: m => said.push(JSON.parse(m)) };
+const n = () => {}, el = { classList: { add: n, toggle: n }, addEventListener: n, close: n }; 
+globalThis.document = { hidden: false, documentElement: el, getElementById: () => el }; globalThis.matchMedia = () => ({}); globalThis.HTMLAnchorElement = class { click() {} };
+Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+const { Ears, rebaptize } = await import('../public/assistant.js');
+const last = t => said.filter(m => m.t === t).at(-1), w = ms => new Promise(r => setTimeout(r, ms));
+test('mains libres dans l’application', async () => {
+  const got = []; let gps = false; const e = new Ears({ state: s => got.push(s), partial: n, heard: t => got.push(t), bavard: () => gps });
+  e.hands(true); assert.deepEqual(last('veille'), { t: 'veille', on: true, nom: '' }); assert.equal(last('ecoute'), undefined);
+  e.appel('mon frère et copilote de khalid'); assert.deepEqual(got, []); assert.equal(last('veille').on, true);
+  gps = true; e.appel('copilote'); assert.deepEqual(got, []); gps = false;
+  e.appel('copilote'); assert.deepEqual(got, ['wake']); assert.equal(last('ecoute').on, true);
+  natifRecoit({ e: 'entendu', texte: 'on arrive quand', fini: true }); natifRecoit({ e: 'sourd' }); assert.deepEqual(got, ['wake', 'on arrive quand']);
+  await w(400); assert.equal(said.at(-1).t, 'veille'); assert.equal(said.at(-1).on, true);
+  e.pause(true); assert.equal(said.at(-1).on, false); e.pause(false); assert.equal(said.at(-1).on, true);
+  e.once(); assert.deepEqual(said.slice(-2).map(m => [m.t, m.on]), [['veille', false], ['ecoute', true]]);
+  natifRecoit({ e: 'sourd', erreur: 'network' }); await w(400); assert.deepEqual([said.at(-1).t, said.at(-1).on], ['veille', true]);
+  rebaptize('Jarvis'); e.halt(); e.start(); assert.equal(said.at(-1).nom, 'jarvis'); e.hands(false); assert.equal(said.at(-1).on, false);
+});

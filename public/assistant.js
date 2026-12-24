@@ -3,8 +3,8 @@
 const flat = s => [...s.toLowerCase()].map(c => c.normalize('NFD')[0]).join('').replace(/[’'\-]/g, ' ');
 const WAKE = /\b(?:(?:ok|okay|hey|eh|dis|dit|salut|allo)\s+)?(?:mon\s+)?(?:[ck]o\s?pilot(?:e|es)?|compilotes?|copie lot(?:e|te)s?)\b[\s,.!?]*/;
 // Renvoie ce qui suit « copilote », ou null si le mot n'a pas été dit.
-let callname = null; // autre nom choisi dans le Menu, sans accents ; null : « copilote »
-export function rebaptize(name) { const n = flat(name ?? '').replace(/[^a-z ]/g, ' ').trim().replace(/ +/g, ' '); callname = !n || WAKE.exec(n)?.[0] === n ? null : n; }
+let callname = null, spoken = ''; // autre nom choisi dans le Menu, sans accents ; null : « copilote »
+export function rebaptize(name) { const n = flat(name ?? '').replace(/[^a-z ]/g, ' ').trim().replace(/ +/g, ' '); callname = !n || WAKE.exec(n)?.[0] === n ? null : n; spoken = callname ? name.trim().toLowerCase() : ''; }
 // Le nom proposé convient-il ? Trop court ou trop courant, il se déclencherait pendant les conversations.
 const COMMON = 'alors aussi avec bien bonjour comme dans demain droite encore gauche merci mais maintenant non oui pour quand route salut tout tourne voila voiture maman papa'.split(' ');
 export function fitName(name) { const n = flat(name).replace(/[^a-z ]/g, '').trim(); return n.replace(/ /g, '').length < 4 ? 'court' : COMMON.includes(n) ? 'courant' : null; }
@@ -155,21 +155,29 @@ export function understand(said) {
   return { do: 'unknown', text };
 }
 
-import { fond } from './natif.js';
+import { fond, natif, dire } from './natif.js';
 const Engine = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
 // Écoute. `once` : une demande après appui. `free` : écoute continue du mot « copilote ».
 export class Ears {
   static ok = !!Engine;
   constructor(on) { this.on = on; this.free = this.paused = false; this.tries = 0; }
+  // Application Android : le téléphone attend le nom tout seul, sans bip (Veille.java) ; la dictée ne sert qu'à la question.
+  guet(on) { if (!!this.guette === on) return; this.guette = on; dire({ t: 'veille', on, nom: spoken }); }
+  appel(text) { // le téléphone a entendu le nom, et a rendu le micro
+    this.guette = false; if (!this.free || this.paused || this.open) return this.start();
+    if (this.on.bavard?.() || (!callname && /(^| )(et|est|suis|un) copilote/.test(text))) return this.start(); // la voix du GPS, ou « mon frère est copilote »
+    this.tries = 0; this.open = Date.now() + 9000; this.on.state('wake'); this.start();
+  }
   once() { this.open = Date.now() + 9000; this.on.state('listen'); if (this.rec) return; this.start(); }
   hands(on) { this.free = on; this.tries = 0; if (on) this.start(); else if (!this.open) this.halt(); }
   // Le talkie et la voix de l'application passent avant : deux micros en même temps ne marchent pas.
   pause(p) { if (this.paused === p) return; this.paused = p; if (p) { if (!(this.open > Date.now())) this.halt(); } else if (this.free || this.open) this.start(); }
-  halt() { clearTimeout(this.timer); const r = this.rec; this.rec = null; if (r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} } }
+  halt() { clearTimeout(this.timer); if (natif) this.guet(false); const r = this.rec; this.rec = null; if (r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} } }
   stop() { this.open = 0; this.halt(); if (this.free) this.start(); }
   start() {
     clearTimeout(this.timer);
     if (!Engine || this.rec || (this.paused && !this.open) || document.hidden || fond || (!this.free && !this.open)) return;
+    if (natif) { if (!this.open) return this.guet(true); this.guet(false); }
     const r = this.rec = new Engine();
     r.lang = 'fr-FR'; r.interimResults = true; r.continuous = this.free && !this.open; r.maxAlternatives = 1;
     const born = Date.now();
@@ -190,7 +198,8 @@ export class Ears {
     r.onend = () => {
       if (this.rec !== r) return;
       this.rec = null;
-      if (this.open && this.open < Date.now() + 500 || (!this.free && this.open)) { this.open = 0; this.on.state('idle'); }
+      if (this.open && (natif || this.open < Date.now() + 500 || !this.free)) { this.open = 0; this.on.state('idle'); }
+      if (natif) { if (this.free) this.timer = setTimeout(() => this.start(), 250); return; } // retour à l'attente du nom, sans bip ni réseau
       // Relance de plus en plus espacée si le navigateur coupe aussitôt.
       if (this.free && r.net) { this.timer = setTimeout(() => this.start(), 15_000); return; } // un tunnel n'est pas un refus
       if (this.free) { this.tries = Date.now() - born < 1500 ? this.tries + 1 : 0; if (this.tries > 8) { this.free = false; return this.on.state('denied'); } this.timer = setTimeout(() => this.start(), 250 + this.tries * 500); }

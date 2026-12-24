@@ -39,7 +39,7 @@ Fin de groupe : le chef peut terminer pour tout le monde ; chacun a deux minutes
 
 En ligne, il faut du **https** (sinon le téléphone refuse la localisation) et une seule instance du serveur. Derrière le proxy d'un hébergeur, définir `TRUST_PROXY=1` (dernière adresse de `X-Forwarded-For`) ou le nom de l'en-tête fiable, par exemple `cf-connecting-ip` sur Render (`render.yaml`).
 
-Cartes : © OpenStreetMap (ODbL), Overture Maps, OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT).
+Cartes : © OpenStreetMap (ODbL), Overture Maps (carte de démo, magasins de France), OpenFreeMap. Affichage : MapLibre GL JS. QR code : qrcode-generator (MIT). Écoute du nom du copilote : Vosk (Apache-2.0).
 
 ## Réglages et navigation
 

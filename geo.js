@@ -2,6 +2,7 @@
 // cherchée, une zone arrondie et les deux bouts du trajet : ni prénom, ni code de groupe.
 import { shape, queue } from './trace.js';
 import { brand } from './enseignes.js';
+import { near as stores } from './magasins.js';
 const NOMINATIM = process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
 const OSRM = process.env.OSRM_URL ?? 'https://router.project-osrm.org';
 const PHOTON = process.env.PHOTON_URL ?? 'https://photon.komoot.io';
@@ -81,19 +82,25 @@ const around = async ([, kind, label], near, lat, lon) => {
 // Magasins et enseignes par leur nom : Photon (OpenStreetMap), qui accepte les propositions pendant la frappe. Les plus proches d'abord.
 const KINDS = new Set(['shop', 'amenity', 'tourism', 'leisure', 'office', 'craft', 'healthcare', 'historic', 'aeroway', 'railway']), TOWN = /^(city|town|country)$/, SKIP = /^(parking|parking_space|bicycle_parking|charging_station|atm|bench|waste_basket|recycling|post_box|platform|stop|tram_stop|vending_machine)$/;
 const shops = (q, near, lat, lon) => cached(`p${q.toLowerCase()}|${near?.lat}|${near?.lon}`, async () => {
-  const ask = () => quick(() => get(`${PHOTON}/api/?${new URLSearchParams({ q, limit: '15', lang: 'fr', ...near, ...(near && { zoom: '11', location_bias_scale: '0.1' }) })}`, 4000));
-  const j = await ask().catch(ask);
+  const ask = () => quick(() => get(`${PHOTON}/api/?${new URLSearchParams({ q, limit: '15', lang: 'fr', ...near, ...(near && { zoom: '11', location_bias_scale: '0.1' }) })}`, 2500));
+  const j = await ask();
   return parse({ features: (Array.isArray(j?.features) ? j.features : []).filter(f => TOWN.test(f?.properties?.osm_value) || (KINDS.has(f?.properties?.osm_key) && !SKIP.test(f.properties.osm_value))) }, a => ({ name: a.name, where: [[a.housenumber, a.street].filter(Boolean).join(' '), a.city ?? a.town ?? a.village, a.countrycode && a.countrycode !== 'FR' ? a.country : ''] }), a => (TOWN.test(a.osm_value) ? 1 : .5)).map(r => ({ ...r, town: r.score === 1 }));
 }).then(l => (near ? l.map(r => [apart(r, { lat, lon }), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]) : l));
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // Une rue ou un numéro : c'est une adresse, inutile de chercher un magasin.
 const street = q => /^\d|\b(rue|avenue|av|boulevard|bd|chemin|impasse|allee|route|place|quai|cours|square)\b/.test(plain(q));
+// « Orange » : la ville, ou la boutique ? Seulement pour les enseignes qui portent un nom de commune ; la ville passe alors en tête.
+const TWINS = new Set(['orange', 'mercure', 'casino', 'cassis', 'aubert', 'cora', 'vence']);
+const homonym = async q => TWINS.has(plain(q)) && (await french(q).catch(() => [])).some(r => plain(r.name) === plain(q) && /^\d{5}$/.test(r.where));
 // `typing` : propositions pendant la frappe.
 export async function search(q, lat, lon, typing) {
+  // D'abord nos magasins : une enseigne reconnue ne donne que des magasins, du plus proche au plus loin, jamais une adresse qui y ressemble.
+  const own = street(q) ? null : await stores(q, lat, lon, typing ? 6 : 8, async t => (await french(t).catch(() => [])).find(r => plain(r.name) === t && /^\d{5}$/.test(r.where))).catch(e => { console.error('magasins', e.message); return null; });
+  if (own?.sure && !(await homonym(q, lat, lon))) return own.list;
   const near = Number.isFinite(lat) && Number.isFinite(lon) ? { lat: lat.toFixed(1), lon: lon.toFixed(1) } : undefined, want = near && need(q);
   if (want) return typing ? [] : around(want, near, lat, lon);
   const hit = brand(q), known = hit && `${hit.name} ${hit.rest}`.trim(), asks = known ?? q;
-  const [f, w, s] = await Promise.allSettled([french(q, near, near && [lat.toFixed(2), lon.toFixed(2)]), typing ? [] : world(asks, near), street(q) ? [] : shops(asks, near, lat, lon)]);
+  const [f, w, s] = await Promise.allSettled([french(q, near, near && [lat.toFixed(2), lon.toFixed(2)]), typing ? [] : world(asks, near), street(q) ? [] : own ? own.list : shops(asks, near, lat, lon)]);
   // Le magasin passe devant quand son nom contient ce qui est écrit. Une enseigne reconnue (« noroto ») vaut toujours.
   const wanted = plain(asks).split(' '), fits = r => { const t = plain(`${r.name} ${r.where}`); return wanted.every(x => t.includes(x)) && plain(r.name).includes(wanted[0]); };
   const whole = r => (plain(r.name) + ' ').startsWith(plain(hit?.name ?? q) + ' ');
@@ -110,6 +117,7 @@ export async function search(q, lat, lon, typing) {
   // Deux services décrivent le même lieu : une seule ligne. Deux villes voisines ont la même rue : deux lignes.
   // Une ville qui porte exactement ce nom reste en tête ; sinon les magasins, puis les adresses.
   const exact = known && plain(known) !== plain(q) ? [] : [...here, ...(s.value ?? []).filter(r => r.town)].filter(r => (r.town || /^\d{5}$/.test(r.where) || (near && !street(q) && apart(r, { lat, lon }) < 40)) && plain(r.name) === plain(q)).slice(0, 1);
+  if (own?.list.length > 2) here.splice(0, here.length, ...here.filter(r => plain(r.name).includes(plain(q)))); // un vrai magasin trouvé : pas d'adresses qui y ressemblent vaguement
   for (const r of [...exact, ...found.slice(0, known ? max : 4), ...away.filter(r => (abroad && foreign(r)) || r.score > .4), ...here, ...away]) if (!out.some(o => o === r || apart(o, r) < .15 || (o.name === r.name && apart(o, r) < 5 && (o.away || r.away || o.where === r.where)))) out.push(r);
   let room = max - Math.min(3, out.filter(foreign).length); // trois places gardées hors de France
   return out.filter(r => foreign(r) || room-- > 0).slice(0, max).map(({ score, away, town, ...r }) => r);

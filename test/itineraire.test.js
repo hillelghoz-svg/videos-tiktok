@@ -48,12 +48,12 @@ test('cap envoyé en roulant ; refusé, le second essai part sans lui', async ()
   });
 });
 test('« station service » : les plus proches, position exacte jamais envoyée, rien pendant la frappe', async () => {
-  const p = (name, lat, o) => ({ name, lat: String(lat), lon: '7.21', category: 'amenity', type: 'fuel', address: { road: 'Rue A', town: 'Mende' }, ...o });
+  const p = (name, lat, o) => ({ name, lat: String(lat), lon: '12.21', category: 'amenity', type: 'fuel', address: { road: 'Rue A', town: 'Mende' }, ...o });
   await faked(u => (/nominatim/.test(u.host) ? [p('Loin', 44.55), p('', 44.525), p('Arrêt de bus', 44.52, { type: 'bus_stop' }), p('Milieu', 44.53)] : { features: [] }), async seen => {
-    assert.deepEqual(await search('station service', 44.521, 7.214, true), []); assert.equal(seen.length, 0);
-    assert.deepEqual((await search('Une station-service', 44.521, 7.214)).map(r => [r.name, r.where]), [['Station-service', 'Rue A, Mende'], ['Milieu', 'Rue A, Mende'], ['Loin', 'Rue A, Mende']]);
-    assert.equal(seen.length, 1); assert.equal(seen[0].searchParams.get('bounded'), '1'); assert.equal(seen[0].searchParams.get('viewbox'), '7.10,44.60,7.30,44.40'); assert.ok(!/44\.521|7\.214/.test(seen[0].href));
-    await search('rue de la station service', 44.521, 7.214); assert.ok(seen.length > 1 && !seen.at(-1).searchParams.has('bounded'), 'une vraie adresse reste une adresse');
+    assert.deepEqual(await search('station service', 44.521, 12.214, true), []); assert.equal(seen.length, 0);
+    assert.deepEqual((await search('Une station-service', 44.521, 12.214)).map(r => [r.name, r.where]), [['Station-service', 'Rue A, Mende'], ['Milieu', 'Rue A, Mende'], ['Loin', 'Rue A, Mende']]);
+    assert.equal(seen.length, 1); assert.equal(seen[0].searchParams.get('bounded'), '1'); assert.equal(seen[0].searchParams.get('viewbox'), '12.10,44.60,12.30,44.40'); assert.ok(!/44\.521|12\.214/.test(seen[0].href));
+    await search('rue de la station service', 44.521, 12.214); assert.ok(seen.length > 1 && !seen.at(-1).searchParams.has('bounded'), 'une vraie adresse reste une adresse');
   });
 });
 test('adresses : deux villes voisines, l’étranger d’abord quand on y est, le numéro avec sa rue', async () => {
@@ -67,13 +67,22 @@ test('adresses : deux villes voisines, l’étranger d’abord quand on y est, l
     town = true; here = [f('Lille', 50, .49, 'Rue de Bruxelles')]; assert.equal((await search('rue neuve 50', 48.9, 2.2))[0].name, '23 Corso Francia', 'rien de ressemblant en France');
   });
 });
-test('enseignes : mal écrites, les plus proches d’abord, dans la ville demandée ou juste à côté', async () => {
+test('enseignes de France : chez nous, du plus proche au plus loin, sans rien demander à personne', async () => {
+  const gap = (r, lat, lon) => Math.hypot(r.lat - lat, (r.lon - lon) * Math.cos(lat * Math.PI / 180)) * 111, cities = [[48.86, 2.35], [45.76, 4.83], [43.6, 1.44], [50.63, 3.06], [43.55, 7.01]];
+  await faked(() => { throw new Error('aucune demande dehors'); }, async seen => {
+    for (const [q, n, far] of [['noroto', 'Norauto', 40], ['lidl', 'Lidl', 12], ['macdo', "McDonald's", 5], ['leroy merlin', 'Leroy Merlin', 40], ['pharmacie', '', 3], ['station essence', '', 12]]) for (const [lat, lon] of cities) {
+      const l = await search(q, lat, lon, true), d = l.map(r => gap(r, lat, lon)); assert.ok(l.length >= 4 && l.every(r => r.name.startsWith(n)), `${q} ${lat}`); assert.deepEqual(d, [...d].sort((a, b) => a - b), `${q} ${lat} : ordre`); assert.ok(d[0] < far, `${q} ${lat} : ${d[0]} km`);
+    }
+    assert.match((await search('lidl cannes', 48.86, 2.35))[0].where, /Cannes/); assert.deepEqual(await search('norauto', NaN, NaN, true), [], 'sans position, pas de magasin au hasard'); assert.equal(seen.length, 0);
+  });
+});
+test('enseignes hors de France : mal écrites, les plus proches d’abord, dans la ville demandée ou juste à côté', async () => {
   for (const [q, n, rest = ''] of [['noroto', 'Norauto'], ['le roi merlin', 'Leroy Merlin'], ['un macdo à Nice', "McDonald's", 'Nice'], ['ochan', 'Auchan'], ['lidle', 'Lidl']]) assert.deepEqual(brand(q), { name: n, rest }, q);
   for (const q of ['Cannes', 'Menton', 'rue de Rivoli', 'gare de Nice', 'Lens', 'piscine', 'la plage']) assert.equal(brand(q), null, q);
-  const p = (name, lat, city, o) => ({ geometry: { coordinates: [7, lat] }, properties: { name, city, osm_key: 'shop', osm_value: 'car_repair', countrycode: 'FR', ...o } }), t = (name, lat) => ({ geometry: { coordinates: [7, lat] }, properties: { name, postcode: '06400', city: name, score: .9 } });
+  const p = (name, lat, city, o) => ({ geometry: { coordinates: [12, lat] }, properties: { name, city, osm_key: 'shop', osm_value: 'car_repair', countrycode: 'FR', ...o } }), t = (name, lat) => ({ geometry: { coordinates: [12, lat] }, properties: { name, postcode: '06400', city: name, score: .9 } });
   await faked(u => (/photon/.test(u.host) ? { features: /Cannes/.test(u.searchParams.get('q')) ? [] : [p('Norauto', 44, 'Loin'), p('Norauto', 43.6, 'Mandelieu'), p('Norauto', 43.601, 'Mandelieu', { osm_value: 'parking', osm_key: 'amenity' })] } : /reverse/.test(u.pathname) ? { features: [] } : { features: [t('Cannes', 43.55)] }), async seen => {
-    assert.deepEqual((await search('noroto', 43.521, 7.014, true)).slice(0, 2).map(r => r.where), ['Mandelieu', 'Loin']); assert.ok(seen.every(u => !/43\.521|7\.014/.test(u.href)), 'position exacte jamais envoyée');
-    assert.equal((await search('noroto cannes', 43.521, 7.014, true))[0].where, 'Mandelieu'); seen.length = 0; await search('12 rue des Lilas', 43.521, 7.014, true); assert.ok(!seen.some(u => /photon/.test(u.host)), 'une adresse ne part pas chez Photon');
+    assert.deepEqual((await search('noroto', 43.521, 12.014, true)).slice(0, 2).map(r => r.where), ['Mandelieu', 'Loin']); assert.ok(seen.every(u => !/43\.521|12\.014/.test(u.href)), 'position exacte jamais envoyée');
+    assert.equal((await search('noroto cannes', 43.521, 12.014, true))[0].where, 'Mandelieu'); seen.length = 0; await search('12 rue des Lilas', 43.521, 12.014, true); assert.ok(!seen.some(u => /photon/.test(u.host)), 'une adresse ne part pas chez Photon');
   });
 });
 test('trois pannes sans tracé : on réessaie, de plus en plus rarement', async () => {

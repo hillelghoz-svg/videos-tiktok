@@ -53,15 +53,15 @@ class Page {
     static Page prends(Context c) { if (seule != null && seule.sort) seule.fini(); if (seule == null) seule = new Page(c.getApplicationContext()); return seule; }
     static Page ouverte() { return seule; }
 
-    final Context c; final Voix voix; final Musique musique;
+    final Context c; final Voix voix; final Musique musique; final Veille veille;
     private final MutableContextWrapper enveloppe; private final Handler main = new Handler(Looper.getMainLooper());
     WebView web; MainActivity ecran; // null : plus d'écran, mais la page vit
     boolean prete, panne, allume, micro, fond, mini, sort; private String lien; // lien touché avant que la page soit prête
-    String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute, veutGps;
+    String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute, veutVeille, veutGps;
     private ValueCallback<Uri[]> fichier;
     private Runnable arret; private boolean reprise; private final Runnable muette = this::enPanne; private long mort; private int morts;
 
-    private Page(Context app) { c = app; enveloppe = new MutableContextWrapper(app); voix = new Voix(app, this); musique = new Musique(app, this); naitre(); }
+    private Page(Context app) { c = app; enveloppe = new MutableContextWrapper(app); voix = new Voix(app, this); musique = new Musique(app, this); veille = new Veille(app, this); naitre(); }
 
     /** Tant que le trajet tourne, la page ne doit jamais se croire cachée : le navigateur ralentirait tout et couperait le micro. */
     private static class Vue extends WebView {
@@ -94,7 +94,7 @@ class Page {
         if (ecran != a) return; ecran = null; if (fichier != null) { fichier.onReceiveValue(null); fichier = null; }
         if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web); enveloppe.setBaseContext(c);
     }
-    void surFond(boolean on) { if (fond == on) return; fond = on; envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); if (veutGps && situe()) { if (RouteService.marche()) RouteService.reprends(); else suis(); } } }
+    void surFond(boolean on) { if (fond == on) return; fond = on; if (on) veille.arrete(null); envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); if (veutGps && situe()) { if (RouteService.marche()) RouteService.reprends(); else suis(); } } }
     void surMini(boolean on) { if (mini == on) return; mini = on; envoie("mini", "on", on); }
     void recharge() { panne = false; if (ecran != null) ecran.panne(false); web.loadUrl(adresse()); main.removeCallbacks(muette); main.postDelayed(muette, 25_000); }
     void ouvre(Uri u) {
@@ -131,13 +131,15 @@ class Page {
     private void recoit(JSONObject m) throws JSONException {
         boolean on = m.optBoolean("on"); Context d = ecran != null ? ecran : c;
         switch (m.getString("t")) {
-            case "pret": prete = true; panne = reprise = aide = veutGps = false; lien = null; main.removeCallbacks(muette); allume = micro = false; garde(false); droits(); musique.etat(); envoie("mini", "on", mini); envoie("fond", "on", fond); if (ecran != null) ecran.panne(false); break;
+            case "pret": prete = true; panne = reprise = aide = veutGps = false; lien = null; main.removeCallbacks(muette); allume = micro = false; garde(false); droits(); musique.etat(); veille.arrete(null); veille.etat(); envoie("mini", "on", mini); envoie("fond", "on", fond); if (ecran != null) ecran.panne(false); break;
             case "gps": gps(on); break;
             case "ecran": garde(on); break;
             case "micro": micro = on; RouteService.rafraichis(c); break;
             case "dis": voix.dis(m.getInt("id"), m.getString("texte"), (float) m.optDouble("volume", 1)); break;
             case "taire": voix.taire(); break;
-            case "ecoute": veutEcoute = on; if (on && !a(Manifest.permission.RECORD_AUDIO)) demande("micro", new String[]{Manifest.permission.RECORD_AUDIO}, () -> { if (!veutEcoute) return; if (a(Manifest.permission.RECORD_AUDIO)) voix.ecoute(true); else envoie("sourd", "erreur", "not-allowed"); }); else voix.ecoute(on); break;
+            case "ecoute": veutEcoute = on; if (on && !a(Manifest.permission.RECORD_AUDIO)) demande("micro", new String[]{Manifest.permission.RECORD_AUDIO}, () -> { if (!veutEcoute) return; if (a(Manifest.permission.RECORD_AUDIO)) veille.arrete(() -> voix.ecoute(veutEcoute)); else envoie("sourd", "erreur", "not-allowed"); }); else if (on) veille.arrete(() -> voix.ecoute(veutEcoute)); else voix.ecoute(false); break;
+            case "veille": { String nom = m.optString("nom"); veutVeille = on; if (!on) veille.arrete(null); else if (a(Manifest.permission.RECORD_AUDIO)) veille.ecoute(true, nom); else demande("micro", new String[]{Manifest.permission.RECORD_AUDIO}, () -> { if (veutVeille && !fond) veille.ecoute(true, nom); }); break; }
+            case "modele": switch (m.getString("fait")) { case "charge": veille.telecharge(); break; case "efface": veille.oublie(); break; default: veille.etat(); } break;
             case "baisse": voix.baisse(on); break;
             case "musique": switch (m.getString("fait")) { case "etat": musique.etat(); break; case "ouvre": musique.ouvre(m.getString("app"), d); break; default: musique.fait(m.getString("fait")); } break;
             case "partage": lance(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TITLE, m.optString("titre")).putExtra(Intent.EXTRA_TEXT, m.getString("texte")), null)); break;
@@ -203,7 +205,7 @@ class Page {
     private void delai() { if (arret != null) main.removeCallbacks(arret); arret = this::fini; c.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "rallypote:fin").acquire(6000); main.postDelayed(arret, 4000); }
     void fini() {
         if (arret != null) main.removeCallbacks(arret); arret = null; RouteService.arrete(c); c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE);
-        voix.fini(); musique.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
+        voix.fini(); veille.fini(); musique.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
     }
 
     void choisis(ValueCallback<Uri[]> r, Intent i) { if (fichier != null) fichier.onReceiveValue(null); fichier = r; if (ecran == null || !ecran.fichier(i.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))) { r.onReceiveValue(null); fichier = null; } }
@@ -220,7 +222,7 @@ class Page {
         @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); enPanne(); }
         /** Le moteur de la page a été arrêté par Android (mémoire) : on en refait une, le groupe se retrouve tout seul. */
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-            if (v != web) return true; MainActivity a = ecran; if (a != null) decroche(a); voix.ecoute(false); voix.taire(); voix.baisse(false); web = null; v.destroy(); reprise = RouteService.marche();
+            if (v != web) return true; MainActivity a = ecran; if (a != null) decroche(a); veille.arrete(null); voix.ecoute(false); voix.taire(); voix.baisse(false); web = null; v.destroy(); reprise = RouteService.marche();
             long t = SystemClock.elapsedRealtime(); morts = t - mort < 60_000 ? morts + 1 : 1; mort = t; if (morts > 3) { fini(); if (a != null) a.finishAndRemoveTask(); return true; } // il replante sans arrêt : on s'arrête là
             naitre(); if (a != null) a.raccroche(); return true;
         }

@@ -54,6 +54,7 @@ class Musique {
         }
     };
 
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // avant Android 13, le choix n'existe pas
     Musique(Context c, Page page) {
         this.c = c; this.page = page; son = c.getSystemService(AudioManager.class); son.registerAudioPlaybackCallback(sons, main);
         IntentFilter f = new IntentFilter(SPOTIFY + "metadatachanged"); f.addAction(SPOTIFY + "playbackstatechanged");
@@ -107,8 +108,8 @@ class Musique {
     }
 
     void fait(String f) {
-        if (!f.equals("apres") && !f.equals("avant") && !f.equals("lecture")) return; // site plus récent que l'application
-        int k = f.equals("apres") ? KeyEvent.KEYCODE_MEDIA_NEXT : f.equals("avant") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        if (!f.equals("apres") && !f.equals("avant") && !f.equals("lecture") && !f.equals("joue") && !f.equals("pause")) return; // site plus récent que l'application
+        int k = f.equals("apres") ? KeyEvent.KEYCODE_MEDIA_NEXT : f.equals("avant") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : f.equals("joue") ? KeyEvent.KEYCODE_MEDIA_PLAY : f.equals("pause") ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
         son.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, k)); son.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, k));
     }
     void ouvre(String app, Context depuis) {

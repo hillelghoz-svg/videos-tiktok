@@ -824,7 +824,7 @@ function say(text, type, more, spoken, still) {
 }
 function chime(type) {
   if (sound?.state !== 'running' || (['muet', 'alertes'].includes(load('voix', 'tout')) && !IMPORTANT.includes(type))) return;
-  ({ back: [660, 880], info: [780] }[type] ?? [740, 520, 740]).forEach((f, i) => {
+  sonne(); ({ back: [660, 880], info: [780] }[type] ?? [740, 520, 740]).forEach((f, i) => {
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .17;
     o.frequency.value = f; g.gain.setValueAtTime(IMPORTANT.includes(type) ? .2 : .08, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
     o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .17);
@@ -879,7 +879,7 @@ function release(e) {
 }
 // Bip : le micro est vraiment ouvert. Utile en Bluetooth, où il met du temps.
 function bip(f = 1100) {
-  if (sound?.state !== 'running' || load('voix', 'tout') === 'muet') return;
+  if (sound?.state !== 'running' || load('voix', 'tout') === 'muet') return; sonne();
   const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime; o.frequency.value = f; g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .07); o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .08);
 }
 let pressing = false, pressed = 0, tail = 0; // tail : la fin de la phrase part encore 0,2 s après le relâchement
@@ -1142,7 +1142,7 @@ function choose(a) {
   lieux[slotting] = place; const k = slotting; slotting = null; keepPlaces(); show('lieux'); say(`${SLOTS[k]} enregistré${k === 'maison' ? 'e' : ''}`, 'back', name, '');
 }
 function row(a, star = true) {
-  const li = el('li'), me = myself(), on = lieux.stars.some(b => same(a, b));
+  const li = el('li'), me = whereAmI(), on = lieux.stars.some(b => same(a, b));
   li.append(button([el('b', '', a.name), el('span', '', [a.where, me?.lat != null && km(metres(me, a))].filter(Boolean).join(' · '))], () => choose(a), 'place-go'));
   if (star) { const b = button(icon('etoile'), () => { lieux.stars = on ? lieux.stars.filter(b => !same(a, b)) : [{ name: a.name, where: a.where, lat: a.lat, lon: a.lon }, ...lieux.stars].slice(0, 20); keepPlaces(); li.replaceWith(row(a)); paintPlaces(); }, 'fav'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `${a.name} dans les favoris`); li.append(b); }
   return li;
@@ -1169,11 +1169,14 @@ function slot(k) { slotting = k; paintPlaces(); $('findNote').textContent = k ? 
 function clearSearch() { clearTimeout(typing); looking?.abort(); $('q').value = ''; $('found').replaceChildren(); $('findNote').textContent = ''; $('saved').hidden = false; }
 async function places(q, quick, signal) {
   if (demo && !server) { const k = slug(q); return NEARBY.filter(a => slug(a.name + a.where).includes(k)); }
-  const p = new URLSearchParams({ q }), me = myself(); if (quick) p.set('s', '1');
+  const p = new URLSearchParams({ q }), me = whereAmI(); if (quick) p.set('s', '1');
   if (me?.lat != null) { p.set('lat', me.lat.toFixed(2)); p.set('lon', me.lon.toFixed(2)); }
   const r = await fetch('api/search?' + p, { signal }); if (!r.ok) throw new Error(r.status);
-  return r.json();
+  // Le serveur ne connaît ma position qu'à un kilomètre près : l'ordre exact des magasins se fait ici.
+  const l = await r.json(), shops = me ? l.filter(a => a.proche).sort((a, b) => metres(me, a) - metres(me, b)) : []; return shops.length ? l.map(a => (a.proche ? shops.shift() : a)) : l;
 }
+// Où je suis : le groupe, sinon le téléphone, sinon là où j'étais la dernière fois.
+function whereAmI() { const me = myself(), p = me?.lat != null ? me : here?.lat != null ? here : kept('ici'); if (p?.lat == null) return null; store('ici', JSON.stringify({ lat: +p.lat.toFixed(2), lon: +p.lon.toFixed(2) })); return p; }
 async function suggest(quick) {
   clearTimeout(typing); looking?.abort();
   const q = $('q').value.trim(), me = looking = new AbortController();
@@ -1184,7 +1187,7 @@ async function suggest(quick) {
     const list = await places(q, quick, me.signal);
     if (me !== looking) return;
     $('found').replaceChildren(...list.map(a => row(a)));
-    $('findNote').textContent = list.length ? 'Touche une adresse pour la choisir.' : quick ? 'Rien pour l’instant. Appuie sur Chercher pour regarder plus loin.' : 'Rien trouvé. Essaie avec la ville.';
+    $('findNote').textContent = list.length ? 'Touche une adresse pour la choisir.' : !whereAmI() ? 'J’attends ta position GPS pour trouver le plus proche. Tu peux aussi ajouter la ville.' : quick ? 'Rien pour l’instant. Appuie sur Chercher pour regarder plus loin.' : 'Rien trouvé. Essaie avec la ville.';
   } catch (e) { if (e.name !== 'AbortError' && me === looking && !quick) $('findNote').textContent = 'La recherche ne répond pas. Tu peux choisir sur la carte.'; }
 }
 $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => suggest(true), 250); if (!$('q').value) suggest(true); });
@@ -1198,12 +1201,13 @@ function showEars(title, text, ms) { write($('ears').firstChild, title); write($
 const reply = (text, spoken = text) => { showEars(pilot(), text, Math.max(7000, text.length * 90)); speech(spoken, true); };
 const ears = new Ears({
   state: s => {
-    if (s === 'listen' || s === 'wake') { chime('info'); showEars('Je t’écoute', pending ? 'Réponds oui ou non' : state && !able() ? `Exemple : où est ${nameOf(state.lead)} ?` : 'Exemple : emmène-nous à Monaco', 12_000); }
+    if (s === 'listen' || s === 'wake') { if (natif && s === 'wake') { speech(null); partyMic(); } else chime('info'); /* le téléphone sonne déjà en ouvrant la dictée */ showEars('Je t’écoute', pending ? 'Réponds oui ou non' : state && !able() ? `Exemple : où est ${nameOf(state.lead)} ?` : 'Exemple : emmène-nous à Monaco', 12_000); }
     else if (s === 'idle') { if (pending) return unheard(pending); if ($('ears').firstChild.textContent === 'Je t’écoute') showEars(pilot(), 'Je n’ai rien entendu. Appuie pour réessayer.', 4000); }
     else if (s === 'network') showEars(pilot(), 'La reconnaissance vocale a besoin du réseau.', 6000);
     else { if (load('microrefus', '')) store('mainslibres', ''); store('microrefus', '1'); paintHands(); // deux refus : on ne redemande plus
       showEars(pilot(), 'Le micro ou la reconnaissance vocale est refusé par ce navigateur.', 7000); }
   },
+  bavard: () => gpsTalks(),
   partial: t => { if (t) showEars('Je t’écoute', t, 12_000); }, heard: t => { showEars(pilot(), t, 7000); obey(understand(t), t).then(offerHands).catch(e => { console.warn(e); reply('Je n’ai pas pu le faire.', PHRASES.compris); }); },
 });
 // Ce que la liste ne connaît pas part vers l'IA du serveur, avec les derniers échanges pour suivre la conversation.
@@ -1287,8 +1291,23 @@ $('ask').addEventListener('click', () => {
   ears.open = Date.now() + 9000; partyMic(); ears.once(); // libère d'abord le micro du salon
 });
 $('earsOff').addEventListener('click', () => { pending = null; ears.stop(); hideEars(); });
+// Application Android : le petit modèle d'écoute (42 Mo) se télécharge une fois, après accord ; les versions d'avant ne savent pas attendre le nom.
+const veilleur = natif && +(/RallypoteAndroid\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0) >= 3; let oreille = '', veutMains = false;
+const MAINS = { reseau: 'Le téléchargement s’est arrêté. Touche « Désactivé » pour reprendre.', place: 'Il manque de la place : libère 130 Mo.', abime: 'Le fichier reçu est abîmé. Réessaie.' };
+quand('appel', m => ears.appel(m.texte));
+quand('veille', m => {
+  const nom = pilot(); oreille = m.etat === 'charge' || m.etat === 'absente' ? m.etat : 'prete';
+  write($('handsText'), m.etat === 'charge' ? `Téléchargement : ${m.pct ?? 0} %` : m.erreur ? MAINS[m.erreur] : m.etat === 'absente' ? 'La première fois, 42 Mo à télécharger.' : m.etat === 'occupee' ? 'En attente : le micro sert ailleurs, ou il est coupé dans les réglages rapides.' : m.etat === 'panne' ? 'Le micro ne répond pas. Appuie sur le bouton du copilote.' : m.etat === 'refus' ? 'Micro refusé. Autorise-le dans les réglages du téléphone.'
+    : m.connu === false ? `Dis « Copilote » : je ne sais pas guetter « ${nom} ».` : `Dis « ${nom} », attends le petit son, puis demande.`);
+  if (m.etat === 'panne' || m.etat === 'refus') { ears.guette = false; ears.hands(false); paintHands(); }
+  if (m.etat === 'prete' && veutMains && !ears.free) { veutMains = false; hands(true); store('mainslibres', '1'); }
+});
 const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 'Avec le bouton'); const on = ears.free; $('hands').setAttribute('aria-checked', on); $('hands').textContent = on ? 'Activé' : 'Désactivé'; };
-function hands(on) { if (on && natif) return void write($('handsText'), 'Dans l’application Android, appuie sur le bouton du copilote : l’écoute en continu ferait sonner ton téléphone sans arrêt.'); if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands(); }
+function hands(on) {
+  if (on && natif && !veilleur) return void write($('handsText'), 'Mets à jour l’application Rallypote pour t’en servir.');
+  if (on && natif && oreille !== 'prete') { veutMains = true; if (oreille === 'absente') dire({ t: 'modele', fait: 'charge' }); return; } // démarre tout seul une fois prêt
+  if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands();
+}
 $('hands').addEventListener('click', () => { hands(!ears.free); store('mainslibres', ears.free ? '1' : ''); });
 paintHands();
 // Proposé une seule fois, à l'arrêt, à quelqu'un qui vient de se servir du copilote.
@@ -1296,7 +1315,7 @@ function offerHands() {
   if (natif || demo || solo || !state || ears.free || load('copilotevu', '') === '2' || load('mainslibres', '-') !== '-' || (myself()?.speed ?? 0) > 1.5) return;
   store('copilotevu', '2'); setTimeout(() => { if (!state || ears.free) return; say('Copilote mains libres ?', 'info', 'il écoute alors en continu ; réglable dans Menu', ''); act('Activer', () => { hands(true); store('mainslibres', ears.free ? '1' : ''); }); }, 7500);
 }
-function christen() { rebaptize(pilot()); if (natif) hands(true); else if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
+function christen() { rebaptize(pilot()); if (natif) { if (!veilleur) hands(true); else if (ears.guette) { ears.halt(); ears.start(); } else dire({ t: 'modele', fait: 'etat' }); } else if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
 $('pilotForm').addEventListener('submit', e => {
   e.preventDefault(); $('pilotName').blur();
   const n = $('pilotName').value.replace(/[^\p{L} '’-]/gu, '').replace(/\s+/g, ' ').trim(), bad = n ? fitName(n) : null;
@@ -1525,7 +1544,7 @@ if (natif) {
   quand('mini', m => { map?.bare2(m.on); map?.show('me'); paintView(); if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
   quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else if (calling()) $('stop').click(); else dire({ t: 'reduire' }); });
   // La musique baisse pendant qu'une voix parle.
-  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on) sonne(); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
+  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on || party) sonne(); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
 }
 // Texte de la notification permanente ; `seul` : rien à suivre, Android peut éteindre de lui-même après un long arrêt.
 let told2 = '';
