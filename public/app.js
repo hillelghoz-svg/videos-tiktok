@@ -4,8 +4,9 @@ import { Live } from './live.js';
 import { Demo, SPEEDUP } from './demo.js';
 import { CarMap, sunny } from './map.js';
 import { Talk } from './talk.js';
+import { Gate, open as unfold } from './salon.js';
 import { Trip, recover, trips, forget, time, title, publicTitle, poster, laggard, trimmed } from './trip.js';
-import { icon, car, solid } from './icons.js';
+import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
 import { outings, outingLink, openOuting, toMeet } from './outing.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
@@ -175,8 +176,8 @@ async function go(what, code, who, token, simulate = false) {
   if (link) return;
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
-  const on = { state: onState, event: onEvent, sound: b => talk?.play(b), refused, fix: p => { trip?.add(p, Date.now()); if (!state) map?.update([{ id: 'moi', name: 'Toi', mine: true, car: mine.car, color: COLORS[mine.color], speed: 0, heading: null, ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalkers([]); } }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
-  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = null; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; strayed = 0; groupReset(); setTalkers([]); show('carte');
+  const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { trip?.add(p, Date.now()); if (!state) map?.update([{ id: 'moi', name: 'Toi', mine: true, car: mine.car, color: COLORS[mine.color], speed: 0, heading: null, ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); warn('net', ok ? '' : 'Connexion perdue. Nouvel essai en cours…'); if (!ok) { endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, denied) => warn('gps', ok ? '' : denied ? 'Position refusée. Autorise la localisation dans les réglages du navigateur.' : 'Signal GPS introuvable pour le moment.') };
+  status = new Map(); known = new Set(); told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = null; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; strayed = 0; groupReset(); setTalkers([]); leaveParty(true); show('carte');
   link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on);
@@ -197,7 +198,7 @@ function refused(why) {
   if (server && why !== 'elsewhere' && (asked !== 'create' || had)) { word = silent ? null : () => say(text, 'info', '', ''); startSolo(); }
 }
 function quit(msg = '', left = false) {
-  clearTimeout(later); red = 0; endTalk(); speech(null);
+  clearTimeout(later); red = 0; endTalk(); leaveParty(true); speech(null);
   if (!demo && location.hash) history.replaceState(null, '', location.pathname);
   const done = trip?.finish();
   if (choosing) pick(null);
@@ -278,7 +279,7 @@ function onState(s) {
   if (first) { if (carry && solo && !s.dest) link.send({ t: 'dest', lat: carry.lat, lon: carry.lon, name: carry.name }); carry = null; }
   if (first && s.members.length === 1 && !solo) { show('convoi'); showQr(true); }
   if (first && word) { const w = word; word = null; w(); }
-  paintReady(s); homeward(me);
+  paintReady(s); homeward(me); callParty(s); paintParty();
   // Seul, on n'écoute que si le micro est déjà permis : pas de question au premier lancement.
   if (first && solo) navigator.permissions?.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && link && load('mainslibres', '1') === '1' && Ears.ok) hands(true); }).catch(() => {});
   if (first && !solo && load('mainslibres', '1') === '1' && !demo && Ears.ok) { hands(true); if (!load('copilotevu', '')) { store('copilotevu', '1'); setTimeout(() => { if (ears.free && !ears.open) showEars(pilot(), 'Je t’écoute : dis « ' + pilot() + ' », puis ta demande.', 9000); }, 2500); } }
@@ -288,7 +289,7 @@ let lit = false; // couleurs de jour ou de nuit calées sur la vraie position
 let facing = null; // dernier sens de marche connu : à l'arrêt, le GPS n'en donne plus
 function cars(s) {
   const me = s.members.find(p => p.id === s.me);
-  map.update(s.members.map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: status.get(p.id), talking: talkers.includes(p.id) })));
+  map.update(s.members.map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: status.get(p.id), talking: talkers.includes(p.id) || airing(p.id) })));
 }
 function onEvent(m) {
   if (!map) return;
@@ -304,7 +305,7 @@ function onEvent(m) {
   else if (m.t === 'talk') {
     const on = m.on.map(x => x[0]);
     if (pressing && talkers.includes(state?.me) && !on.includes(state?.me) && !demo) { endTalk(true); say('Parole rendue', 'info', 'Appuie à nouveau pour continuer', ''); }
-    setTalkers(on);
+    slots = new Map(m.on.map(([id, n]) => [n, id])); setTalkers(on);
   } else if (m.t === 'voting') say('Un vote est déjà en cours', 'info');
   else if (m.t === 'busy') { endTalk(); say(PHRASES.plein.slice(0, -1), 'info', '', PHRASES.plein); }
   else if (m.t === 'demoReply') { setTalkers([m.id]); speech('Bien reçu, on te suit !', true); setTimeout(() => setTalkers([]), 2500); }
@@ -548,12 +549,12 @@ function setTalkers(ids) {
   if (ids.length) write($('talking'), me ? (demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : names ? `Tu parles avec ${names}` : 'Le groupe t’écoute') : `${names} ${others.length > 1 ? 'parlent' : 'parle'}…`);
   $('talk').classList.toggle('on', me);
   mix();
-  ears?.pause(pressing || ids.length > 0);
+  hush();
 }
 let pressing = false, pressed = 0;
 async function startTalk() {
   if (pressing || !link || !state) return;
-  pressing = true; pressed = performance.now(); speech(null); ears.open = 0; hideEars(); ears.pause(true); $('talk').classList.add('hold');
+  pressing = true; pressed = performance.now(); speech(null); ears.open = 0; hideEars(); hush(); partyMic(); $('talk').classList.add('hold');
   if (demo) return void link.send({ t: 'talk', on: true });
   if (!sound || !navigator.mediaDevices) { endTalk(); return say('Micro indisponible', 'info'); }
   try {
@@ -565,7 +566,7 @@ function endTalk(quiet) {
   if (!pressing) return;
   pressing = false; $('talk').classList.remove('hold');
   if (quiet !== true && performance.now() - pressed < 400) say('Reste appuyé pour parler', 'info', '', '');
-  talk?.stop(); audioMode('playback'); ears.pause(talkers.some(id => id !== state?.me)); link?.send?.({ t: 'talk', on: false });
+  talk?.stop(); audioMode(party?.mic ? 'play-and-record' : 'playback'); hush(); partyMic(); link?.send?.({ t: 'talk', on: false });
 }
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk').addEventListener(ev, endTalk);
@@ -574,6 +575,75 @@ $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key))
 $('talk').addEventListener('keyup', endTalk); $('talk').addEventListener('blur', endTalk);
 addEventListener('pagehide', () => trip?.save());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { endTalk(); trip?.save(); } else if (sound && sound.state !== 'running') sound.resume().catch(() => {}); });
+
+/* Salon vocal : on y reste, micro ouvert ou non, et chacun choisit qui il entend. */
+// Les amis baissent pendant que le GPS parle : dans un salon ouvert en continu, le virage passe d'abord.
+let party = null, openMic = null, gate = null, chatty = false, invitedTo = false; // party : { mic, deaf: Set }
+let slots = new Map(); // numéro de talkie -> personne
+const heard = new Map(); // personne -> heure du dernier son reçu
+const airing = id => Date.now() - (heard.get(id) ?? 0) < 600;
+// Deux micros en même temps ne marchent pas : le copilote n'écoute pas tant que le salon ou le talkie parle.
+const hush = () => ears?.pause(pressing || talkers.length > 0 || !!party?.mic);
+const tellParty = () => link?.send?.(party ? { t: 'salon', on: true, mic: party.mic, deaf: [...party.deaf] } : { t: 'salon', on: false });
+function hear(b) {
+  const n = new Uint8Array(b, 0, 1)[0];
+  if (n >= 32) { const p = state?.members.find(p => p.slot === n); if (!party || !p || party.deaf.has(p.id)) return; heard.set(p.id, Date.now()); beat(); }
+  else if (party?.deaf.has(slots.get(n))) return;
+  talk?.play(b);
+}
+async function joinParty(mic) {
+  if (!link || !state || demo || solo) return;
+  unlock(); if (!sound) return say('Son indisponible sur ce téléphone', 'info');
+  const fresh = !party; party ??= { mic: false, deaf: new Set() };
+  if (fresh) { tellParty(); if (!mic) say('Tu es dans le salon', 'back', 'tu écoutes, micro coupé', ''); }
+  setMic(mic);
+}
+function setMic(on) { if (!party) return; party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
+function leaveParty(quiet) { if (!party) return; party = null; heard.clear(); partyMic(); hush(); if (!quiet) tellParty(); beat(); paintParty(); }
+// Ouvre ou ferme vraiment le micro : fermé pendant le talkie et quand on parle au copilote.
+async function partyMic() {
+  const want = !!party?.mic && !pressing && !(ears?.open > Date.now());
+  if (want === !!openMic) return;
+  if (!want) { openMic.stop(); openMic = null; if (!pressing) audioMode('playback'); heard.delete(state?.me); return; }
+  if (!navigator.mediaDevices) { setMic(false); return say('Micro indisponible', 'info'); }
+  gate = new Gate(); audioMode('play-and-record');
+  const m = openMic = new Talk(sound, b => {
+    if (openMic !== m || !party?.mic) return;
+    for (const x of gate.push(unfold(b), chatty && [...heard.keys()].some(id => id !== state?.me && airing(id)))) { link?.sound?.(x); heard.set(state?.me, Date.now()); beat(); }
+  });
+  try { await m.start(); } catch (e) { console.warn('micro', e.name); if (openMic !== m) return; m.stop(); openMic = null; setMic(false); say('Micro refusé', 'info', 'tu peux quand même écouter le salon'); }
+}
+let beating;
+function beat() { // qui parle en ce moment : un simple passage toutes les 0,3 s tant qu'il y a du son
+  if (beating) return; const turn = () => { chatty = [...heard.keys()].some(airing); talk?.duck(!talkers.length && (aloud?.until > sound?.currentTime || speechSynthesis.speaking)); paintParty(); if (state && map) cars(state); beating = chatty ? setTimeout(turn, 300) : 0; }; beating = 1; turn();
+}
+setInterval(() => { if (party) partyMic(); }, 700);
+function callParty(s) { // un ami ouvre le salon : on le propose une fois
+  const there = s.members.filter(p => p.salon && p.id !== s.me); if (!there.length) invitedTo = false;
+  else if (!party && !invitedTo && !demo && !solo) { invitedTo = true; say(`${there[0].name} est dans le salon vocal`, 'info', '', ''); act('Rejoindre', () => { joinParty(false); show('convoi'); }); }
+}
+function paintParty() {
+  $('party').hidden = demo || solo || !state; const b = $('partyMic'); b.hidden = !party; $('talk').hidden = !!party; $('partyTop').hidden = $('party').hidden;
+  if (!state || demo) return;
+  const all = state.members.filter(p => p.salon), mic = !!party?.mic, key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, airing(p.id)])]);
+  if ($('party').dataset.key === key) return; $('party').dataset.key = key;
+  b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé')); $('partyTop').lastChild.textContent = all.length || 'Salon'; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `Salon vocal${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
+  $('partyN').textContent = all.length ? `${all.length} dedans` : '';
+  $('partyNote').textContent = party ? mic ? 'Ton micro est ouvert : parle normalement. Le copilote à la voix est en pause.' : 'Tu entends tout le monde, personne ne t’entend.' : all.length ? 'Entre pour les entendre.' : 'Parlez librement, sans tenir de bouton.';
+  $('partyOut').hidden = !!party; $('partyIn').hidden = !party;
+  $('partyMe').textContent = mic ? 'Couper mon micro' : 'Ouvrir mon micro'; $('partyMe').classList.toggle('open', mic);
+  const focus = document.activeElement?.dataset?.hear;
+  $('partyList').replaceChildren(...all.map(p => {
+    const li = el('li', airing(p.id) ? 'air' : ''), me = p.id === state.me, off = party?.deaf.has(p.id), n = el('span', '', me ? 'Toi' : p.name);
+    n.append(el('small', '', off ? 'coupé pour toi' : airing(p.id) ? 'parle' : p.salon === 2 ? 'micro ouvert' : 'écoute')); li.append(dot(p), n);
+    if (party && !me) { const x = button([line(off ? 'microff' : 'casque')], () => { off ? party.deaf.delete(p.id) : party.deaf.add(p.id); heard.delete(p.id); tellParty(); paintParty(); }, off ? 'off' : ''); x.dataset.hear = p.id; x.setAttribute('aria-pressed', !!off); x.setAttribute('aria-label', off ? `Réentendre ${p.name}` : `Ne plus entendre ${p.name}`); li.append(x); }
+    return li;
+  }));
+  if (focus) $('partyList').querySelector(`[data-hear="${CSS.escape(focus)}"]`)?.focus();
+}
+$('partyJoin').addEventListener('click', () => joinParty(true)); $('partyHear').addEventListener('click', () => joinParty(false));
+$('partyTop').addEventListener('click', () => { show('convoi'); $('party').scrollIntoView({ block: 'center' }); });
+$('partyLeave').addEventListener('click', () => leaveParty()); for (const i of ['partyMe', 'partyMic']) $(i).addEventListener('click', () => setMic(!party?.mic));
 
 /* Messages et signalements */
 const post = (m, d) => { if (d) $(d).close(); if (!link?.send(m)) say(m.t === 'sos' ? "Pas de réseau : l'appel partira dès son retour" : 'Pas de réseau, rien n’est parti', m.t === 'sos' ? 'far' : 'info'); else return true; };
@@ -760,7 +830,7 @@ function arrive(a) { if (demo) { reply(`${a.name} : dans la démo, le trajet ne 
 $('ask').addEventListener('click', () => {
   if (!Ears.ok) return say('Ce navigateur ne reconnaît pas la voix', 'info', 'Essaie avec Chrome ou Safari à jour', '');
   if (!$('ears').hidden && ears.open) { ears.stop(); return hideEars(); }
-  speech(null); pending = null; ears.once();
+  speech(null); pending = null; ears.open = Date.now() + 9000; partyMic(); ears.once(); // libère d'abord le micro du salon
 });
 $('earsOff').addEventListener('click', () => { pending = null; ears.stop(); hideEars(); });
 const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 'Avec le bouton'); const on = ears.free; $('hands').setAttribute('aria-checked', on); $('hands').textContent = on ? 'Activé' : 'Désactivé'; };

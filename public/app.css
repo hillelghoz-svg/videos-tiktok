@@ -518,3 +518,18 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 #brand{position:absolute;z-index:2;top:max(22px,calc(env(safe-area-inset-top) + 10px));left:50%;transform:translateX(-50%);width:min(62vw,270px);height:auto;pointer-events:none}@media(min-width:640px){#brand{left:32px;transform:none}}@media(max-height:560px){#brand{width:170px;top:12px;left:16px;transform:none}}@media(max-height:700px) and (max-width:639px){#start h1{color:transparent;text-shadow:none}}
 /* Un pincement à côté de la carte agrandissait toute la page et la coupait. La carte, elle, se zoome toujours. */
 html{touch-action:pan-x pan-y}
+
+/* Salon vocal */
+#party{display:grid;gap:12px;padding:16px;border-radius:22px;background:linear-gradient(140deg,#3a2168,#1d2445 70%);box-shadow:inset 0 1px 0 #ffffff24}
+#party[hidden],#partyMic[hidden],#partyIn[hidden],#partyOut[hidden]{display:none}
+#party h3{margin:0;display:flex;align-items:center;gap:10px;color:#fff}#party h3 .i{width:24px;height:24px;color:var(--sun)}#partyN{margin-left:auto;font:600 14px/1 var(--num);color:var(--ok)}
+#party .note{margin:0}#partyList{list-style:none;margin:0;padding:0;display:grid;gap:8px}#partyList:empty{display:none}
+#partyList li{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 8px 6px 10px;border-radius:16px;background:#0d102266}
+#partyList li.air{box-shadow:0 0 0 2px var(--ok)}#partyList .dot{width:44px;height:44px;flex:none}
+#partyList li>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}#partyList small{display:block;color:var(--soft);font-size:14px;font-weight:500}#partyList .air small{color:var(--ok)}
+#partyList button{flex:none;width:48px;height:48px;min-height:48px;padding:0;display:grid;place-items:center;border-radius:50%;background:#ffffff1f;color:#fff}#partyList button.off{background:var(--red);color:#fff}
+#party .duo-row button{color:#fff}#partyMe.open,.acts #partyMic.open{background:var(--ok);color:#0d1022}.acts #partyMic.open .i{color:#0d1022!important}.acts #partyMic.air{box-shadow:0 0 0 3px #fff}
+#party h3::after{display:none}#party .duo-row button{display:grid;place-items:center;text-align:center;padding:0 10px;min-height:54px}
+.acts #partyMic:not([hidden]){width:auto;border-radius:99px;display:flex;align-items:center;gap:7px;padding:0 17px 0 14px;font-size:15.5px}#talk[hidden],#partyTop[hidden]{display:none!important}
+#partyTop{min-height:44px;padding:0 14px 0 11px;display:flex;align-items:center;gap:7px;border:0;border-radius:16px;background:#141933e0;color:#fff;font:600 14px/1 var(--num);box-shadow:inset 0 0 0 1px #ffffff1f}#partyTop .i{width:20px;height:20px;color:var(--sun)}#partyTop.on{background:var(--ok);color:#0d1022}#partyTop.on .i{color:#0d1022}
+@media(max-width:350px){.acts #partyMic span{display:none}.acts #partyMic:not([hidden]){width:50px;padding:0;display:grid}}

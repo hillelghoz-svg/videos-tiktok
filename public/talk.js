@@ -1,3 +1,4 @@
+import { unpack } from './salon.js';
 // Talkie-walkie : on capte seulement tant que le bouton est tenu, et on entend les autres même en parlant.
 export class Talk {
   constructor(ctx, send) { this.ctx = ctx; this.send = send; this.next = new Map(); this.turn = 0; }
@@ -22,13 +23,15 @@ export class Talk {
     this.stream?.getTracks().forEach(t => t.stop());
     this.src = this.node = this.stream = null;
   }
+  duck(on) { this.vol?.gain.setTargetAtTime(on ? .3 : 1, this.ctx.currentTime, .08); }
   // Chaque personne a sa propre file : deux voix se superposent au lieu de se mettre à la suite.
   play(data) {
-    const b = new Uint8Array(data), who = b[0], n = b.length - 1; if (n < 1) return;
+    const b = new Uint8Array(data), who = b[0], soft = who >= 32 ? unpack(b.subarray(1)) : null, n = who >= 32 ? soft?.length : b.length - 1; if (!n) return;
     const buf = this.ctx.createBuffer(1, n, 16000), f = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) { const y = b[i + 1] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
+    if (soft) f.set(soft); else for (let i = 0; i < n; i++) { const y = b[i + 1] / 127.5 - 1; f[i] = Math.sign(y) * (256 ** Math.abs(y) - 1) / 255; }
     if (!this.out) { // évite la saturation quand plusieurs voix s'additionnent
-      this.out = this.ctx.createDynamicsCompressor(); this.out.threshold.value = -12; this.out.connect(this.ctx.destination);
+      this.out = this.ctx.createDynamicsCompressor(); this.out.threshold.value = -12;
+      this.vol = this.ctx.createGain(); this.out.connect(this.vol).connect(this.ctx.destination);
     }
     const s = this.ctx.createBufferSource(), now = this.ctx.currentTime;
     let at = this.next.get(who) ?? 0;

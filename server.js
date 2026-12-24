@@ -21,6 +21,7 @@ const CODE_LENGTH = 8;
 const VEHICLES = ['auto', 'moto', 'van', 'scoot'];
 const COLORS = 8;
 const MAX_TALKERS = 4;
+const SALON = 32, MAX_VOICES = 6; // salon vocal : numéros à partir de 32 (le talkie prend les premiers), six voix à la fois
 const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'];
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
@@ -125,17 +126,29 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
       clearTimeout(hello); clearInterval(refill); clearInterval(ping);
-      if (me?.ws === ws) { save(me); me.ws = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; if (group.ready) gather(group); }
+      if (me?.ws === ws) { save(me); me.ws = me.salon = null; me.left = Date.now(); hush(group, me.id); group.vote ? count(group) : group.dirty = true; if (group.ready) gather(group); }
     });
     ws.on('message', (raw, binary) => { try { binary ? voice(raw) : read(raw); } catch (e) { console.error(e); ws.close(1011); } });
     // Talkie : plusieurs personnes peuvent parler en même temps, comme au téléphone. Le son est relayé
     // en direct, jamais gardé ; le premier octet dit qui parle, pour que chaque téléphone mélange les voix.
     function voice(raw) {
-      const t = me && me.ws === ws && group.talkers.get(me.id);
-      if (!t || raw.length > 8192 || --sound < 0 || Date.now() > t.until) return;
+      if (!me || me.ws !== ws) return;
+      const t = group.talkers.get(me.id);
+      if (!t) return salon(raw);
+      if (raw.length > 8192 || --sound < 0 || Date.now() > t.until) return;
       t.heard = Date.now();
       const out = Buffer.concat([Buffer.of(t.slot), raw]);
       for (const p of group.members.values()) if (p !== me && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
+    }
+    // Salon : la voix ne va qu'à ceux qui y sont, et pas à ceux qui ont coupé cette personne.
+    function salon(raw) {
+      const now = Date.now(), on = group.air ??= new Map();
+      if (!me.salon?.mic || raw.length > 1200 || --sound < 0) return;
+      for (const [id, at] of on) if (now - at > 700) on.delete(id);
+      if (!on.has(me.id) && on.size >= MAX_VOICES) return;
+      on.set(me.id, now);
+      const out = Buffer.concat([Buffer.of(me.salon.slot), raw]);
+      for (const p of group.members.values()) if (p !== me && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
     function read(raw) {
       if (raw.length > 2048) return;
@@ -247,6 +260,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (t && now < t.until) t.heard = now; // déjà la parole : on ne rallonge pas
         else if (!t && all.size >= MAX_TALKERS) send({ t: 'busy' });
         else { const used = [...all.values()].map(x => x.slot); let slot = t?.slot ?? 0; if (!t) while (used.includes(slot)) slot++; all.set(me.id, { slot, heard: now, until: now + talkMs }); tell(group, speaking(group)); }
+      } else if (m.t === 'salon') { // entrer, sortir, ouvrir ou fermer son micro, ne plus entendre quelqu'un
+        const used = [...group.members.values()].map(p => p.salon?.slot), was = me.salon; let slot = was?.slot ?? SALON; if (!was) while (used.includes(slot)) slot++;
+        me.salon = m.on === true ? { slot, mic: m.mic === true, deaf: new Set(Array.isArray(m.deaf) ? m.deaf.slice(0, MAX_MEMBERS).filter(x => typeof x === 'string') : []) } : null;
+        if (!!was !== !!me.salon || was?.mic !== me.salon?.mic) broadcast(group);
       } else if (m.t === 'leave') {
         const g = group, id = me.id;
         me = group = null;
@@ -337,7 +354,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     g.dirty = false;
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws }));
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic ? 2 : 1, slot: p.salon.slot }) }));
     const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }

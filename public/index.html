@@ -47,7 +47,7 @@
 <section id="drive" hidden>
   <div id="map"></div>
   <header>
-    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><span id="clock"></span></div>
+    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
     <div id="turn" hidden><span id="turnIcon"></span><b id="turnFar"></b><span id="turnName"></span></div>
     <div id="sos" role="alert" hidden><b></b><span></span><div><button type="button" id="sosSee">Voir</button><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
     <div id="alert" role="alert" hidden></div>
@@ -79,6 +79,7 @@
       <button id="inviteNow" type="button" class="main" hidden>Inviter mes amis</button>
       <div class="acts">
         <button id="talk" type="button" aria-label="Parler, maintenir appuyé"><i data-i="parler"></i><span>Parler</span></button>
+        <button id="partyMic" type="button" hidden></button>
         <button id="ask" type="button"><i data-i="copilote"></i><span class="sr">Copilote</span></button>
         <button id="chat" type="button"><i data-i="message"></i><span class="sr">Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
@@ -114,6 +115,13 @@
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
     <div id="qr" hidden></div>
+    <section id="party" aria-labelledby="partyT">
+      <h3 id="partyT"><i data-i="casque"></i>Salon vocal<small id="partyN"></small></h3>
+      <p id="partyNote" class="note"></p>
+      <ul id="partyList"></ul>
+      <div class="duo-row" id="partyOut"><button id="partyJoin" type="button">Parler et écouter</button><button id="partyHear" type="button">Écouter seulement</button></div>
+      <div class="duo-row" id="partyIn" hidden><button id="partyMe" type="button"></button><button id="partyLeave" type="button">Quitter</button></div>
+    </section>
     <div class="goal"><span><b>Destination</b><span id="destToo"></span></span><button id="destSet" type="button">Choisir</button></div>
     <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
     <div class="duo-row" id="gather"><button id="readyAsk" type="button"><i data-i="ok" class="tile"></i>Tout le monde est prêt ?</button><button id="podiumOpen" type="button"><i data-i="trophee" class="tile"></i>Remercier, podium</button></div>
