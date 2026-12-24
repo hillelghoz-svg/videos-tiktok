@@ -99,7 +99,7 @@ export function carpool(s) {
 export function watch(status, state, ms = 0, now = Date.now()) {
   const boss = state.members.find(p => p.id === state.lead), car = p => p.ride ?? p.id, out = [];
   const lead = boss && !live(boss) ? state.members.find(p => live(p) && car(p) === car(boss)) : boss; // GPS du chef muet : celui d'un passager de sa voiture
-  const sameLead = status.lead === state.lead, sameLimit = status.limit === state.limit;
+  const free = !!state.dest?.libre, sameLead = status.lead === state.lead, sameLimit = status.limit === state.limit;
   status.lead = state.lead; status.limit = state.limit;
   for (const p of state.members) {
     const was = status.get(p.id);
@@ -109,7 +109,7 @@ export function watch(status, state, ms = 0, now = Date.now()) {
     if (d0 ? live(d0) || !live(p) : !live(p) && state.members.some(x => x.ride === p.id && live(x))) { status.delete(p.id); status.since?.delete(p.id); continue; }
     if (p.lat == null) continue;
     if (!live(p)) is = 'lost';
-    else if (p.id === state.lead) is = 'ok';
+    else if (p.id === state.lead || free) is = 'ok'; // trajet libre : s'éloigner du chef est normal
     else if (lead && live(lead)) {
       d = metres(p, lead);
       is = d > state.limit ? 'far' : was === 'far' && sameLimit && d > state.limit * .8 ? 'far' : 'ok';
@@ -118,7 +118,7 @@ export function watch(status, state, ms = 0, now = Date.now()) {
     if (is !== 'far' || was === 'far') since.delete(p.id);
     else if (ms) { if (!since.has(p.id)) since.set(p.id, now); if (now - since.get(p.id) < ms) { if (was !== 'lost') continue; is = 'ok'; } else since.delete(p.id); }
     // Changement de chef : personne n'a « rattrapé » personne, on n'annonce rien.
-    if (is === 'ok' && was === 'far' && !sameLead) { status.set(p.id, is); continue; }
+    if (is === 'ok' && was === 'far' && (free || !sameLead)) { status.set(p.id, is); continue; }
     if (is !== (was ?? 'ok')) out.push({ id: p.id, name: p.name, type: is === 'ok' ? 'back' : is, was, d });
     status.set(p.id, is);
   }

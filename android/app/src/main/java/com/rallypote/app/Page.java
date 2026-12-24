@@ -50,13 +50,13 @@ class Page {
     private static final Uri CHEZ = Uri.parse(SITE);
     @SuppressLint("StaticFieldLeak") private static Page seule; // contexte de l'application, jamais celui d'un écran (voir MutableContextWrapper)
 
-    static Page prends(Context c) { if (seule == null) seule = new Page(c.getApplicationContext()); return seule; }
+    static Page prends(Context c) { if (seule != null && seule.sort) seule.fini(); if (seule == null) seule = new Page(c.getApplicationContext()); return seule; }
     static Page ouverte() { return seule; }
 
     final Context c; final Voix voix; final Musique musique;
     private final MutableContextWrapper enveloppe; private final Handler main = new Handler(Looper.getMainLooper());
     WebView web; MainActivity ecran; // null : plus d'écran, mais la page vit
-    boolean prete, panne, allume, micro, fond, mini; private String lien; // lien touché avant que la page soit prête
+    boolean prete, panne, allume, micro, fond, mini, sort; private String lien; // lien touché avant que la page soit prête
     String titre = "Rallypote est allumé", texte = "Le GPS continue. Touche pour revenir."; boolean seul = true, aide; private boolean veutEcoute, veutGps;
     private ValueCallback<Uri[]> fichier;
     private Runnable arret; private boolean reprise; private final Runnable muette = this::enPanne; private long mort; private int morts;
@@ -148,6 +148,8 @@ class Page {
             case "alerte": if (fond) alerte(m.getString("titre"), m.optString("texte")); break;
             case "reglages": lance(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.getPackageName(), null))); break;
             case "reduire": if (ecran != null) ecran.reduis(); break;
+            // La page s'éteint : la fenêtre part tout de suite, la page finit de prévenir le groupe derrière.
+            case "sors": { sort = true; delai(); MainActivity a = ecran; if (a != null) { decroche(a); a.finishAndRemoveTask(); } break; }
             case "fini": fini(); break;
             default: Log.w("Rallypote", "message inconnu"); // site plus récent que l'application
         }
@@ -197,10 +199,11 @@ class Page {
     static PendingIntent revenir(Context c) { return PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE); }
 
     /** « Éteindre » : la page quitte d'abord le groupe proprement ; si elle ne répond pas, on ferme quand même. */
-    void eteindre() { if (!prete) { fini(); return; } if (arret != null) return; arret = this::fini; c.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "rallypote:fin").acquire(6000); main.postDelayed(arret, 4000); envoie("eteindre"); }
+    void eteindre() { if (!prete) { fini(); return; } if (arret != null) return; delai(); envoie("eteindre"); }
+    private void delai() { if (arret != null) main.removeCallbacks(arret); arret = this::fini; c.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "rallypote:fin").acquire(6000); main.postDelayed(arret, 4000); }
     void fini() {
         if (arret != null) main.removeCallbacks(arret); arret = null; RouteService.arrete(c); c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE);
-        voix.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
+        voix.fini(); musique.fini(); MainActivity a = ecran; if (a != null) decroche(a); if (web != null) { prete = false; web.destroy(); web = null; } if (seule == this) seule = null; if (a != null) a.finishAndRemoveTask();
     }
 
     void choisis(ValueCallback<Uri[]> r, Intent i) { if (fichier != null) fichier.onReceiveValue(null); fichier = r; if (ecran == null || !ecran.fichier(i.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))) { r.onReceiveValue(null); fichier = null; } }

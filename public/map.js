@@ -1,5 +1,5 @@
 /* global maplibregl */
-import { fond } from './natif.js';
+import { fond, mini } from './natif.js';
 import { icon, car } from './icons.js';
 import { metres } from './logic.js';
 // Carte : fond, voitures, caméra.
@@ -88,7 +88,7 @@ export class CarMap {
     // Adresse des tuiles demandée une seule fois par MapLibre : un raté au départ laissait le fond vide pour tout le trajet.
     if (!demo) this.wake = setInterval(() => { const o = this.map.getSource('o'); this.bare = !!o && !o.tiles; if (o?.tiles) clearInterval(this.wake); else o?.setUrl('https://tiles.openfreemap.org/planet'); }, 10_000);
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
-    this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
+    this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); if (mini) this.bare2(true); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -203,6 +203,7 @@ export class CarMap {
     }
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
+    if (mini && me) return this.small(me, dt, w, h, foot, head);
     if (this.mode === 'me' && me) {
       this.shoot({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.prefs.north ? 0 : me.h, pitch: this.pitch(), padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'friend') {
@@ -220,6 +221,15 @@ export class CarMap {
       this.map.fitBounds(b, { padding: side ? { top: Math.min(head + 40, h * .45), bottom: 100, left: Math.min(440, w * .56), right: 190 } : { top: Math.min(head + 40, h * .45), bottom: Math.min(foot + 124, h * .48), left: 40, right: Math.min(150, w * .36) }, maxZoom: 15.5, bearing: 0, pitch: 0, duration: this.still ? 0 : 900 });
     }
   }
+  // Petite carte : toujours centrée sur moi, de face, assez large pour voir le prochain virage au-dessus de la voiture.
+  small(me, dt, w, h, foot, head) {
+    const room = Math.max(40, h - head - foot), low = foot + room * .24, up = room * .76 - 16; // voiture au quart bas de la carte visible
+    const fit = Math.log2(78271.5 * Math.cos(me.lat * Math.PI / 180) * up / Math.max(40, this.bendAt ?? 150)), want = Math.max(15, Math.min(17.2, fit));
+    this.tiny = (this.tiny ?? want) + (want - (this.tiny ?? want)) * Math.min(1, dt * 1.5);
+    this.shoot({ center: [me.lon, me.lat], zoom: this.tiny, bearing: this.prefs.north ? 0 : me.h, pitch: 0, padding: { top: Math.max(0, h - 2 * low), bottom: 0, left: 0, right: 0 } });
+  }
+  // Petite carte : ni immeubles ni noms de rue, illisibles à cette taille.
+  bare2(on) { for (const id of ['blocks', 'names', 'places']) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'); if (this.map.getLayer('blocks')) this.relief(); this.tiny = undefined; }
   show(mode) {
     this.mode = mode; this.zoom = null; this.next = 0; this.framed = null; this.hold = 0; this.map.stop();
   }

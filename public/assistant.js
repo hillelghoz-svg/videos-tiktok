@@ -70,7 +70,7 @@ const STRAY = /\b(?:il y a|y a|signale[rz]?|attention|je vois|on voit)\b.*\b(?:u
 const LEAVE = /^(?:\w+ ){0,3}(?:emmene[sr]?|amene[sr]?|condui\w+|ramene[sr]?|cherche[rz]?|trouve[rz]?|destination|itineraire|direction)\b|\b(?:va|vais|aller|allons) (?:aux|a l|a la|au|chez|vers) /;
 const CARE = "(?:(?:le|la|l|les|mon|ma|notre|cet|cette|ce|d|tout) )*";
 const UNSOS = new RegExp(`\\b(?:annule[rz]?|arrete[rz]?|stoppe[rz]?|stop|coupe[rz]?|enleve[rz]?|retire[rz]?|termine[rz]?) ${CARE}(?:appel(?:er)?|sos|alerte|demande d aide|aide|secours)\\b|\\bplus besoin d aide\\b|\\bfin de l alerte\\b|\\bfausse alerte\\b`);
-const CLEAR = new RegExp(`\\b(?:annule[rz]?|retire[rz]?|supprime[rz]?|enleve[rz]?|arrete[rz]?|stoppe[rz]?|stop|coupe[rz]?) ${CARE}(?:destination|itineraire|gps|guidage|navigation|trajet)\\b`);
+const CLEAR = new RegExp(`\\b(?:annule[rz]?|retire[rz]?|supprime[rz]?|enleve[rz]?|arrete[rz]?|stoppe[rz]?|stop|coupe[rz]?) ${CARE}(?:destination|trajet)\\b`), FREE = new RegExp(`\\b(?:annule[rz]?|retire[rz]?|supprime[rz]?|enleve[rz]?|arrete[rz]?|stoppe[rz]?|stop|coupe[rz]?) ${CARE}(?:itineraire|gps|guidage|navigation)\\b|\\b(?:trajet|route|mode) libre\\b|\\barrete[rz]? de me guider\\b`), GUIDE = /^(?:\w+ )?(?:guide[rz]? moi|reprend[srez]* (?:le guidage|l itineraire|la navigation)|remets? (?:le guidage|l itineraire|le gps))$/;
 // Ce qui suit « on va… » sans être un lieu : une durée, une heure, un côté, une question.
 const NOPLACE = /^(?:pas|plus|rien|ca|fond|la?|bas|(?:la )?(?:droite|gauche)|tout droit|(?:le |la |l )?(?:mur|autoroute|route|voie|bouchon)|en 3d|une? (?:blague|histoire|jeu|solution)|midi|minuit|demain|ce soir|tout a l heure|toilettes|wc)$|^(?:\d+|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|quelques|peu pres) ?(?:petites? |bonnes? )?(?:minutes?|min|heures?|h|secondes?|km|kilometres?|metres|jours?)\b|^(?:quelle?|combien|quand|ou|qui)\b/;
 const NOGO = /\b(?:emmene[sr]?|amene[sr]?|change[rz]?|modifie[rz]?|mets|va|vais|vas|allons|cherche[rz]?|trouve[rz]?|rentre|part)(?: y| moi| nous)? (?:pas|plus|jamais)\b(?! (?:de calais|a jour))|\b(?:va|vais|vas|allons|aller|viens?|venir) chercher\b/;
@@ -92,13 +92,15 @@ export function understand(said) {
     const rest = text.slice(text.length - lead[2].length), rather = /^plutot (?:a |au |aux |vers )?(.+)$/.exec(lead[2]);
     if (rather) { const slot = home(rather[1]); return slot ? { do: 'go', slot } : { do: 'go', place: rest.slice(rest.length - rather[1].length) }; }
     if (lead[1] !== 'non' && /^(annule|laisse tomber|stop|non)\b/.test(lead[2]) && !CLEAR.test(t) && !UNSOS.test(t)) return { do: 'no' };
-    const c = understand(rest); if ((lead[1] === 'non' ? ['go', 'repeat', 'sos', 'clear', 'unsos'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'hazard', 'status', 'repeat', 'unsos']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
+    const c = understand(rest); if ((lead[1] === 'non' ? ['go', 'repeat', 'sos', 'clear', 'libre', 'unsos'] : ['go', 'sos', 'stop', 'where', 'eta', 'clear', 'libre', 'hazard', 'status', 'repeat', 'unsos']).includes(c.do)) return { ...c, ...(lead[1] !== 'non' && { yes: true }) };
     if (lead[1] !== 'non') return { do: 'yes' };
   }
   // Une adresse dite telle quelle.
   if (/^\d+ (?!minute|heure|seconde|kilometre|metre|km\b)(bis |ter )?.*\b(rue|avenue|boulevard|chemin|place|impasse|allee|route|quai|cours)\b/.test(t)) return { do: 'go', place: text };
   const moving = /\b(emmene|amene|conduis|ramene|destination|itineraire|on va|cherche|trouve)/.test(t), asking = /^(est ce|y a t il|il y a t il|c est quoi|combien|pourquoi)|\?/.test(t) || /\?\s*$/.test(said), not = /\b(pas|plus|aucun|aucune|jamais)\b/.test(t);
   if (UNSOS.test(t)) return { do: 'unsos' };
+  if (GUIDE.test(t)) return { do: 'guide' };
+  if (FREE.test(t) && !/\b(pas|jamais)\b/.test(t)) return { do: 'libre' };
   if (CLEAR.test(t) && !/\b(pas|jamais)\b/.test(t)) return { do: 'clear' };
   // L'appel à l'aide passe avant tout le reste, même au milieu d'une phrase (« … sur la bande d'arrêt d'urgence »).
   if (!asking && STRAY.test(t) && !/\b(ma|mon|notre)\b|\b(suis|sommes|on est)\b|bless/.test(t) && !not) return { do: 'hazard', k: /accidente/.test(t) ? 'accident' : 'objet' };

@@ -199,7 +199,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       group = g; me = m; m.ws = ws; m.left = null; m.v = v; m.vague = false; m.slip = null; m.behind = false;
       send({ t: 'in', code: g.code, id: m.id, token: m.token, v: 2, ...(back && { back }) }); // back : la place vient d'un billet, le serveur a tout oublié
       tellOff(m);
-      send({ t: 'route', route: g.route, ...(!g.route && g.dest && { same: g.dest }) }); // même vide : l'ancien tracé a pu être retiré pendant une coupure ; `same` : à garder si c'est encore cette destination
+      send({ t: 'route', route: g.route, ...(!g.route && g.dest && !g.dest.libre && { same: g.dest }) }); // même vide : l'ancien tracé a pu être retiré pendant une coupure ; `same` : à garder si c'est encore cette destination
       if (g.talkers.size) send(speaking(g));
       if (!later) history(g, m); respect.notify(g, m);
       if (g.thanks.size) send(podium(g));
@@ -358,6 +358,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
+      } else if (m.t === 'libre' && picks() && group.dest) { // trajet libre : l'arrivée reste, sans itinéraire imposé
+        if (!!group.dest.libre === (m.on === true)) return;
+        const { libre, ...d } = group.dest; group.dest = m.on === true ? { ...d, libre: true } : d; // objet neuf : un calcul en cours est abandonné
+        group.route = null; group.fails = 0; group.again = false;
+        tell(group, { t: 'route', route: null }); broadcast(group); plan(group);
       } else if (m.t === 'reroute' && me.id === group.lead && group.route) {
         if (!group.again || group.fails >= 3) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
       } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && Date.now() - (me.warned ?? 0) > 3000) {
@@ -511,7 +516,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const send = m => p.ws?.readyState === 1 && p.ws.send(JSON.stringify(m)); // sa connexion du moment : elle a pu changer pendant le calcul
     const lead = g.members.get(g.lead), to = (!goal && lead !== p && front(g)?.pos) || g.dest, kind = goal && { to: 'dest' }, dest = g.dest;
     if (p.id === g.lead) return;
-    if (!p.pos || !to) return send({ t: 'mine', route: null, ...kind });
+    if (!p.pos || !to || (goal && dest?.libre)) return send({ t: 'mine', route: null, ...kind });
     if (p.seeking) { if (p.seeking !== (goal ? 'dest' : 'lead')) p.then = goal; return; } // la réponse arrive
     const had = p.back; if (had && had.goal === !!goal && had.dest === dest && Date.now() - had.at < 20_000) return send({ t: 'mine', route: had.r, ...kind });
     p.seeking = goal ? 'dest' : 'lead'; p.then = undefined; let r = null;
@@ -532,7 +537,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const bound = p => (p?.pos && Date.now() - p.seen > 10_000 ? { ...p.pos, heading: null } : p?.pos); // un vieux cap ne compte plus
   async function plan(g) {
     const again = g.again, from = bound(front(g)), to = g.dest;
-    if (!to || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !from || Date.now() - (g.planned ?? 0) < (g.route ? 30_000 : 5000)) return;
+    if (!to || to.libre || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !from || Date.now() - (g.planned ?? 0) < (g.route ? 30_000 : 5000)) return;
     g.planning = true; g.planned = Date.now();
     try {
       const r = await geo.route(from, to, { solo: g.members.size < 2, still: () => g.dest === to && groups.get(g.code) === g, wait: patience(m => tell(g, m)) });
@@ -657,7 +662,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...(g.members.has(p.ride) && { ride: p.ride }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
-    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), ...(process.env.CONTROLES === 'non' && { noControl: true }), helper: g.helper === g.lead ? null : g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: !!g.over || g.until < g.born + mostMs, ...(g.over && { over: true }) } }), members });
+    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), ...(process.env.CONTROLES === 'non' && { noControl: true }), helper: g.helper === g.lead ? null : g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...((g.dest?.libre || (g.fails >= 3 && !g.route)) && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: !!g.over || g.until < g.born + mostMs, ...(g.over && { over: true }) } }), members });
   }
 
   let n = 0, saved = Date.now(), swept = 0;

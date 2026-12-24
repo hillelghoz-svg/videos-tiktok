@@ -13,7 +13,9 @@ export const DIT = {
     ; il y a eu un accident; il y a un accident; il y a une voiture en panne; signale une voiture en panne; il y a un pneu sur la route; il faut regonfler les pneus; je vais tomber en panne d'essence
     ; où est la pharmacie d'urgence; emmène-moi aux urgences; je vais aux urgences; cherche un magasin de pneus; il est tombé des cordes; je suis tombé de sommeil; je suis tombé sur un bouchon; tu peux m'aider; aide-moi à t'utiliser; annule le SOS; arrête l'appel à l'aide; je suis crevé; oui; non`),
   unsos: L(`annule le SOS; arrête l'appel à l'aide; annule l'alerte; j'ai plus besoin d'aide; non annule l'appel; fausse alerte`),
-  clear: L(`annule la destination; annule le trajet; stop le guidage; arrête le GPS; coupe le GPS; arrête la navigation; oui annule la destination`),
+  clear: L(`annule la destination; annule le trajet; oui annule la destination`),
+  libre: L(`stop le guidage; arrête le GPS; coupe le GPS; arrête la navigation; trajet libre; mets le trajet libre; arrête de me guider; enlève l’itinéraire`),
+  guide: L(`guide-moi; reprends le guidage; reprends l’itinéraire; remets le GPS`),
   '!clear': L(`on s'arrête sur le trajet; n'annule pas le trajet; ne coupe pas le GPS; annule; stop`),
   'hazard:objet': L(`il y a une voiture en panne; il y a un camion en panne sur la droite; signale une voiture en panne; je signale une voiture en panne; il y a un pneu sur la route; il y a un arbre sur la route; il y a un animal sur la route; nid de poule; attention un objet sur la route`),
   'hazard:accident': L(`accident; signale un accident; je vois un accident; il y a eu un accident; il y a une voiture accidentée; il y a un accident sur la rue principale; il y a un accident pas loin`),

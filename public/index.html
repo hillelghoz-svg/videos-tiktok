@@ -82,12 +82,13 @@
     <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zout" type="button" aria-label="Dézoomer"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="view" type="button"><svg class="i" viewBox="0 0 24 24"><path id="viewIcon"/></svg></button>
-    <button id="music" type="button" aria-label="Musique"><i data-i="musique"></i></button>
+    <button id="music" type="button" aria-label="Musique" hidden><i data-i="musique"></i></button>
     <button id="report" type="button" aria-label="Signaler"><i data-i="signaler"></i></button>
   </div>
   <p id="credit"></p>
   <footer>
     <div id="panel">
+      <div id="retake" role="group" aria-labelledby="retakeT" hidden><i data-i="but"></i><b id="retakeT"></b><button id="retakeNo" type="button">Non</button><button id="retakeYes" class="main" type="button">Reprendre le trajet</button></div>
       <div class="now">
         <div id="speed"><b>0</b><span>km/h</span></div>
         <div id="eta" role="button" tabindex="0" title="Changer de destination" hidden><div><b id="etaAt"></b><span>arrivée</span></div><div><b id="etaKm"></b><span>restants</span></div><div><b id="etaMin"></b><span>restantes</span></div></div>
@@ -105,7 +106,6 @@
         <button id="chat" type="button"><i data-i="message"></i><span class="sr">Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
     </div>
-    <div id="lecteur" role="group" aria-label="Musique" hidden></div>
     <nav id="tabs" aria-label="Fenêtres">
       <button type="button" data-tab="lieux"><i data-i="lieux"></i><span>Lieux</span></button>
       <button type="button" data-tab="convoi"><i data-i="convoi"></i><span>Groupe</span></button>
@@ -238,12 +238,11 @@
   <button id="posNo" type="button">Pas maintenant</button>
 </dialog>
 <dialog id="stopBox" aria-labelledby="stopT">
-  <div class="top"><h2 id="stopT">Quitter la course ?</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div class="top"><h2 id="stopT">Tu veux arrêter ?</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <p id="stopNote" class="note"></p>
-  <button id="stopYes" class="main" type="button"></button>
-  <button id="stopAll" type="button">Terminer pour tout le monde</button>
-  <button id="stopRoute" type="button">Arrêter seulement le guidage</button>
-  <button id="stopOff" type="button" hidden>Tout éteindre</button>
+  <button id="stopYes" class="main" type="button"><b></b><small></small></button>
+  <button id="stopRoute" type="button"><b></b><small></small></button>
+  <button id="stopOff" type="button" hidden><b>Tout éteindre</b><small></small></button>
   <button id="stopNo" type="button">Rester</button>
 </dialog>
 <dialog id="etapes" aria-labelledby="stepsT">

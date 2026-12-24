@@ -8,11 +8,13 @@ const list = new Map();
 export const quand = (e, f) => { (list.get(e) ?? list.set(e, []).get(e)).push(f); };
 export let fond = false; // l'application n'est plus à l'écran (ni en grand, ni en petit) ; le trajet continue
 
+export let mini = false; // petite carte par-dessus une autre application : on ne peut pas y toucher la page
+
 if (natif) {
   const root = document.documentElement; root.classList.add('natif');
   globalThis.natifRecoit = m => { for (const f of list.get(m.e) ?? []) try { f(m); } catch (e) { console.warn('natif', m.e, e); } };
   quand('fond', m => { fond = m.on; root.classList.toggle('fond', m.on); });
-  quand('mini', m => { root.classList.toggle('mini', m.on); dispatchEvent(new Event('resize')); });
+  quand('mini', m => { mini = m.on; root.classList.toggle('mini', m.on); dispatchEvent(new Event('resize')); });
   const swap = (o, k, value) => Object.defineProperty(o, k, { value, configurable: true, writable: true });
 
   // L'application est installée : pas de « Installer sur mon téléphone ».

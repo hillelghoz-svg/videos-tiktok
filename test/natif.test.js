@@ -28,10 +28,12 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     await a.waitForFunction(() => dits.some(m => m.t === 'etat')); assert.equal((await said(a, 'gps')).at(-1).on, true); assert.equal((await said(a, 'etat')).at(-1).seul, true);
     assert.equal(await a.isHidden('#stop'), true, 'seul et sans destination : rien à quitter'); assert.equal(await a.isHidden('#install2'), true, 'déjà installée');
 
-    // Musique : le bandeau suit le lecteur du téléphone et le commande.
-    await tell(a, { e: 'musique', apps: ['spotify'] }); await shown(a, '#lecteur'); assert.match(await a.textContent('#lecteur'), /Ta musique/);
-    await a.click('#lecteur .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture');
-    await a.click('#lecteur .song'); await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
+    // Musique : rien à l'écran tant que rien ne joue ; la fiche suit le lecteur du téléphone et le commande.
+    await tell(a, { e: 'musique', apps: ['spotify'], n: 0 }); assert.equal(await a.isHidden('#music'), true, 'rien ne joue : rien à l’écran');
+    await tell(a, { e: 'musique', n: 1 }); await shown(a, '#music'); await a.click('#music'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Pause');
+    await tell(a, { e: 'musique', n: 1, joue: true, titre: 'L’aventurier', artiste: 'Indochine' }); assert.match(await a.textContent('#musique .about'), /L’aventurier.*Indochine/);
+    await a.click('#musique .play'); assert.equal((await said(a, 'musique')).at(-1).fait, 'lecture'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture');
+    await a.click('#musique [data-app=spotify]'); assert.deepEqual((await said(a, 'musique')).at(-1), { t: 'musique', fait: 'ouvre', app: 'spotify' }); await a.click('#musique .x');
 
     // Voix du téléphone : l'état « en train de parler » suit ses réponses.
     assert.equal(await a.evaluate(async () => { const u = new SpeechSynthesisUtterance('Tourne à droite'); u.volume = .5; const end = new Promise(r => { u.onend = r; }); speechSynthesis.speak(u); const during = speechSynthesis.speaking; await end; return during && !speechSynthesis.speaking; }), true);
@@ -41,7 +43,7 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     // En groupe : la croix ouvre une fiche ; « retour » la ferme, puis réduit.
     await a.click('[data-tab=convoi]'); await a.click('#create'); await a.waitForFunction(() => location.hash.length === 9); const code = await a.evaluate(() => location.hash.slice(1));
     const t = await phone(b, s.port, false, '#' + code); await t.click('#join'); await shown(t, '#drive'); await a.waitForFunction(() => document.getElementById('online').textContent.startsWith('2/2'));
-    await a.click('[data-tab=carte]'); await a.click('#stop'); await shown(a, '#stopAll'); await tell(a, { e: 'retour' }); await a.waitForSelector('#stopBox', { state: 'hidden' });
+    await a.click('[data-tab=carte]'); await a.click('#stop'); await shown(a, '#stopOff'); await tell(a, { e: 'retour' }); await a.waitForSelector('#stopBox', { state: 'hidden' });
     await tell(a, { e: 'retour' }); assert.equal((await said(a, 'reduire')).length, 1);
     await a.waitForFunction(() => /Groupe de 2/.test(dits.filter(m => m.t === 'etat').at(-1).texte));
 
@@ -55,7 +57,7 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
 
     // Tom quitte par la croix, dans un simple navigateur.
     await t.waitForFunction(() => !document.getElementById('drive').classList.contains('busy')); await t.click('#stop');
-    assert.equal(await t.isHidden('#stopAll'), true, 'pas chef'); await t.click('#stopYes'); await a.waitForFunction(() => document.getElementById('online').textContent.startsWith('1/1')).catch(async e => { throw new Error([...g.members.values()].map(m => m.name + m.ws?.readyState) + (await a.textContent('#online')) + (await t.evaluate(() => [document.getElementById('stopBox').open, document.getElementById('drive').className, document.getElementById('alert').textContent].join())), { cause: e }); });
+    assert.equal(await t.isHidden('#stopRoute'), true, 'pas chef'); await t.click('#stopYes'); await a.waitForFunction(() => document.getElementById('online').textContent.startsWith('1/1')).catch(async e => { throw new Error([...g.members.values()].map(m => m.name + m.ws?.readyState) + (await a.textContent('#online')) + (await t.evaluate(() => [document.getElementById('stopBox').open, document.getElementById('drive').className, document.getElementById('alert').textContent].join())), { cause: e }); });
 
     // « Éteindre » : le groupe est quitté avant qu'Android ferme tout.
     await tell(a, { e: 'eteindre' }); await a.waitForFunction(() => dits.some(m => m.t === 'fini')); assert.ok(!s.groups.get(code)?.members.size, 'groupe quitté');

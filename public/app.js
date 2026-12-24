@@ -14,7 +14,7 @@ import { inFrance } from './france.js';
 import { helpSheet, opinionSheet } from './aide.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
 import { natif, dire, quand, fond } from './natif.js';
-import { musique } from './musique.js';
+import { musique, sonne } from './musique.js';
 import { icon, line, car, solid } from './icons.js';
 import { installable } from './install.js';
 import { agreed, accept, consent, forget as noAccord } from './accord.js';
@@ -173,7 +173,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
   if (last?.code && last.code !== opened) { alone ??= last; last = null; try { localStorage.setItem('seul', JSON.stringify(alone)); localStorage.removeItem('dernier'); } catch {} } // rangé par une version d'avant
   if (!resume && server && hash.length !== CODE) {
     const recent = (x, h) => x?.code && Date.now() - x.at < h * 3600_000, mineAgain = recent(alone, 2);
-    if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD || reprise) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) word = () => { say('Ton groupe est peut-être encore ouvert', 'info', '', ''); act('Y revenir', back); }; }
+    if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD || reprise) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) backTo = back; }
     if (mineAgain) { solo = true; return void go('join', alone.code, whoami(), alone.token); }
     return byOuting && !agreed() ? undefined : startSolo();
   }
@@ -364,6 +364,7 @@ function onState(s, local) {
   if (!first) {
     if (s.meet && (s.meet.lat !== old.meet?.lat || s.meet.lon !== old.meet?.lon)) { arrived = false; say('Point de regroupement placé', 'info', [picked(s.meet, s), me?.lat != null && `à ${km(metres(me, s.meet))} de toi`].filter(Boolean).join(', ')); }
     if (s.dest && (s.dest.lat !== old.dest?.lat || s.dest.lon !== old.dest?.lon)) there = false, say(`Direction ${s.dest.name}`, 'info', picked(s.dest, s), performance.now() - chosen < 6000 ? '' : undefined);
+    else if (s.dest && !!s.dest.libre !== !!old.dest?.libre) s.dest.libre ? say('Trajet libre', 'info', solo ? 'prends la route que tu veux' : `chacun va à ${s.dest.name} par où il veut`, '') : say('Guidage repris', 'info', '', PHRASES.calcul);
     if (s.lead !== old.lead) say(s.lead === s.me ? 'Tu es le nouveau chef de file' : `${nameOf(s.lead)} est le nouveau chef de file`, 'info');
     else if ((s.tail ?? null) !== (old.tail ?? null) && [s.tail, old.tail].includes(s.me)) s.tail === s.me ? say('Tu fermes la route', 'info', 'reste en dernier') : say('Tu ne fermes plus la route', 'info', '', '');
     else if (s.helper !== old.helper && [s.helper, old.helper].includes(s.me)) s.helper === s.me ? say(`Tu es le bras droit ${of(nameOf(s.lead))}`, 'info', 'choisis où va le groupe') : say('Tu n’es plus le bras droit', 'info', '', '');
@@ -392,7 +393,7 @@ function onState(s, local) {
     // Plage, parc, lac : la route s'arrête avant le but. On est arrivé au bout du tracé, une fois arrêté.
     const end = road ? metres(me, way.pts.at(-1)) : Infinity, near = Math.min(gap ?? Infinity, end), foot = road && me.speed < 1.5 && end < 150 && road.left - road.off < 40;
     if (there && near > 300) there = false;
-    if (gap != null && !there && (foot || (gap < 150 && ((!road && s.noRoute) || gap < 40 || (road?.off < 60 && road.left - road.off < 60))))) { there = true; if (solo) trip.arrive(s.dest); say('Tu es arrivé', 'back', gap > 150 ? `${s.dest.name}, à ${km(gap)} d’ici` : s.dest.name); if (s.members.length > 1) act('Remercier mes amis', openPodium); }
+    if (gap != null && !there && (foot || (gap < 150 && ((!road && s.noRoute && (!s.dest.libre || gap < 60 || (me.speed ?? 0) < 1.5)) || gap < 40 || (road?.off < 60 && road.left - road.off < 60))))) { there = true; if (solo) trip.arrive(s.dest); say('Tu es arrivé', 'back', gap > 150 ? `${s.dest.name}, à ${km(gap)} d’ici` : s.dest.name); if (s.members.length > 1) act('Remercier mes amis', openPodium); }
     // Seul et arrivé depuis trois minutes (ou reparti ailleurs) : le trajet est rangé et la destination retirée.
     const k = solo && !demo && trip.d.mark, still = k && s.dest?.lat === k.lat && s.dest.lon === k.lon;
     if (k && still && near > 300 && Date.now() - k.at < 180_000) delete trip.d.mark; // passé tout près, sans s'arrêter
@@ -415,13 +416,14 @@ function onState(s, local) {
   if (first && !demo && S.key && S.account && me && me.uid !== S.account.code) faceChanged(); // compte arrivé pendant l'entrée
   if (first) launch();
   if (first && want) { const k = want; want = null; if (k === 'groupe') solo && show('convoi'); else if (lieux[k] && Object.hasOwn(SLOTS, k)) { if (travel(lieux[k])) carry = null; } else if (Object.hasOwn(SLOTS, k)) { show('lieux'); slot(k); } }
-  if (first) { if (carry && solo && !s.dest) link.send({ t: 'dest', lat: carry.lat, lon: carry.lon, name: carry.name }); carry = null; }
+  if (first) { if (carry && solo && !s.dest) link.send({ t: 'dest', lat: carry.lat, lon: carry.lon, name: carry.name }), carry.libre && link.send({ t: 'libre', on: true }); carry = null; }
   if (first && s.members.length === 1 && !solo) { show('convoi'); showQr(true); }
   if (first && word) { const w = word; word = null; w(); }
   paintReady(s); homeward(me); callParty(s); paintParty();
   // Seul, on n'écoute que si le micro est déjà permis : pas de question au premier lancement.
   if (first && solo) navigator.permissions?.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && link && load('mainslibres', '') === '1' && Ears.ok) hands(true); }).catch(() => {});
   if (first && !solo && load('mainslibres', '') === '1' && !demo && Ears.ok) hands(true); // seulement si la personne l'a choisi : il écoute en continu
+  if (s.dest?.libre) { if (own) letGo(); if (path) newPath(null); }
   detour(me); roam(me); cutOff(me); guide(me); rest(me);
 }
 let lit = false; // couleurs de jour ou de nuit calées sur la vraie position
@@ -473,17 +475,29 @@ const eta = p => { if (!path?.len || !state?.dest || p?.lat == null) return null
 const hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${m / 60 | 0} h ${String(m % 60).padStart(2, '0')}`; };
 // Prochain virage : annoncé une première fois à l'avance, puis juste avant.
+// Trajet libre : pas d'itinéraire, seulement la direction et la distance de l'arrivée à vol d'oiseau.
+const free = on => state?.dest && post({ t: 'libre', on });
+function compass(me) {
+  corner = null; bend = Infinity; if (map) { map.near = false; map.bendAt = undefined; } if ($('etapes').open) $('etapes').close();
+  const d = state.dest, on = !there && me?.lat != null && live(me); $('turn').hidden = !on; if (!on) return;
+  $('turnNext').hidden = true; $('turn').classList.remove('soon', 'then');
+  if ($('turnIcon').dataset.k !== 'libre') { $('turnIcon').dataset.k = 'libre'; $('turnIcon').replaceChildren(line('v-libre')); }
+  const a = Math.atan2((d.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), d.lat - me.lat) * 180 / Math.PI;
+  $('turnIcon').firstChild.style.transform = `rotate(${Math.round(a - map.map.getBearing())}deg)`;
+  write($('turnDir'), 'Direction, '); write($('turnFar'), km(metres(me, d))); write($('turnName'), `${d.name}, à vol d’oiseau`);
+}
 function guide(me) {
+  if (state.dest?.libre) return compass(me);
   const road = own ?? path, on = road?.steps?.length && me?.lat != null && live(me) ? along(road, me) : null, at = on?.at;
   const s = on && on.off < 120 && !there ? road.steps.find(x => x.at > at - 5) : null;
-  corner = s; $('turn').hidden = !s; if (map) map.near = !!s && s.at - at < 250; bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return void ($('etapes').open && $('etapes').close());
+  corner = s; $('turn').hidden = !s; if (map) { map.near = !!s && s.at - at < 250; map.bendAt = s ? Math.max(0, s.at - at) : undefined; } bend = s ? (s.at - at) / Math.max(8, me.speed ?? 0) : Infinity; if (!s) return void ($('etapes').open && $('etapes').close());
   if ($('etapes').open) paintSteps();
   const d = Math.max(0, s.at - at), v = me.speed ?? 0, key = 'v-' + s.k, meet = homing(s);
   // Revenu en arrière (virage raté, tour du pâté) : il faudra le redire, mais seulement en s'en rapprochant pour de bon.
   if (d > (s.low ?? d) + 100) { s.told = 0; s.low = s.top = d; }
   s.low = Math.min(s.low ?? d, d); if (s.top) s.top = Math.max(s.top, d);
   if ($('turnIcon').dataset.k !== s.k) { $('turnIcon').dataset.k = s.k; $('turnIcon').replaceChildren(icon(s.k[0] === 'r' ? 'v-r' : key)); }
-  write($('turnFar'), d < 30 ? 'Maintenant' : km(d)); write($('turnName'), s.k[0] === 'r' ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.k === 'fin' ? own && !own.goal ? 'Le groupe' : state.dest?.name ?? '' : s.name);
+  write($('turnFar'), d < 30 ? document.documentElement.classList.contains('mini') ? 'Ici' : 'Maintenant' : km(d)); write($('turnName'), s.k[0] === 'r' ? `Sortie ${s.k[1]}${s.name ? ', ' + s.name : ''}` : s.k === 'fin' ? own && !own.goal ? 'Le groupe' : state.dest?.name ?? '' : s.name);
   const early = Math.max(200, Math.min(1500, v * 24)), soon = Math.max(35, v * 6), dir = meet ? '' : (PHRASES[key] ?? '').slice(0, -1);
   write($('turnDir'), dir && dir + ', '); write($('turnSay'), [dir, $('turnName').textContent].filter(Boolean).join(', ')); // la direction n'était qu'un dessin
   $('turn').classList.toggle('soon', d < soon);
@@ -514,7 +528,7 @@ $('stepsSay').addEventListener('click', () => repeat(true));
 $('turn').addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); openSteps(); } });
 // Toute la suite du trajet : distance depuis l'étape d'avant, comme sur les autres GPS. La première se compte depuis ma place.
 let stepsTab = 'turns', stepsKey = '';
-function openSteps() { stepsTab = 'turns'; stepsKey = ''; paintSteps(); if (!$('etapes').open) $('etapes').showModal(); $('stepsList').scrollTop = 0; }
+function openSteps() { if (state?.dest?.libre) return; stepsTab = 'turns'; stepsKey = ''; paintSteps(); if (!$('etapes').open) $('etapes').showModal(); $('stepsList').scrollTop = 0; }
 for (const [id, k] of [['stepsTurns', 'turns'], ['stepsNear', 'near']]) $(id).addEventListener('click', () => { stepsTab = k; stepsKey = ''; paintSteps(); $('stepsList').scrollTop = 0; });
 function stepRow(pic, far, name, tip) { const li = el('li'), i = el('span', 'pic'), t = el('div'); i.append(HAZARDS[pic] ? icon(pic) : line(pic)); if (tip) i.append(el('b', '', tip)); t.append(el('b', '', far), el('span', '', name)); li.append(i, t); return li; }
 function paintSteps() {
@@ -565,7 +579,7 @@ function roam(me) {
 }
 // Sans réseau et loin du tracé, aucun virage à donner : on dit où est la route, sans donner d'ordre.
 let offRoad = '', cutAt = 0;
-const netText = () => (solo ? 'Hors réseau. Ton guidage continue.' : 'Hors réseau. Ton guidage continue, tes amis sont figés.');
+const netText = () => (state?.dest?.libre ? 'Hors réseau. Ta destination reste affichée.' : solo ? 'Hors réseau. Ton guidage continue.' : 'Hors réseau. Ton guidage continue, tes amis sont figés.');
 function cutOff(me) {
   if (demo || !link || link.ws?.readyState === 1 || !path || there || me?.lat == null || !live(me)) { cutAt = 0; return; }
   const off = Math.min(...[path, own].filter(Boolean).map(w => along(w, me).off));
@@ -686,6 +700,20 @@ function detour(me) {
 // Avatar changé : on ne remplace que la pastille.
 function fresh(li, p) { const look = `${p.photo ?? ''}|${p.skin}|${p.color}`; if (li.dataset.look && li.dataset.look !== look) li.querySelector('.dot').replaceWith(dot(p)); li.dataset.look = look; }
 function startOf(d, left) { if (goal?.d !== d) { try { goal = JSON.parse(sessionStorage.getItem('depart')); } catch {} if (goal?.d !== d) { goal = { d, from: left }; try { sessionStorage.setItem('depart', JSON.stringify(goal)); } catch {} } } return goal.from; }
+// Application fermée en route : à la réouverture, on propose de revenir dans le groupe, sinon de reprendre la destination.
+let undone = kept('encours'), backTo = null, noted = 0; // backTo : retour dans le groupe laissé ouvert
+const dropWay = () => { undone = null; noted = 0; try { localStorage.removeItem('encours'); } catch {} };
+function offerAgain(s, me) {
+  if (demo) return !($('retake').hidden = true);
+  if (s.dest) { backTo = null; undone = null; if (there) { if (noted) dropWay(); } else if (Date.now() - noted > 60_000) { noted = Date.now(); store('encours', JSON.stringify({ lat: s.dest.lat, lon: s.dest.lon, name: s.dest.name, at: noted })); } }
+  else if (noted) dropWay(); // destination retirée
+  if (undone && (!(Date.now() - undone.at < 12 * 3600_000) || (me?.lat != null && metres(me, undone) < 300))) dropWay();
+  const on = solo && !s.dest && !!(backTo || undone); $('retake').hidden = !on;
+  if (on) { write($('retakeT'), backTo ? 'Revenir dans ton groupe ?' : undone.name === 'Point choisi' ? 'Tu vas toujours au même endroit ?' : `Tu vas toujours à ${undone.name} ?`); write($('retakeYes'), backTo ? 'Revenir' : 'Reprendre le trajet'); }
+  return on;
+}
+$('retakeNo').addEventListener('click', () => { if (backTo) backTo = null; else dropWay(); paint(); });
+$('retakeYes').addEventListener('click', () => { if (backTo) { const f = backTo; backTo = null; return f(); } const { lat, lon, name } = undone; if (travel({ lat, lon, name })) undone = null; });
 let goal = null; // longueur au départ, pour que la barre ne recule pas après un nouvel itinéraire
 // Le serveur efface une position au bout de deux minutes : au-delà, plus de lieu, donc plus de « vu il y a ».
 const ago = p => `vu il y a ${p.age < 60_000 ? Math.max(1, Math.floor(p.age / 10_000)) * 10 + ' s' : Math.floor(p.age / 60_000) + ' min'}`;
@@ -708,9 +736,9 @@ function paint() {
   $('stop').hidden = solo && !s.dest && !demo; tellPhone(s, my);
   $('way').hidden = !my; $('eta').hidden = !my; $('goto').hidden = !!my;
   if (my) { const c = $('eta').classList; write($('etaAt'), hour(my.at)); write($('etaKm'), km(my.left)); write($('etaMin'), lasts(my.at - Date.now())); c.toggle('long', my.at - Date.now() > 36e5); }
-  else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.noRoute ? 'Itinéraire indisponible' : lead?.lat == null ? `${lead?.name ?? 'Chef'}\nsans GPS` : 'Calcul de l’itinéraire…') : picks ? 'Où va-t-on ?' : `${lead?.name ?? 'Le chef'}\nchoisit`);
+  else write($('goto').lastChild, there && s.dest ? 'Arrivé !' : s.dest ? (s.dest.libre ? (picks ? 'Me guider' : 'Trajet libre') : s.noRoute ? 'Itinéraire indisponible' : lead?.lat == null ? `${lead?.name ?? 'Chef'}\nsans GPS` : 'Calcul de l’itinéraire…') : picks ? 'Où va-t-on ?' : `${lead?.name ?? 'Le chef'}\nchoisit`);
   // Maison et Travail en un appui : seul, à l'arrêt, sans destination, et pas là où on est déjà.
-  const near = k => !lieux[k] || (me?.lat != null && metres(me, lieux[k]) < 300), calm = solo && !demo && !s.dest && !!slow && !Object.keys(SLOTS).every(near); $('daily').hidden = !calm;
+  const near = k => !lieux[k] || (me?.lat != null && metres(me, lieux[k]) < 300), calm = solo && !demo && !s.dest && !!slow && !Object.keys(SLOTS).every(near); const undoing = offerAgain(s, me); $('daily').hidden = !calm || undoing;
   if (calm) for (const k in SLOTS) $('go-' + k).hidden = near(k);
   $('goto').classList.toggle('la', !!(there && s.dest));
   $('tellEta').hidden = !solo || !my;
@@ -745,12 +773,12 @@ function paint() {
   if (tab === 'carte') return;
   $('finish').hidden = $('finishNote').hidden = !leading || demo || solo || !others.length || !!s.ends?.over; $('orders').hidden = !picks || solo || demo;
   const all = s.members.map(eta).filter(e => e), last = Math.max(...all.map(e => e.at));
-  $('destText').textContent = $('destToo').textContent = there && s.dest ? `${s.dest.name}, tu es arrivé` : !s.dest ? (picks ? 'Aucune pour l’instant' : 'Pas encore choisie') : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, ${s.noRoute ? 'itinéraire indisponible' : lead?.lat == null ? `on attend la position ${of(lead?.name ?? 'ton chef')}` : 'itinéraire en cours de calcul'}`;
+  $('destText').textContent = $('destToo').textContent = there && s.dest ? `${s.dest.name}, tu es arrivé` : !s.dest ? (picks ? 'Aucune pour l’instant' : 'Pas encore choisie') : my ? `${s.dest.name}, tout le groupe vers ${hour(last)}` : `${s.dest.name}, ${s.dest.libre ? 'trajet libre' : s.noRoute ? 'itinéraire indisponible' : lead?.lat == null ? `on attend la position ${of(lead?.name ?? 'ton chef')}` : 'itinéraire en cours de calcul'}`;
   write($('t-lieux'), picks ? 'Où va-t-on ?' : 'Tes lieux'); $('led').hidden = picks; $('onMap').hidden = !picks && !slotting;
   if (!picks) write($('led'), `${lead?.name ?? 'Le chef de file'} choisit la destination du groupe. Ici, tu peux préparer tes adresses pour plus tard.`);
   $('meetText').textContent = s.meet ? `${came}/${s.members.length} arrivés` : 'Aucun';
   $('destSet').hidden = $('meetSet').hidden = !picks;
-  $('destOff').hidden = !picks || !s.dest; $('noJam').hidden = !s.dest; $('meetOff').hidden = !picks || !s.meet;
+  $('destOff').hidden = !picks || !s.dest; $('noJam').hidden = !s.dest || !!s.dest.libre; $('meetOff').hidden = !picks || !s.meet;
   // On met à jour les lignes au lieu de les recréer, sinon un appui sur « Retirer » pourrait se perdre.
   const rows = new Map([...$('list').children].map(li => [li.dataset.id, li]));
   for (const p of s.members) {
@@ -1083,7 +1111,7 @@ $('pickNo').addEventListener('click', () => { slotting = null; pick(null); map.s
 $('meetSet').addEventListener('click', () => pick('meet')); $('onMap').addEventListener('click', () => (slotting || mayGo()) && pick('dest'));
 $('meetOff').addEventListener('click', () => post({ t: 'meet' })); twice($('destOff'), 'Sûr ?', () => post({ t: 'dest' }));
 for (const e of ['click', 'keydown']) $('eta').addEventListener(e, x => { if (e === 'click' || ['Enter', ' '].includes(x.key)) { x.preventDefault(); show('lieux'); } });
-for (const i of ['destSet', 'goto']) $(i).addEventListener('click', () => { show('lieux'); if (able()) $('q').focus(); });
+for (const i of ['destSet', 'goto']) $(i).addEventListener('click', () => { if (i === 'goto' && state?.dest?.libre && !there && able()) return free(false); show('lieux'); if (able()) $('q').focus(); });
 
 /* Lieux : recherche, maison, travail, favoris, derniers. Gardés sur ce téléphone. */
 const SLOTS = { maison: 'Maison', travail: 'Travail' };
@@ -1210,7 +1238,7 @@ async function obey(c, raw = '') {
     return list.length ? arrive(list[0]) : reply(`Je n’ai rien trouvé pour ${c.place}.`, PHRASES.rien);
   }
   if (c.do === 'eta') {
-    const e = eta(me); if (!s.dest) return reply(PHRASES.sansdest); if (!e) return reply(PHRASES.calcul);
+    const e = eta(me); if (!s.dest) return reply(PHRASES.sansdest); if (s.dest.libre && !there) return reply(me?.lat != null ? `Tu es à ${km(metres(me, s.dest))} de ${s.dest.name} à vol d’oiseau. En trajet libre, je ne calcule pas l’heure.` : 'En trajet libre, je ne calcule pas l’heure.'); if (!e) return reply(PHRASES.calcul);
     const ms = e.at - Date.now(); return reply(`Il reste ${km(e.left)}, soit ${lasts(ms)}. Arrivée vers ${hour(e.at)}.`, `Il reste ${km(Math.max(10, e.left))}, ${Math.max(1, Math.round(ms / 60_000))} min, ${hour(e.at)}`);
   }
   if (c.do === 'time') return reply(`Il est ${hour(Date.now())}`);
@@ -1222,6 +1250,7 @@ async function obey(c, raw = '') {
   if (c.do === 'status') { if (s.members.length === 1) return reply(PHRASES.seul); if (silence() > 8000) return reply(`Je n’ai plus de nouvelles du groupe depuis ${lasting(silence())}.`);
     const here = p => !['far', 'lost'].includes(status.get(p.id)) && (live(p) || (p.ride && live(s.members.find(x => x.id === p.ride) ?? {}))); // un passager compte avec sa voiture
     return reply(s.members.every(p => p === me ? status.get(p.id) !== 'far' : here(p)) ? PHRASES.complet : PHRASES.manque); }
+  if (c.do === 'libre' || c.do === 'guide') { if (!s.dest) return reply(PHRASES.sansdest); if (!able(s)) return reply(PHRASES.cheffile); if (!!s.dest.libre === (c.do === 'libre')) return reply(c.do === 'libre' ? 'Tu es déjà en trajet libre.' : 'Le guidage est déjà en route.'); if (free(c.do === 'libre')) reply(c.do === 'libre' ? 'Trajet libre. L’arrivée reste sur la carte.' : 'Je reprends le guidage.'); return; }
   if (c.do === 'clear') { if (!able(s)) return reply(PHRASES.cheffile); if (post({ t: 'dest' })) reply(PHRASES.retire); return; }
   if (c.do === 'stop') { if (s.vote) return reply(PHRASES.vote); if (post({ t: 'vote', k: c.k })) reply(`Je propose un arrêt : ${STOPS[c.k]}`, PHRASES.propose); return; }
   if (solo && c.do === 'sos') urgence();
@@ -1464,21 +1493,25 @@ $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = butto
 function tones() { for (const b of $('timbres').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === timbre()); }
 tones();
 $('drop').addEventListener('click', () => { link?.drop(); show('carte'); });
-const goodbye = () => { if (!link) return; const crew = demo || solo ? [] : state?.members.filter(p => p.id !== state.me && p.online) ?? []; const code = crew.length && state.code; crew.length ? part(link, ws => farewell(ws, crew)) : link.leave(); quit('', true); if (code) comeBack(code); };
+const goodbye = () => { if (!link) return; dropWay(); const crew = demo || solo ? [] : state?.members.filter(p => p.id !== state.me && p.online) ?? []; const code = crew.length && state.code; crew.length ? part(link, ws => farewell(ws, crew)) : link.leave(); quit('', true); if (code) comeBack(code); };
 twice($('leave'), 'Appuie encore pour terminer', goodbye);
 // Quitter depuis la carte : une fiche, pas de second appui à deviner. Le choix le plus courant est en premier.
 $('stop').addEventListener('click', () => {
-  if (!link || !state) return; const crew = !demo && !solo && state.members.length > 1, chief = state.lead === state.me;
-  write($('stopYes'), solo || demo ? 'Terminer le trajet' : 'Quitter le groupe');
-  write($('stopNote'), calling() ? 'Ton appel à l’aide s’arrêtera aussi.' : crew ? 'Les autres continuent sans toi. Ta position s’arrête tout de suite.' : solo ? 'Ton trajet est gardé dans Mes trajets, à partir de 300 m.' : '');
-  $('stopAll').hidden = !crew || !chief || !!state.ends?.over; $('stopRoute').hidden = !state.dest || !able(); $('stopBox').showModal();
+  if (!link || !state) return; const crew = !demo && !solo && state.members.length > 1;
+  const help = calling(), alone = solo || demo, all = crew && state.dest, [yes, route, off] = ['stopYes', 'stopRoute', 'stopOff'].map(i => (a, b) => { write($(i).firstChild, a); write($(i).lastChild, b); });
+  yes(help ? `Arrêter mon appel et ${alone ? 'terminer' : 'quitter'}` : alone ? 'Terminer le trajet' : 'Quitter le groupe', help ? 'Tes amis ne seront plus prévenus' : crew ? 'Les autres continuent sans toi' : solo ? 'Gardé dans Mes trajets, à partir de 300 m' : '');
+  if (state.dest?.libre) route('Reprendre le guidage', 'Affiche de nouveau l’itinéraire'); else route(all ? 'Trajet libre pour tous' : 'Trajet libre', all ? 'Même arrivée, chacun prend la route qu’il veut' : 'L’arrivée reste sur la carte, tu prends la route que tu veux');
+  off('Tout éteindre', `${alone ? 'Termine le trajet' : 'Quitte le groupe'}, coupe le GPS et ferme l’application`);
+  $('stopOff').hidden = !natif || help; $('stopNo').hidden = !help;
+  $('stopRoute').hidden = help || demo || there || !state.dest || !able(); $('stopBox').showModal();
 });
 const stopping = (id, f) => $(id).addEventListener('click', () => { $('stopBox').close(); f(); });
-stopping('stopYes', goodbye); stopping('stopNo', () => {}); stopping('stopAll', () => post({ t: 'finish' })); stopping('stopRoute', () => $('destOff').click()); stopping('stopOff', shutdown);
+stopping('stopYes', goodbye); stopping('stopNo', () => {}); stopping('stopRoute', () => free(!state?.dest?.libre)); stopping('stopOff', shutdown);
 $('music').addEventListener('click', musique); $('music2').addEventListener('click', musique);
 /* Application Android */
 // Éteindre : on quitte le groupe, on range le trajet, puis Android ferme tout (GPS, notification, page).
 function shutdown() {
+  document.documentElement.classList.add('fin'); dire({ t: 'sors' }); // l'écran disparaît tout de suite : on ne repasse pas par l'accueil
   // Sans réseau, le départ ne part pas : on garde de quoi revenir, et de quoi arrêter un appel à l'aide que le groupe verrait encore.
   const l = link, kept2 = ['dernier', 'appel'].map(k => [k, load(k, '')]); l?.leave(); if (l) quit(); const end = Date.now() + 2500;
   (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); if (l && !l.over) for (const [k, v] of kept2) if (v) store(k, v); dire({ t: 'fini' }); })();
@@ -1486,18 +1519,18 @@ function shutdown() {
 if (natif) {
   // La page « Supprimer mon compte » s'ouvrirait dans le navigateur, qui ne connaît pas ce compte-ci : tout se fait dans Mon profil.
   for (const a of document.querySelectorAll('a[href="suppression.html"]')) a.addEventListener('click', e => { e.preventDefault(); document.querySelector('.profile-row').click(); setTimeout(() => $('eraseMe').scrollIntoView({ block: 'center' }), 300); });
-  $('stopOff').hidden = $('off').hidden = false; twice($('off'), 'Appuie encore pour éteindre', shutdown); // Un appel à l'aide ne s'arrête pas d'un seul appui sur la notification.
+  $('off').hidden = false; twice($('off'), 'Appuie encore pour éteindre', shutdown); // Un appel à l'aide ne s'arrête pas d'un seul appui sur la notification.
   let sureOff = 0; quand('eteindre', () => { if (calling() && Date.now() - sureOff > 15_000) { sureOff = Date.now(); return dire({ t: 'reste', texte: 'Ton appel à l’aide est en cours. Appuie encore sur Éteindre pour l’arrêter.' }); } shutdown(); });
   quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.open = 0; ears.halt(); hideEars(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
-  quand('mini', m => { if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
+  quand('mini', m => { map?.bare2(m.on); map?.show('me'); paintView(); if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
   quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else if (calling()) $('stop').click(); else dire({ t: 'reduire' }); });
   // La musique baisse pendant qu'une voix parle.
-  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
+  let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on) sonne(); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
 }
 // Texte de la notification permanente ; `seul` : rien à suivre, Android peut éteindre de lui-même après un long arrêt.
 let told2 = '';
 function tellPhone(s, my) {
-  if (!natif || demo) return; const n = s.members.length, bits = [!solo && (n > 1 ? `Groupe de ${n}` : 'Groupe ouvert'), my && `arrivée vers ${hour(my.at)}`].filter(Boolean).join(', ');
+  if (!natif || demo) return; const n = s.members.length, bits = [!solo && (n > 1 ? `Groupe de ${n}` : 'Groupe ouvert'), s.dest?.libre ? 'trajet libre' : my && `arrivée vers ${hour(my.at)}`].filter(Boolean).join(', ');
   const m = { t: 'etat', titre: s.dest ? `En route vers ${s.dest.name}` : solo ? 'Rallypote est allumé' : 'Tu roules avec ton groupe', texte: bits || 'Le GPS continue. Touche pour revenir.', seul: solo && !s.dest, aide: calling() }, k = JSON.stringify(m);
   if (k !== told2) { told2 = k; dire(m); }
 }
