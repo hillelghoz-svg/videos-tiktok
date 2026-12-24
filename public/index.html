@@ -229,6 +229,7 @@
   <div class="top"><h2 id="obT">Sorties prévues</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div class="outings"></div>
   <button type="button" class="main" data-plan>Prévoir une sortie</button>
+  <button type="button" id="hotOpen">Chaud pour rouler ?</button>
   <p class="note">Choisis un jour et un lieu, envoie le lien à tes amis : ils répondent sans s'inscrire.</p>
 </dialog>
 <dialog id="outing" aria-labelledby="outTitle">
@@ -239,6 +240,7 @@
 <dialog id="plan" aria-labelledby="planTitle">
   <div class="top"><h2 id="planTitle"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <form id="planForm" autocomplete="off">
+    <div id="pMe" hidden><label for="pName">Ton prénom</label><input id="pName" maxlength="16" autocomplete="given-name"></div>
     <label for="pWhat">Nom de la sortie</label><input id="pWhat" maxlength="40" placeholder="Balade du dimanche">
     <label for="pWhen">Jour et heure</label><input id="pWhen" type="datetime-local">
     <div class="three" id="whens"><button type="button" value="soir">Ce soir</button><button type="button" value="6">Samedi</button><button type="button" value="0">Dimanche</button></div>
@@ -247,7 +249,7 @@
     <label for="pText">Un mot pour tes amis</label><input id="pText" maxlength="200" placeholder="Facultatif">
     <div id="pInvite" hidden><label id="pInviteT">Amis à inviter dans l'application</label><div id="pFriends" class="faces-row" role="group" aria-labelledby="pInviteT"></div></div>
     <p id="planNote" class="note" role="status"></p>
-    <button id="planGo" class="main" type="submit">Enregistrer et inviter</button>
+    <button id="planGo" class="main" type="submit">Enregistrer</button>
   </form>
   <p class="note">Toute personne qui a le lien voit le lieu et l'heure. La sortie est effacée deux jours après.</p>
 </dialog>

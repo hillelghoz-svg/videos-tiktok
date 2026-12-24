@@ -59,9 +59,8 @@ for (const [kind, make] of Object.entries(bases)) {
     ws.close();
   });
   run('sorties prévues : lien, réponses, code réservé aux participants', async (api, sign, s) => {
-    const ws = new WebSocket(`ws://localhost:${s.port}/live`); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: 'create', name: 'Ana' }));
+    const ws = new WebSocket(`ws://localhost:${s.port}/live`); await new Promise(r => ws.on('open', r)); const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')], at = Date.now() + 3600_000; ws.send(JSON.stringify({ t: 'create', name: 'Ana', key: a.key }));
     const CODE = await new Promise(r => ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'in') r(m.code); })); // le code n'est montré que si le groupe existe
-    const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')], at = Date.now() + 3600_000;
     assert.equal((await api('outings', a.key, { what: 'plan', title: '', at, place: 'Nice' })).status, 400); assert.equal((await api('outings', a.key, { what: 'plan', title: 'x', at: Date.now() - 9e6, place: 'Nice' })).status, 400);
     const o = (await api('outings', a.key, { what: 'plan', title: 'Balade', at, place: 'Port de Nice', lat: 43.69, lon: 7.28, text: 'Café' })).body; assert.ok(o.own && o.id.length === 16 && o.n === 1);
     const seen = await api('outing?id=' + o.id); assert.equal(seen.status, 200); assert.equal(seen.body.title, 'Balade'); assert.ok(!seen.body.people && !seen.body.code && !seen.body.own);

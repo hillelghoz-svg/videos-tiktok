@@ -110,7 +110,7 @@ let carry = null; // destination choisie seul, à remettre après un changement 
 let solo = false, word = null; // word : phrase à dire une fois la carte prête
 const whoami = () => ({ name: myName() || 'Moi', ...mine, skin: S.me.skin, ...(S.key && { key: S.key }) });
 function startSolo() { if (link || !server) return; solo = true; $('code').value = ''; $('err').textContent = ''; go('create', '', whoami()); }
-function dropSolo() { link.leave(); quit(); }
+function dropSolo() { const o = starting; link.leave(); quit(); starting = o; }
 function settle() { // le formulaire « créer ou rejoindre » passe de l'accueil à l'onglet Groupe
   const alone = solo && !!link, box = alone ? $('soloBox') : $('home');
   if ($('start').parentNode !== box) box.append($('start'));
@@ -131,7 +131,12 @@ function openGroup() {
 function attach() { if (S.account) return; const retry = n => ensure().then(() => { if (link && !demo) faceChanged(); }).catch(e => { if (n && link && e.why !== 'efface') setTimeout(retry, 20_000, n - 1); }); setTimeout(retry, 0, 20); }
 function launch() { // groupe ouvert depuis une sortie prévue
   if (!starting) return; const o = starting, d = toMeet(o); starting = null; if (demo) return;
-  if (d) link.send(d); ask('outings', { id: o.id, what: 'start', code: state.code }).then(() => say('Groupe ouvert', 'back', 'tes amis peuvent le rejoindre depuis la sortie')).catch(() => say('Envoie le code à tes amis', 'info', 'la sortie n’a pas pu être mise à jour'));
+  const code = state.code, here = () => link && !solo && state?.code === code, open = n => ask('outings', { id: o.id, what: 'start', code }).then(r => {
+    if (!here()) return;
+    if (r.code && r.code !== code) { link.leave(); quit(); $('code').value = r.code; return void enter('join'); } // quelqu'un l'a ouvert juste avant : on le rejoint
+    say('Groupe ouvert', 'back', 'tes amis peuvent le rejoindre depuis la sortie');
+  }).catch(e => { if (!here()) return; if (n && e.why !== 'sortie' && e.why !== 'retire') return void setTimeout(open, 5000, n - 1); say('Envoie le code à tes amis', 'info', 'la sortie n’a pas pu être mise à jour'); });
+  if (d) link.send(d); open(2);
 }
 
 let socialized = false;
@@ -143,7 +148,8 @@ const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? 
   server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();
-  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }), flag: openFlag, chat: paintChat }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); starting = o; enter('create'); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
+  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, changed: faceChanged, synced: faceChanged, group: t => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.send({ t: 'chat', text: t }), flag: openFlag, chat: paintChat }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: async o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('name').value ||= S.me.name; starting = o; await enter('create'); if (!link || solo) { starting = null; if (solo && link && $('err').textContent) show('convoi'); } }, // rien ne s'est ouvert : la sortie est oubliée, sinon le prochain groupe s'y rattacherait
+    grouped: () => !!link && !solo, rolling: () => !!here && Date.now() - here.at < 15_000 && here.speed > 2.8, go: a => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); if (link) return void travel(a); carry = a; startSolo(); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
   $('mode').textContent = down ? '' : server ? "En groupe, tes amis voient ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
 let resumed = false;
@@ -612,7 +618,7 @@ function paint() {
       n.append(' ', el('small', '', 'chef de file'), el('em'));
       li.append(button([dot(p), n, el('b')], () => openPerson(p.id), 'who')); $('list').append(li);
     }
-    rows.delete(p.id); fresh(li, p);
+    rows.delete(p.id); fresh(li, p); const called = li.firstChild.children[1].firstChild; if (called.data !== p.name) called.data = p.name; // prénom écrit en ouvrant le groupe
     li.className = `${status.get(p.id) ?? ''}${p === me ? ' me' : ''}`; li.style.setProperty('--c', colorOf(p)); li.firstChild.dataset.place = place(p) || '';
     li.querySelector('small').hidden = p.id !== s.lead;
     li.querySelector('b').textContent = p === me ? 'toi' : dist(p);
@@ -1123,7 +1129,7 @@ function openPerson(id) { if (id === state?.me) return openProfile(); person = i
 function paintPerson() {
   const p = them(); if (!p) return void $('person').close();
   const f = p.uid && S.friends.find(x => x.code === p.uid);
-  $('personSee').hidden = p.lat == null; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me; paintRespect(p); const t = personNote(p); if (t || /^(Personne bloquée|Micro)/.test($('personNote').textContent)) write($('personNote'), t);
+  $('personSee').hidden = p.lat == null; $('personWrite').hidden = !demo && f?.state !== 'ok'; $('personAdd').hidden = demo || !p.uid || ['ok', 'sent'].includes(f?.state); $('personOut').hidden = state.lead !== state.me || !!p.boss; paintRespect(p); const t = personNote(p); if (t || /^(Personne bloquée|Micro)/.test($('personNote').textContent)) write($('personNote'), t);
 }
 $('personSee').addEventListener('click', () => { $('person').close(); find(person); });
 $('personWrite').addEventListener('click', () => { const p = them(); $('person').close(); openChat(S.friends.find(x => x.code === p?.uid) ?? { code: 'DEMO' + p?.id, name: p?.name, skin: p?.skin }); });

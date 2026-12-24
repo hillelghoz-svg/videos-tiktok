@@ -71,11 +71,16 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const respect = live(store, groups), desk = moderation(store, modKey, tooMany, gone);
   const account = accounts(store, tooMany, gone, respect.changed, {
     // Sorties prévues : le code n'est montré que si le groupe existe encore, et le groupe retient de quelle sortie il vient.
-    live: code => groups.has(code),
-    start: async (owner, outing, code) => {
+    live: (code, id) => groups.has(code) && !(id && groups.get(code).banned?.has(id)),
+    leads: (code, id) => { const g = groups.get(code); return g?.members.get(g.lead)?.account === id; },
+    start: async (s, id, outing, code) => { // d'abord la preuve que ce groupe est bien mené par cette personne, ensuite seulement son code est écrit
       const g = groups.get(code), lead = g?.members.get(g.lead);
-      for (let i = 0; i < 10 && lead && !lead.account; i++) await new Promise(r => setTimeout(r, 200)); // compte pas encore relié
-      if (lead && lead.account === owner) g.outing = outing;
+      for (let i = 0; i < 20 && lead && !lead.account; i++) await new Promise(r => setTimeout(r, 200)); // compte pas encore relié
+      if (lead?.account !== id || !groups.has(code) || g.lead !== lead.id) return { why: 'groupe' };
+      const r = await s.start(id, outing, code, c => groups.has(c)); if (r.why) return r;
+      if (r.code !== code) return groups.get(r.code)?.banned?.has(id) ? { why: 'retire' } : r.o;
+      g.outing = outing; await boss(g); if (g.code !== code) recode(g); // quelqu'un a été retiré entre-temps
+      return r.o;
     },
   });
   const driving = new Map(); // compte -> personne : un seul trajet compté à la fois
@@ -350,7 +355,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         // La personne est vraiment partie (plus de position) ; seuls ses mercis passent encore.
         if (m.thanks !== true || !g.members.size) return ws.close(1000);
         clearTimeout(hello); bye = { g, p: left }; send({ t: 'bye' }); setTimeout(() => ws.close(1000), byeMs).unref();
-      } else if (m.t === 'kick' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) {
+      } else if (m.t === 'kick' && me.id === group.lead && m.id !== me.id && group.members.has(m.id) && !(group.boss && group.members.get(m.id).account === group.boss)) { // jamais l'organisateur de la sortie
         // La personne retirée connaît le code : on en donne un nouveau au groupe.
         group.deputy = null;
         const out = group.members.get(m.id), line = out.ws;
@@ -359,7 +364,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         groups.delete(group.code); former.set(group.code, group);
         const old = [...former].filter(([, x]) => x === group); if (old.length > 20) { former.delete(old[0][0]); dead.set(old[0][0], Date.now() + mostMs); }
         group.code = newCode(groups, former); groups.set(group.code, group);
-        if (group.outing) recode(group, out);
+        if (group.outing) recode(group, out, me.account);
         remove(group, m.id);
         line?.close(4001, 'retiré');
       }
@@ -398,11 +403,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (g.thanks.size <= 200) tell(g, podium(g));
   }
   // Groupe lancé depuis une sortie : la personne retirée sort de la sortie AVANT que le nouveau code y soit écrit. L'un après l'autre.
-  function recode(g, out) {
-    const { code, outing } = g;
+  async function boss(g) { const s = await store(); if (s && g.outing) { g.boss = await s.boss(g.outing); g.dirty = true; } }
+  function recode(g, out, by) {
+    const { code, outing } = g; g.banned ??= new Set(); if (out?.account) g.banned.add(out.account);
     g.recoding = Promise.resolve(g.recoding).then(async () => {
       const s = await store(); if (!s) throw new Error('indisponible');
-      await s.recode(outing, out.account ?? (out.key && (await s.who(out.key))?.id), code);
+      const id = out && (out.account ?? (out.key && (await s.who(out.key))?.id)); if (id) g.banned.add(id);
+      await s.recode(outing, id, code, by);
     }).catch(e => console.error('sortie', e.message)); // sans base, l'ancien code ne mène plus nulle part : personne n'entre par erreur
   }
   function podium(g) {
@@ -496,7 +503,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function revive(g, t) {
     if (!g) { g = { ...fresh(t.code), born: t.born, led: t.led, claimed: 0, setAt: 0 }; groups.set(g.code, g); }
     const p = person(g, t, t);
-    if (t.setAt > g.setAt) { for (const k of SHARED) g[k] = t.set[k] ?? null; g.setAt = t.setAt; g.setKey = settings(g); } // le billet le plus récent dit où on va
+    if (t.setAt > g.setAt) { for (const k of SHARED) g[k] = t.set[k] ?? null; g.setAt = t.setAt; g.setKey = settings(g); if (g.outing) boss(g).catch(() => {}); } // le billet le plus récent dit où on va
     if (!g.lead || (t.lead && t.led > g.claimed)) { if (!t.lead || !g.members.get(t.was)?.ws) { g.lead = p.id; g.deputy = t.was ?? null; } if (t.lead) g.led = g.claimed = t.led; }
     return [g, p];
   }
@@ -531,7 +538,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function whole(g) {
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: p.sos }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
     return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: g.until < g.born + mostMs } }), members });
   }
 
