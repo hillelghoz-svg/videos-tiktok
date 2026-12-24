@@ -1,0 +1,14 @@
+/* Pages publiques : confidentialité, règles, suppression, modération. */
+:root{color-scheme:dark;--night:#0d1022;--panel:#1a2042;--ink:#fff;--soft:#b6bdd6;--rose:#ff4d6d;--sun:#ffc94d}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:linear-gradient(#2a1440,#0d1022 340px) no-repeat #0d1022;color:var(--ink);font:400 17px/1.55 Lexend,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:32px;line-height:1.1;margin:18px 0 10px;text-wrap:balance}h2{font-size:21px;line-height:1.25;margin:34px 0 8px;color:var(--sun)}
+p,ul{margin:0 0 12px}ul{padding-left:20px}li{margin-bottom:8px;overflow-wrap:anywhere}b{font-weight:700}a{color:#7ad8ff;text-underline-offset:3px}
+.brand{display:inline-flex;align-items:center;min-height:44px;font-weight:800;font-size:19px;color:var(--ink);text-decoration:none}.soft{color:var(--soft);font-size:15.5px}
+.card{background:var(--panel);border-radius:18px;padding:18px;margin:18px 0}.card>:last-child{margin-bottom:0}.card>h2:first-child{margin-top:0}
+button,input{font:inherit;color:inherit;min-height:52px;border-radius:14px;width:100%}button{border:0;background:#2b3466;font-weight:700;padding:8px 16px;cursor:pointer}input{background:#0d1022;border:1px solid #5a659a;padding:0 16px;margin:6px 0 12px}
+button.danger{background:var(--rose);color:#0d1022}button.sure{background:#fff;color:#a80f28}button:disabled{opacity:.6}:focus-visible{outline:3px solid #7ad8ff;outline-offset:2px}
+nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:40px;border-top:1px solid #38416b;padding-top:14px}nav a{display:inline-flex;align-items:center;min-height:44px}
+.acts{display:grid;gap:8px;margin-top:12px}.done{opacity:.6}blockquote{margin:0 0 8px;padding:8px 14px;border-left:3px solid #5a659a;overflow-wrap:anywhere}blockquote.this{border-color:var(--rose)}.face{width:72px;height:72px;border-radius:50%}
+@media(min-width:520px){.acts{grid-template-columns:repeat(3,1fr)}}
