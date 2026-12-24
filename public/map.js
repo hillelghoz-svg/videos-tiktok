@@ -44,7 +44,7 @@ const worldStyle = () => {
       { id: 'names', type: 'symbol', source: 'o', 'source-layer': 'transportation_name', minzoom: 14, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13 }, paint: text },
       ...overlayLayers,
       { id: 'blocks', type: 'fill-extrusion', source: 'o', 'source-layer': 'building', minzoom: 14.5, paint: { 'fill-extrusion-color': '#2f3860', 'fill-extrusion-height': TALL, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .72 } },
-      { id: 'places', type: 'symbol', source: 'o', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-max-width': 8 }, paint: text },
+      { id: 'places', type: 'symbol', maxzoom: 13.5, source: 'o', 'source-layer': 'place', filter: ['match', ['get', 'class'], ['city', 'town', 'village'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-max-width': 8 }, paint: text },
     ],
   };
 };
