@@ -1,7 +1,9 @@
 import { moving } from './arrive.js'; // en premier : il range les réglages venus de l'ancienne adresse
 import { metres, km, live, watch, carpool, remaining, along, against, abreast, ahead, onRoad, timeLeft } from './logic.js';
 import { Rear } from './ferme.js';
-import { fresher, way, sameWay, keeps, strays, Stray } from './guidage.js';
+import { fresher, way, sameWay, keeps, strays, Stray, blind } from './guidage.js';
+import { find as findHalt, label as haltLabel } from './halte.js';
+import { qr } from './qr.js';
 import { Live, kept, pledge, since } from './live.js';
 import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgence.js';
 import { Demo, SPEEDUP } from './demo.js';
@@ -25,7 +27,7 @@ import { micHelp, placeHelp, placeAnswer } from './position.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Announcements } from './annonces.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
-import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub, refresh as refreshMe } from './social.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, invitePal, saveCar, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub, refresh as refreshMe } from './social.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, answer, rebaptize, fitName } from './assistant.js';
 
@@ -79,12 +81,19 @@ function radios(box, list, key, saved) {
 }
 radios($('colors'), COLORS.map((c, i) => { const s = el('span'); s.style.background = c; return [i, COLOR_NAMES[i], s]; }), 'color', 'couleur');
 garage({
-  mine, purse: () => S.garage, ads: () => ads, ask: (p, b) => ask(p, b), sync: () => refreshMe(), say: (t, more) => say(t, 'info', more),
+  mine, account: () => S.account, keepCar: c => saveCar(c), purse: () => S.garage, ads: () => ads, ask: (p, b) => ask(p, b), sync: () => refreshMe(), say: (t, more) => say(t, 'info', more),
   rolling: () => !demo && !!here && Date.now() - here.at < 15_000 && here.speed > 1.5,
   save() { store('modele', mine.model); store('peinture', mine.paint ?? ''); store('vehicule', mine.car); if (link) { const { car, model, paint } = mine; Object.assign(link.hello, { car, model, paint }); link.keep(); link.send({ t: 'face', key: S.key ?? undefined, car, model, paint }); if (state) refresh(); } },
 });
 const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE);
 $('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
+// Lien d'ami (#a=CODE) : il n'interrompt rien. La demande attend que l'application soit prête, et rien ne part sans un appui.
+let palWait = 0;
+function takePal() {
+  const code = /^#a=([A-Z0-9]{7})$/i.exec(location.hash)?.[1]?.toUpperCase(); if (!code) return false;
+  history.replaceState(null, '', location.pathname + location.search + (link && !solo && !demo && state ? '#' + state.code : ''));
+  clearInterval(palWait); palWait = setInterval(() => { if (!agreed() || !socialized || document.querySelector('dialog[open]')) return; clearInterval(palWait); invitePal(code); }, 400); return true;
+}
 let hash = '', byOuting = false; // byOuting : arrivé par le lien d'une sortie, l'accord attend que l'invitation soit lue
 function invited() { // invité par un lien : rejoindre devient le bouton principal
   const o = outingLink(); if (o) { byOuting = true; openOuting(o); $('outing').addEventListener('close', () => { setTimeout(() => { byOuting = false; if (!link && !down && !starting && !document.querySelector('dialog[open]')) startSolo(); }, 600); }, { once: true }); return history.replaceState(null, '', location.pathname); }
@@ -115,6 +124,7 @@ function otherGroup(code) {
   });
 }
 addEventListener('hashchange', () => {
+  if (takePal()) return;
   if (link && !solo && !outingLink()) return otherGroup(linked());
   if (link && solo && !outingLink()) { if (clean(location.hash.slice(1)).length !== CODE) return; const to = location.hash; dropSolo(); history.replaceState(null, '', to); }
   if (!link || outingLink()) invited();
@@ -188,6 +198,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
   if (resume) solo = old.code !== opened;
   if (resume) go('join', old.code, { name: old.name, ...mine, color: old.color, skin: S.me.skin, ...(S.key && { key: S.key }) }, old.token); // page rechargée en route
 }
+takePal(); // avant tout le reste : son code ne doit pas passer pour celui d'un groupe
 // Déjà venu : on ouvre la carte tout de suite, sans attendre que le serveur gratuit se réveille.
 if (load('serveur', '') === '1' && !outingLink() && clean(location.hash.slice(1)).length !== CODE) Promise.resolve().then(() => { server = true; resumeOnce(); });
 let ready = probe().then(() => { resumeOnce(); countTrips(); if (down) retry(); });
@@ -250,9 +261,9 @@ async function go(what, code, who, token, simulate = false) {
   if (!simulate && !agreed()) { if (!await consent()) { if (!link) { solo = false; starting = null; $('home').classList.remove('boot'); settle(); } return; } if (link) return; }
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
-  const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { roll(p); here = { ...p, at: Date.now() }; if (state) refresh(); else map?.update([{ id: 'moi', name: 'Toi', mine: true, ...mine, color: COLORS[mine.color], ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); if (ok) offRoad = ''; warn('net', ok ? '' : offRoad ? offRoad : !here || !state ? 'Connexion perdue. Nouvel essai en cours…' : netText()); if (!ok) { if (hail) hail.lost = true; endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, no, rough, off) => { if (ok) unseen = false; denied = !ok && !!no; placeAnswer(ok); warn('gps', ok || (no && unseen) ? '' : off ? 'La localisation du téléphone est éteinte. Allume-la dans ses réglages.' : no ? (solo ? 'Position refusée' : 'Le groupe ne te voit pas') : rough > 1000 ? 'Position trop vague. Active la position exacte.' : rough ? 'Signal GPS trop faible pour te situer.' : 'Signal GPS introuvable pour le moment.'); } };
+  const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { roll(p); here = { ...p, at: Date.now() }; if (state) refresh(); else map?.update([{ id: 'moi', name: 'Toi', mine: true, ...mine, color: COLORS[mine.color], ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); if (ok) offRoad = ''; warn('net', ok ? '' : offRoad ? offRoad : !here || !state ? 'Connexion perdue. Nouvel essai en cours…' : netText()); if (!ok) { if (hail) hail.lost = true; endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, no, rough, off) => { if (guessing && !no && !off && !(here && Date.now() - here.at < 4000)) return; if (ok) unseen = false; denied = !ok && !!no; placeAnswer(ok); warn('gps', ok || (no && unseen) ? '' : off ? 'La localisation du téléphone est éteinte. Allume-la dans ses réglages.' : no ? (solo ? 'Position refusée' : 'Le groupe ne te voit pas') : rough > 1000 ? 'Position trop vague. Active la position exacte.' : rough ? 'Signal GPS trop faible pour te situer.' : 'Signal GPS introuvable pour le moment.'); } };
   denied = unseen = framed = renewed = false; looked = null; lately.clear(); lostCalls.clear(); going.clear(); replies.clear(); closeInvite();
-  rear.clear(); rearNow = null; status = new Map(); known = new Set(); coming.clear(); still.clear(); hail = null; newcomer = what === 'join' && !token; told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = here = base = before = null; astray = new Map(); queued = 0; stray.clear(); drift.clear(); joins = null; offRoad = ''; cutAt = 0; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; groupReset(); setTalkers([]); leaveParty(true); show('carte');
+  rear.clear(); rearNow = null; status = new Map(); known = new Set(); coming.clear(); still.clear(); hail = null; newcomer = what === 'join' && !token; told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = here = base = before = halt = null; guessing = false; astray = new Map(); queued = 0; stray.clear(); drift.clear(); joins = null; offRoad = ''; cutAt = 0; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; groupReset(); setTalkers([]); leaveParty(true); show('carte');
   respectReset(); link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on); link.alone = solo;
@@ -303,9 +314,16 @@ const nameOf = id => state?.members.find(p => p.id === id)?.name ?? 'Quelqu’un
 let here = null, base = null; // ma position lue sur le téléphone, dernier état du serveur
 let before = null, astray = new Map(), queued = 0; // tracé précédent, qui est ailleurs, fin de l'attente d'itinéraire
 // Entre deux messages du serveur, ou sans réseau : l'écran suit ma position, et les amis vieillissent.
-function refresh() { if (base && map && !demo) onState(fresher(base, here, Date.now()), true); }
+function refresh() { if (base && map && !demo) onState(fresher(base, guessed(Date.now()), Date.now()), true); }
+// Sans GPS sur la route (tunnel) : une position estimée, pour l'écran et les annonces seulement.
+let guessing = false;
+function guessed(now) {
+  const g = here && !demo && !there && !denied && (natif || !document.hidden) ? blind(own ?? path, here, now) : null;
+  if (g) { guessing = true; warn('gps', 'Signal GPS perdu. Position estimée.'); } else if (guessing) { guessing = false; warn('gps', now - here?.at < 4000 ? '' : 'Signal GPS introuvable pour le moment.'); }
+  return g ?? here;
+}
 let bared = false; // fond de carte muet : dit une fois
-setInterval(() => { if (base && Date.now() - base.got > 6000) refresh(); if (map?.bare && !bared && navigator.onLine && link?.ws?.readyState === 1) { bared = true; say('Fond de carte indisponible', 'info', 'ton guidage continue', ''); } }, 1000);
+setInterval(() => { if (base && (Date.now() - base.got > 6000 || (here && here.speed > 8 && Date.now() - here.at > 3900 && (guessing || Date.now() - here.at < 95_000)))) refresh(); if (map?.bare && !bared && navigator.onLine && link?.ws?.readyState === 1) { bared = true; say('Fond de carte indisponible', 'info', 'ton guidage continue', ''); } }, 1000);
 // Dernier endroit connu de chacun : gardé dans ce téléphone seulement, oublié quand la personne part ou que le trajet finit.
 const rear = new Rear(); let rearNow = null; // serre-file : où il est, qui est derrière lui
 const going = new Map(); // appel -> j'ai dit que j'y vais (ou non) : redit au serveur s'il l'a oublié
@@ -328,7 +346,7 @@ function keepCalls(s) {
 const over = (p, went) => { const l = link; setTimeout(() => { const still = () => link === l && !!state?.members.some(x => x.id === p.id && !x.sos); if (still()) say(`L’appel ${of(p.name)} est terminé`, 'info', '', went ? undefined : '', still); }, 2500); };
 function onState(s, local) {
   if (!map) return;
-  if (!local && !demo) { s = keepCalls(s); base = s; s.got = Date.now(); s = fresher(s, here, s.got); }
+  if (!local && !demo) { s = keepCalls(s); base = s; s.got = Date.now(); s = fresher(s, guessed(s.got), s.got); }
   { const ok = zones(s); if (!ok && s.hazards?.some(h => h.k === 'controle')) s = { ...s, hazards: s.hazards.filter(h => h.k !== 'controle') }; $('kinds').querySelector('[data-k=controle]').hidden = !ok; $('zoneNote').hidden = !ok; }
   const first = !state, me = s.members.find(p => p.id === s.me); if (!local && !demo) resend(s);
   if (!demo && !solo && state?.code !== s.code) { store('ouvert', s.code); history.replaceState(null, '', '#' + s.code); } // un rechargement revient dans ce groupe
@@ -397,7 +415,7 @@ function onState(s, local) {
       const d = ahead(me, h);
       if (d != null) { told.add(h.id); const at = d => (h.r ? 'ralentis' : d < 50 ? 'ici' : `à ${km(d)}`); say(HAZARDS[h.k][1], 'danger', at(d), undefined, () => { const m = myself(), d = state?.hazards?.some(x => x.id === h.id) && m?.lat != null ? ahead(m, h) : null; return d != null && at(d); }); } else if (!told.has('n' + h.id)) { told.add('n' + h.id); say(`${nameOf(h.by)} signale ${HAZARDS[h.k][2]}`, 'info'); }
     }
-    if (s.meet && !arrived && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
+    if (s.meet && !arrived && !guessing && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
     // Arrivé : près du but, et plus de route à faire (la rue d'à côté peut demander un détour).
     const gap = s.dest && !demo ? metres(me, s.dest) : null, way = own?.goal ? own : path, road = gap != null && path ? along(way, me) : null;
     // Plage, parc, lac : la route s'arrête avant le but. On est arrivé au bout du tracé, une fois arrêté.
@@ -470,6 +488,7 @@ function onEvent(m) {
   else if (m.t === 'nofinish') say({ roule: 'Arrête-toi d’abord', aide: 'Un appel à l’aide est en cours', organise: 'Seul l’organisateur peut terminer', remplace: 'Le chef de file va revenir' }[m.why] ?? 'Pas possible maintenant', 'info', '', '');
   else if (m.t === 'sosleft') say(`${m.name} a quitté le groupe, son appel est terminé`, 'info', '', '');
   else if (m.t === 'chatslow') say('Message non envoyé', 'info', 'douze par minute au plus', '');
+  else if (m.t === 'voted' && m.ok && state?.lead === state?.me && !demo) { say(`Arrêt ${STOPS[m.k]} validé`, 'back', `${m.yes} oui, ${m.no} non`); offer(m.k); }
   else if (m.t === 'voted') say(m.ok ? `Arrêt ${STOPS[m.k]} validé` : `Pas d'arrêt ${STOPS[m.k]}`, m.ok ? 'back' : 'info', `${m.yes} oui, ${m.no} non`);
   else if (m.t === 'talk') {
     const on = m.on.map(x => x[0]);
@@ -519,6 +538,7 @@ function guide(me) {
   if (v < 1.5 || meet || (s.top && d > s.top - 30)) return;
   if (seated()) return;
   if (d < soon && s.told < 2) { s.told = 2; speech(PHRASES[key], 'turn'); }
+  else if (v > 24 && d < 2200 && d > 1700 && d > early && s.told < .5 && /^l[dg]$/.test(s.k)) { s.told = .5; speech(...turnWords(2000, key)); } // sur l'autoroute : le temps de se rabattre
   else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(...turnWords(d, key)); }
 }
 const homing = s => s.k === 'fin' && !!own && !own.goal; // « Me ramener au groupe » : le bout du tracé est un ami, pas la destination
@@ -770,10 +790,10 @@ function paint() {
   for (const li of chips.values()) li.remove();
   $('waitMe').hidden = !others.length; $('strip').hidden = !others.length; $('inviteNow').hidden = others.length > 0 || demo || solo;
 
-  const h = paintSos(s, me);
+  const h = paintSos(s, me); paintHalt(s, me, h);
   const v = s.vote;
   $('vote').hidden = !v || !!h;
-  $('drive').classList.toggle('busy', !!(h || v)); $('drive').classList.toggle('calling', !!h);
+  $('drive').classList.toggle('busy', !!(h || v || halt)); $('drive').classList.toggle('calling', !!h);
   if (v) {
     write($('vote').firstChild, `Arrêt ${STOPS[v.k]} ?`);
     write($('vote').children[1], `Proposé par ${v.by === s.me ? 'toi' : s.members.find(p => p.id === v.by)?.name ?? v.name ?? 'Quelqu’un'}. ${v.yes.length} oui, ${v.no.length} non`);
@@ -1215,6 +1235,31 @@ function pilot() { return load('nomcopilote', '') || 'Copilote'; } // le nom que
 let earsTimer, pending = null, chosen = -1e9; // chosen : destination déjà annoncée par le copilote
 const hideEars = () => { clearTimeout(earsTimer); $('ears').hidden = true; };
 function showEars(title, text, ms) { write($('ears').firstChild, title); write($('ears').children[1], text); $('ears').hidden = false; clearTimeout(earsTimer); if (ms) earsTimer = setTimeout(hideEars, ms); }
+/* Arrêt voté : le chef choisit parmi trois endroits. La destination d'avant attend, et revient d'un appui. */
+let halt = null, onward = kept('suite'); // halt : { k, list } affiché ; onward : { code, stop, dest }
+async function offer(k) {
+  const mine = halt = { k, list: null }; refresh();
+  const end = () => { if (halt === mine) { halt = null; refresh(); } }; setTimeout(end, 90_000);
+  let l = []; const me = myself(); try { l = me?.lat != null ? await findHalt(k, path, me) : []; } catch {} if (halt !== mine) return;
+  mine.list = l; if (!l.length) { end(); return say('Aucun endroit trouvé près de la route', 'info', 'cherche dans Lieux', ''); }
+  refresh();
+}
+function paintHalt(s, me, hidden) {
+  const on = halt && !hidden && !s.vote && able(s); $('halt').hidden = !on;
+  if (on && $('halt').of !== halt.list) { $('halt').of = halt.list;
+    write($('halt').firstElementChild, `Arrêt ${STOPS[halt.k]} : où ?`); write($('halt').children[1], halt.list ? '' : 'Je cherche sur ta route…');
+    $('haltList').replaceChildren(...(halt.list ?? []).map(a => { const b = button([el('b', '', a.name), el('span', '', [haltLabel(a), a.where].filter(Boolean).join(' · '))], () => {
+      const was = s.dest && !s.dest.libre && state?.dest; halt = null; if (!travel({ name: a.name, where: a.where, lat: a.lat, lon: a.lon })) return refresh();
+      onward = was ? { code: state.code, stop: { lat: a.lat, lon: a.lon }, dest: { name: was.name, lat: was.lat, lon: was.lon } } : null; store('suite', JSON.stringify(onward));
+    }, 'place-go'); return b; }));
+  }
+  // Une autre destination choisie entre-temps : il n'y a plus rien à reprendre.
+  if (onward && (onward.code !== s.code || (s.dest && metres(s.dest, onward.stop) > 30 && metres(s.dest, onward.dest) > 30))) { onward = null; store('suite', ''); }
+  const go = onward && able(s) && (!s.dest || metres(s.dest, onward.stop) < 30) && ((there && s.dest) || (me?.lat != null && metres(me, onward.stop) < 300)); $('onward').hidden = !go;
+  if (go) write($('onward').lastElementChild, `Repartir vers ${onward.dest.name}`);
+}
+$('haltNo').addEventListener('click', () => { halt = null; refresh(); });
+$('onward').addEventListener('click', () => { const d = onward?.dest; if (d && travel(d)) { onward = null; store('suite', ''); $('onward').hidden = true; } });
 const reply = (text, spoken = text) => { showEars(pilot(), text, Math.max(7000, text.length * 90)); speech(spoken, true); };
 const ears = new Ears({
   state: s => {
@@ -1603,9 +1648,7 @@ function showQr(on) {
 let qrOf = '';
 async function drawQr() {
   const text = new URL('.', location.href).href + (demo ? '' : '#' + state.code); if (qrOf === text) return;
-  const { default: qrcode } = await import('./vendor/qrcode.mjs'), q = qrcode(0, 'M'); q.addData(text); q.make();
-  const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
-  $('qr').innerHTML = `<svg viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="QR code pour rejoindre le groupe" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n + 8}v${n + 8}H0z"/><path fill="#0c0a12" d="${d}"/></svg>`; qrOf = text;
+  $('qr').innerHTML = await qr(text, 'QR code pour rejoindre le groupe'); qrOf = text;
 }
 function label() { $('invite').textContent = demo ? 'Copier le code' : 'Inviter des amis'; }
 

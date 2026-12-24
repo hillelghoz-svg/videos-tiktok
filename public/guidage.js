@@ -1,5 +1,5 @@
 // Guidage : ma position suivie sur place, tracés gardés, et ceux qui prennent une autre route. Calculs purs, sans affichage.
-import { against, along, live, metres, remaining, track } from './logic.js';
+import { abreast, against, along, live, metres, remaining, spot, track } from './logic.js';
 
 // Dernier état du serveur + ma position du téléphone, plus fraîche. Sans nouvelles du serveur, les positions des autres vieillissent.
 export function fresher(base, here, now) {
@@ -18,6 +18,15 @@ export function way(r) {
 export const sameWay = (w, r) => !!w && !!r && w.seconds === r.seconds && w.line.length === r.line.length && [0, r.line.length >> 1, r.line.length - 1].every(i => w.line[i][0] === r.line[i][0] && w.line[i][1] === r.line[i][1]);
 // Nouveau tracé parti du chef : derrière lui, l'ancien reste le bon tant qu'on est dessus et loin du nouveau.
 export const keeps = (old, now, me) => !!old && !!now && me?.lat != null && remaining(old, me).off < 60 && remaining(now, me).off > 120;
+
+// Tunnel : le GPS se tait alors qu'on roulait sur le tracé. On avance dessus à la dernière vitesse, 90 secondes au plus, jamais jusqu'au but.
+// Cette position reste sur ce téléphone : ni le groupe, ni un appel à l'aide, ni les kilomètres ne la reçoivent.
+export function blind(road, here, now) {
+  const dt = now - here.at; if (!road?.len || dt < 4000 || dt > 90_000 || !(here.speed > 8)) return null;
+  if (here.on?.road !== road) here.on = { road, ok: abreast(road, here), at: along(road, here).at };
+  const at = here.on.at + here.speed * dt / 1000; if (!here.on.ok || at > road.len - 200) return null;
+  return { ...spot(road, at), speed: here.speed, acc: null, at: now, guess: true };
+}
 
 // Faut-il un nouvel itinéraire ? Rend 'off' (hors du tracé), 'back' (à contresens) ou ''. Arrêté : jamais.
 // Seul et GPS net, 60 m suffisent ; en groupe, ou près du but (on cherche une place), on attend 250 m : le tracé change pour tout le monde.

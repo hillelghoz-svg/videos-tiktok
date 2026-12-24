@@ -75,7 +75,7 @@ const world = (q, near) => cached(`w${q.toLowerCase()}|${near?.lat}|${near?.lon}
     .filter(r => r.name && Number.isFinite(r.lat) && Number.isFinite(r.lon));
 });
 // Un besoin de route plutôt qu'une adresse : les plus proches d'ici, triés sur notre serveur. OpenStreetMap ne reçoit que le mot et la zone arrondie.
-const NEEDS = [[/^(station|essence|station[ -](service|essence))$/, 'fuel', 'Station-service'], [/^parking$/, 'parking', 'Parking'], [/^pharmacie$/, 'pharmacy', 'Pharmacie'], [/^supermarche$/, 'supermarket', 'Supermarché'], [/^boulangerie$/, 'bakery', 'Boulangerie']];
+const NEEDS = [[/^(station|essence|station[ -](service|essence))$/, 'fuel', 'Station-service'], [/^parking$/, 'parking', 'Parking'], [/^pharmacie$/, 'pharmacy', 'Pharmacie'], [/^supermarche$/, 'supermarket', 'Supermarché'], [/^boulangerie$/, 'bakery', 'Boulangerie'], [/^cafe$/, 'cafe', 'Café'], [/^(restaurant|resto)$/, 'restaurant', 'Restaurant'], [/^(toilette|toilettes|wc)$/, 'toilets', 'Toilettes']];
 const need = q => { const w = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, ' ').trim().replace(/^(une?|la|le|les|des|de l) +/, '').replace(/ +(la |le )?(plus )?proche$/, '').replace(/stations/, 'station').replace(/(\w{5})s$/, '$1'); return NEEDS.find(([r]) => r.test(w)); };
 const around = async ([, kind, label], near, lat, lon) => {
   const ask = half => cached(`n${kind}${half}|${near.lat}|${near.lon}`, async () => {

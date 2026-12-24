@@ -25,6 +25,13 @@ for (const [kind, make] of Object.entries(bases)) {
     assert.equal((await api('me', a.key, { name: 'x'.repeat(80_000) })).status ?? 413, 413);
     await api('me', a.key, null, 'DELETE'); assert.equal((await api('me', a.key)).status, 401);
   });
+  run('voiture gardée avec le compte', async (api, sign) => {
+    const a = await sign('Ana'); assert.equal(a.me.car, undefined);
+    assert.deepEqual((await api('me', a.key, { car: { model: 'moto', paint: 3 } })).body.me.car, { model: 'moto', paint: 3 });
+    assert.deepEqual((await api('me', a.key, { car: { model: 'bmw', paint: 1 } })).body.me.car, { model: 'moto', paint: 3 }, 'modèle inconnu : rien ne change');
+    assert.deepEqual((await api('me', a.key, { car: { model: 'van', paint: 999 } })).body.me.car, { model: 'van', paint: null }); assert.deepEqual((await api('me', a.key)).body.me.car, { model: 'van', paint: null });
+    assert.equal((await api('me/copie', a.key)).body.profil.voiture, 'Van');
+  });
   run('amis et messages : rien sans accord, puis blocage', async (api, sign) => {
     const [a, b, c] = [await sign('Ana'), await sign('Bob'), await sign('Zoé')];
     assert.equal((await api('talk', a.key, { with: b.me.code, text: 'coucou' })).status, 403);

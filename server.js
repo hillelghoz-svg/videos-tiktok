@@ -206,7 +206,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       hush(g, m.id); m.salon = null; // l'ancienne ligne ne rendra plus rien ; une page encore au salon le redit au retour
       if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
       if (g.deputy === m.id) crown(g, m.id); // le chef d'origine est revenu
-      group = g; me = m; m.ws = ws; m.left = null; m.v = v; m.vague = false; m.slip = null; m.behind = false;
+      group = g; me = m; m.ws = ws; m.net = who; m.left = null; m.v = v; m.vague = false; m.slip = null; m.behind = false;
       send({ t: 'in', code: g.code, id: m.id, token: m.token, v: 2, ...(back && { back }) }); // back : la place vient d'un billet, le serveur a tout oublié
       tellOff(m);
       send({ t: 'route', route: g.route, ...(!g.route && g.dest && !g.dest.libre && { same: g.dest }) }); // même vide : l'ancien tracé a pu être retiré pendant une coupure ; `same` : à garder si c'est encore cette destination
@@ -299,7 +299,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
         if (g.closed) return send({ t: 'no', why: 'closed' });
         if (!seat(g)) return send({ t: 'no', why: 'full' });
-        const p = person(g, m); p.once = once; enter(g, p, linking); return void link(p, m.key, 20, linking);
+        const p = person(g, m); p.once = once; if (g.hushed?.has(who) && !linking) setMute(g, p, true); enter(g, p, linking); return void link(p, m.key, 20, linking);
       }
       if (!me || me.ws !== ws) return;
       const noted = x => { if (Number.isInteger(m.r)) send({ t: 'noted', r: m.r, ...x }); }; // le téléphone attend cette réponse avant de dire « fait »
@@ -438,7 +438,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       } else if (m.t === 'close' && me.id === group.lead) { // plus personne n'entre avec le code ; ceux qui y sont peuvent revenir
         group.closed = m.on !== false; broadcast(group);
       } else if (m.t === 'mute' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) {
-        const p = group.members.get(m.id); setMute(group, p, m.on !== false); if (muted(group, p)) hush(group, p.id);
+        const p = group.members.get(m.id); setMute(group, p, m.on !== false); if (m.on === false) group.hushed?.delete(p.net); if (muted(group, p)) hush(group, p.id);
         broadcast(group);
       } else if (m.t === 'finish' && me.id === group.lead && group.members.size > 1 && !group.over) { // terminer pour tout le monde : deux minutes pendant lesquelles chacun peut dire « On continue »
         const all = [...group.members.values()], end = Date.now() + finishMs, no = group.deputy ? 'remplace' : (me.pos?.speed ?? 0) >= 2 ? 'roule' : all.some(p => p.sos) ? 'aide' : group.boss && me.account !== group.boss && all.some(p => p.account === group.boss) ? 'organise' : null;
@@ -580,6 +580,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function dress(p, m) { p.name = firstName(m.name) || p.name; if (VEHICLES.includes(m.car)) p.car = m.car; if (Number.isInteger(m.color) && m.color >= 0 && m.color < COLORS) p.color = m.color; wish(p, m); }
   function remove(g, id) {
     const gone = g.members.get(id); if (gone) { gone.gone = true; clearTimeout(gone.again); save(gone); if (driving.get(gone.account) === gone) driving.delete(gone.account); }
+    if (gone && !gone.account && gone.net && muted(g, gone)) (g.hushed ??= new Set()).add(gone.net); // sans compte, sortir et revenir ne rend pas la parole
     if (gone) { (g.gone ??= new Map()).delete(id); g.gone.set(id, { id, name: gone.name, account: gone.account, photo: gone.photo }); if (g.gone.size > 30) g.gone.delete(g.gone.keys().next().value); }
     g.members.delete(id); hush(g, id); for (const p of g.members.values()) if (p.ride === id) p.ride = null;
     if (!g.members.size) return end(g);

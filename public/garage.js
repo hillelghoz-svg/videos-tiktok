@@ -63,7 +63,14 @@ function fill() {
   }
   const same = now && tint === shown(mine()).paint, b = $('garageOk'); b.disabled = !has || same; b.textContent = !has ? 'À gagner' : same ? 'C’est ta voiture' : now ? 'Garder cette couleur' : 'Rouler avec';
 }
-function choose() { if (!mineToo(at)) return; Object.assign(mine(), { model: at, paint: tint, car: model(at).kind }); hooks.save(); row(); fill(); $('garageCars').querySelector(`[data-id=${at}] .thumb`).replaceWith(thumb(mine())); $('garageNote').textContent = 'C’est noté : tes amis la verront aussi.'; }
+// La voiture suit le compte. Un choix fait ici l'emporte et part au serveur ; sinon on reprend celle du compte (téléphone neuf, autre compte).
+let sending = false;
+function follow(g) {
+  const a = hooks.account?.(), me = mine(); if (!a || sending) return;
+  if (read('voitureDue', false) || (!a.car && me.model)) { sending = true; const car = { model: shown(me).id, paint: me.paint ?? null }; hooks.keepCar(car).then(() => { if (shown(mine()).id === car.model && (mine().paint ?? null) === car.paint) keep('voitureDue', false); }, () => {}).finally(() => { sending = false; }); return; }
+  if (a.car && owned(a.car.model, g) && (a.car.model !== shown(me).id || (a.car.paint ?? null) !== (me.paint ?? null))) { Object.assign(me, { model: a.car.model, paint: a.car.paint, car: model(a.car.model).kind }); hooks.save(); row(); if ($('garage').open) fill(); }
+}
+function choose() { if (!mineToo(at)) return; Object.assign(mine(), { model: at, paint: tint, car: model(at).kind }); hooks.save(); keep('voitureDue', true); if (purse()) follow(purse()); row(); fill(); $('garageCars').querySelector(`[data-id=${at}] .thumb`).replaceWith(thumb(mine())); $('garageNote').textContent = 'C’est noté : tes amis la verront aussi.'; }
 export function openGarage() {
   if (hooks.rolling()) return hooks.say('Le garage s’ouvre à l’arrêt'); hooks.sync();
   if (!$('garage').open) $('garage').showModal(); clearInterval(watch); watch = setInterval(() => { if (hooks.rolling()) $('garage').close(); }, 2000);
@@ -71,8 +78,8 @@ export function openGarage() {
 }
 // Le compte a répondu : une voiture vient peut-être de s'ouvrir, ou n'est plus à cette personne (compte effacé).
 export function garageChanged() { // au volant, on attend l'arrêt pour l'annoncer
-  const g = hooks?.purse(); if (!g) return; keep('garage', g); if (hooks.rolling()) return; const won = MODELS.filter(m => m.virees && owned(m.id, g)).map(m => m.id), had = read('gagnees', null), fresh = won.filter(i => !had?.includes(i)); keep('gagnees', won);
-  const m = model(mine().model); if (m && !owned(m.id, g)) { Object.assign(mine(), { model: 'quartier', paint: null, car: 'auto' }); hooks.save(); row(); }
+  const g = hooks?.purse(); if (!g) return; keep('garage', g); if (hooks.rolling()) return; const who = hooks.account?.()?.code, book = who ? 'gagnees:' + who : 'gagnees'; const won = MODELS.filter(m => m.virees && owned(m.id, g)).map(m => m.id), had = read(book, null) ?? read('gagnees', null), fresh = won.filter(i => !had?.includes(i)); keep(book, won); // par compte : revenir au premier ne réannonce rien
+  follow(g); const m = model(mine().model); if (m && !owned(m.id, g)) { Object.assign(mine(), { model: 'quartier', paint: null, car: 'auto' }); hooks.save(); row(); }
   if ($('garage').open) { if (fresh.includes(at)) { $('garage').classList.remove('won'); void $('garage').offsetWidth; $('garage').classList.add('won'); $('garageNote').textContent = `${model(at).name} est à toi !`; if (waiting) waiting = null; stage(true); } else if (fresh.length) $('garageNote').textContent = fresh.length > 1 ? `${fresh.length} autres voitures gagnées !` : `${model(fresh[0]).name} est à toi !`; fill(); } 
   else if (fresh.length) hooks.say(fresh.length > 1 ? `${fresh.length} voitures gagnées` : `Voiture gagnée : ${model(fresh[0]).name}`, fresh.length > 1 ? 'elles t’attendent dans ton garage' : 'elle t’attend dans ton garage');
 }

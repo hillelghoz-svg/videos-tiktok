@@ -2,12 +2,13 @@
 // sinon SQLite en mémoire (essais) : les mêmes requêtes servent aux deux.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { memory, TABLES as RESPECT } from './respect.js';
+import { model, PAINTS } from './public/voitures.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DAY = 86_400_000, KEEP = 90 * DAY, MAX_FRIENDS = 200, MAX_INVITES = 10, MAX_NOTES = 500; // messages par jour
 const DAILY = 500_000, LISTED = 1000; // mètres comptés par jour au plus ; mètres pour entrer au classement
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, secret TEXT NOT NULL UNIQUE, name TEXT NOT NULL, skin INTEGER NOT NULL DEFAULT 0, photo TEXT, picture TEXT, metres BIGINT NOT NULL DEFAULT 0, shown INTEGER NOT NULL DEFAULT 1, seen BIGINT NOT NULL, day INTEGER NOT NULL DEFAULT 0, today BIGINT NOT NULL DEFAULT 0, rides INTEGER NOT NULL DEFAULT 0, rode INTEGER NOT NULL DEFAULT 0, cleaned INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, secret TEXT NOT NULL UNIQUE, name TEXT NOT NULL, skin INTEGER NOT NULL DEFAULT 0, photo TEXT, picture TEXT, metres BIGINT NOT NULL DEFAULT 0, shown INTEGER NOT NULL DEFAULT 1, seen BIGINT NOT NULL, day INTEGER NOT NULL DEFAULT 0, today BIGINT NOT NULL DEFAULT 0, rides INTEGER NOT NULL DEFAULT 0, rode INTEGER NOT NULL DEFAULT 0, cleaned INTEGER NOT NULL DEFAULT 0, model TEXT, paint INTEGER)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS accounts_photo ON accounts (photo)',
   'CREATE INDEX IF NOT EXISTS accounts_metres ON accounts (metres)',
   'CREATE TABLE IF NOT EXISTS meter (month TEXT PRIMARY KEY, bytes BIGINT NOT NULL)',
@@ -82,12 +83,13 @@ export async function openStore(url, db, from) {
   for (const q of SCHEMA) await db.all(q);
   // Base créée avant ces colonnes.
   if (db.later) for (const c of ['day INTEGER', 'today BIGINT', 'rides INTEGER', 'rode INTEGER', 'cleaned INTEGER']) await db.all(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS ${c} NOT NULL DEFAULT 0`);
+  if (db.later) for (const c of ['model TEXT', 'paint INTEGER']) await db.all(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS ${c}`); // la voiture suit le compte d'un téléphone à l'autre
   if (db.later) await db.all('ALTER TABLE reports ADD COLUMN IF NOT EXISTS picture TEXT');
   if (from) await move(from, db);
   const one = async (q, v) => (await db.all(q, v))[0];
   const card = r => ({ code: r.code, name: r.name, skin: Number(r.skin), photo: r.photo ?? null });
-  const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), rides: Number(r.rides), shown: Number(r.shown) === 1, ...(Number(r.cleaned) && { cleaned: true }) });
-  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, rides, shown, cleaned, seen FROM accounts WHERE secret = $1', [hash(key)]) : undefined);
+  const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), rides: Number(r.rides), shown: Number(r.shown) === 1, ...(r.model && { car: { model: r.model, paint: r.paint == null ? null : Number(r.paint) } }), ...(Number(r.cleaned) && { cleaned: true }) });
+  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, rides, shown, cleaned, model, paint, seen FROM accounts WHERE secret = $1', [hash(key)]) : undefined);
   // `at` : depuis quand ils sont amis. Les messages d'une amitié d'avant restent cachés ; ils ne servent qu'à un signalement.
   const link = (a, b) => one('SELECT state, at FROM friends WHERE a = $1 AND b = $2', [a, b]);
   const put = (a, b, state) => db.all('INSERT INTO friends (a, b, state, at) VALUES ($1, $2, $3, $4) ON CONFLICT (a, b) DO UPDATE SET state = excluded.state, at = excluded.at', [a, b, state, Date.now()]);
@@ -109,6 +111,7 @@ export async function openStore(url, db, from) {
     async update(id, m) {
       if ('name' in m) { const n = firstName(m.name), kept = n && await one('SELECT 1 AS n FROM accounts a JOIN reports r ON r.dst = a.id WHERE a.id = $1 AND a.cleaned = 1 AND r.done = 1 AND LOWER(r.name) = LOWER($2) LIMIT 1', [id, n]); if (n && !kept) await db.all('UPDATE accounts SET name = $1, cleaned = 0 WHERE id = $2', [n, id]); } // un prénom retiré ne revient pas tel quel
       if (skin(m.skin) != null) await db.all('UPDATE accounts SET skin = $1, photo = NULL, picture = NULL WHERE id = $2', [m.skin, id]);
+      { const c = m.car && model(m.car.model); if (c) await db.all('UPDATE accounts SET model = $1, paint = $2 WHERE id = $3', [c.id, Number.isInteger(m.car.paint) && PAINTS[m.car.paint] ? m.car.paint : null, id]); }
       if (typeof m.shown === 'boolean') await db.all('UPDATE accounts SET shown = $1 WHERE id = $2', [m.shown ? 1 : 0, id]);
       if (m.picture) { const p = picture(m.picture); if (!p) return null; await db.all('UPDATE accounts SET photo = $1, picture = $2 WHERE id = $3', [randomUUID(), p, id]); }
       return mine(await one('SELECT * FROM accounts WHERE id = $1', [id]));
@@ -124,7 +127,7 @@ export async function openStore(url, db, from) {
       return {
         a_savoir: 'Copie de ce que le serveur de Rallypote garde à ton sujet. Garde ce fichier pour toi. Il ne contient ni ta clé secrète, ni les messages écrits par d’autres, que tu peux lire dans l’application. Il ne dit pas si quelqu’un t’a bloqué ou signalé. Ta position et les messages de groupe ne sont pas conservés après le trajet. Tes trajets et tes lieux favoris sont sur ton téléphone, pas dans ce fichier.',
         fait_le: d(Date.now()),
-        profil: { prenom: a.name, code_ami: a.code, personnage: Number(a.skin), photo: a.picture ? 'data:image/jpeg;base64,' + a.picture : null, metres: Number(a.metres), metres_du_dernier_jour: Number(a.today), dernier_jour_compte: jour(a.day), virees: Number(a.rides), derniere_viree: jour(a.rode), visible_au_classement: Number(a.shown) === 1, derniere_utilisation: d(a.seen) },
+        profil: { prenom: a.name, code_ami: a.code, personnage: Number(a.skin), voiture: model(a.model)?.name ?? null, couleur: PAINTS[a.paint]?.[0] ?? null, photo: a.picture ? 'data:image/jpeg;base64,' + a.picture : null, metres: Number(a.metres), metres_du_dernier_jour: Number(a.today), dernier_jour_compte: jour(a.day), virees: Number(a.rides), derniere_viree: jour(a.rode), visible_au_classement: Number(a.shown) === 1, derniere_utilisation: d(a.seen) },
         amis: (await l("SELECT c.name, c.code, f.state, f.at FROM friends f JOIN accounts c ON c.id = f.b WHERE f.a = $1 ORDER BY f.at")).map(r => ({ prenom: r.name, code_ami: r.code, etat: ETAT[r.state] ?? r.state, depuis: d(r.at) })),
         personnes_que_tu_as_bloquees: (await l('SELECT c.name, c.code, b.at FROM blocks b JOIN accounts c ON c.id = b.b WHERE b.a = $1 ORDER BY b.at')).map(r => ({ prenom: r.name, code_ami: r.code, le: d(r.at) })),
         messages_envoyes: (await l('SELECT c.name, n.body, n.at FROM notes n JOIN accounts c ON c.id = n.dst WHERE n.src = $1 ORDER BY n.at')).map(r => ({ a: r.name, le: d(r.at), texte: r.body })),
@@ -196,10 +199,10 @@ export async function openStore(url, db, from) {
       if (m.state === 'ok') for (const x of [id, o.id]) await db.all('UPDATE accounts SET photo = $1 WHERE id = $2 AND photo IS NOT NULL', [randomUUID(), x]);
       return true;
     },
-    async talk(id, code, after = 0) {
+    async talk(id, code, after = 0, before = 1e15) {
       const o = await one('SELECT id FROM accounts WHERE code = $1', [code]);
       const f = o && await link(id, o.id); if (f?.state !== 'ok') return null;
-      const rows = await db.all('SELECT id, src, body, at FROM notes WHERE ((src = $1 AND dst = $2) OR (src = $2 AND dst = $1)) AND at > $3 ORDER BY at DESC, id LIMIT 100', [id, o.id, Math.max(after, Number(f.at) - 1)]);
+      const rows = await db.all('SELECT id, src, body, at FROM notes WHERE ((src = $1 AND dst = $2) OR (src = $2 AND dst = $1)) AND at > $3 AND at < $4 ORDER BY at DESC, id LIMIT 100', [id, o.id, Math.max(after, Number(f.at) - 1), before]);
       if (rows.some(r => r.src !== id)) await db.all('UPDATE notes SET seen = 1 WHERE src = $1 AND dst = $2 AND seen = 0', [o.id, id]);
       return rows.reverse().map(r => ({ id: r.id, mine: r.src === id, text: r.body, at: Number(r.at) }));
     },
@@ -244,25 +247,26 @@ export async function openStore(url, db, from) {
           if (far(best) < DAY / 2) for (const x of (await db.all("SELECT c.account FROM comers c JOIN marks m ON m.outing = c.outing AND m.account = c.account AND m.what = 'slot' AND m.v = $2 WHERE c.outing = $1 AND c.answer = 'ask' ORDER BY c.at", [o.id, best])).slice(0, SEATS - 1)) await db.all("UPDATE comers SET answer = 'yes' WHERE outing = $1 AND account = $2", [o.id, x.account]);
           await db.all('DELETE FROM marks WHERE outing = $1', [o.id]);
         }
-        await store.invite(id, o.id, m.invite); return store.outing(o.id, id);
+        const skipped = await store.invite(id, o.id, m.invite); return { ...await store.outing(o.id, id), ...(skipped && { skipped }) };
       }
       const mine = await one('SELECT COUNT(CASE WHEN cancelled = 0 AND at > $2 THEN 1 END) AS n, COUNT(CASE WHEN made > $2 THEN 1 END) AS made FROM outings WHERE owner = $1', [id, Date.now() - DAY]); if (Number(mine.n) >= 10) return { why: 'trop' }; if (Number(mine.made) >= 30) return { why: 'jour' };
       const n = randomBytes(12).toString('base64url');
       await db.all('INSERT INTO outings (title, at, place, lat, lon, body, id, owner, made) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [...v, n, id, Date.now()]);
       await db.all("INSERT INTO comers (outing, account, answer, at) VALUES ($1, $2, 'yes', $3)", [n, id, Date.now()]);
       if (Array.isArray(m.slots)) for (const t of new Set(m.slots.slice(0, 3).map(t => Math.round(Number(t))))) if (t > Date.now() && t <= at) await store.mark(id, n, 'slot', t);
-      await store.invite(id, n, m.invite);
-      return store.outing(n, id);
+      const skipped = await store.invite(id, n, m.invite);
+      return { ...await store.outing(n, id), ...(skipped && { skipped }) };
     },
     // Invite des amis dans l'application : dix par sortie, et une seule fois chacun (un « non » ou un retrait reste).
     async invite(id, o, codes) {
-      if (!Array.isArray(codes)) return;
+      if (!Array.isArray(codes)) return 0; let skipped = 0; // ceux qui dépassent dix réponses en attente : l'organisateur doit le savoir
       for (const code of codes.slice(0, MAX_INVITES)) {
-        if (Number((await one("SELECT COUNT(*) AS n FROM comers WHERE outing = $1 AND answer = 'invited'", [o])).n) >= MAX_INVITES) return;
-        const f = await one('SELECT id FROM accounts WHERE code = $1', [String(code).slice(0, 12)]); if (!f || f.id === id) continue;
+        const f = await one('SELECT id FROM accounts WHERE code = $1', [String(code).slice(0, 12)]); if (!f || f.id === id || await one('SELECT 1 AS n FROM comers WHERE outing = $1 AND account = $2', [o, f.id])) continue;
+        if (Number((await one("SELECT COUNT(*) AS n FROM comers WHERE outing = $1 AND answer = 'invited'", [o])).n) >= MAX_INVITES) { skipped++; continue; }
         const [m, t] = await Promise.all([link(id, f.id), link(f.id, id)]);
         if (m?.state === 'ok' && t?.state === 'ok') await db.all("INSERT INTO comers (outing, account, answer, at) VALUES ($1, $2, 'invited', $3) ON CONFLICT (outing, account) DO NOTHING", [o, f.id, Date.now()]);
       }
+      return skipped;
     },
     // Quelqu'un est retiré du groupe : il sort aussi de la sortie, puis seulement après elle reçoit le nouveau code.
     // Seul l'organisateur retire de la sortie elle-même ; un remplaçant ne retire que de son groupe.

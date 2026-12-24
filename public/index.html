@@ -67,7 +67,9 @@
     <div id="alert" role="alert" hidden></div>
     <div id="talking" role="status" hidden></div>
     <div id="vote" role="status" hidden><b></b><span></span><span aria-hidden="true"></span><div><button type="button" id="yes">Oui</button><button type="button" id="no">Non</button></div></div>
+    <div id="halt" role="status" hidden><b></b><span></span><div id="haltList"></div><button type="button" id="haltNo">Continuer sans arrêt</button></div>
     <div id="ready" role="status" hidden><b>Tout le monde est prêt ?</b><span></span><ul></ul><button type="button" id="readyYes" class="main">C’est bon pour moi</button></div>
+    <button id="onward" type="button" hidden><i data-i="but"></i><span></span></button>
     <button id="backHome" type="button" hidden><i data-i="convoi"></i><span></span></button>
     <div id="warn" role="status" hidden><span></span><button id="warnHow" type="button" hidden>Comment faire</button></div>
   </header>
@@ -424,10 +426,14 @@
   <form id="addFriend" class="inline"><label for="theirCode" class="sr">Code ami</label><input id="theirCode" maxlength="12" placeholder="Code de ton ami" autocapitalize="characters" autocomplete="off" spellcheck="false"><button type="submit">Ajouter</button></form>
   <p id="friendNote" class="note" role="status"></p>
   <div class="goal"><span><b>Ton code ami</b><span id="friendCode"></span></span><button id="copyCode2" type="button">Copier</button></div>
+  <button id="palShare" class="main" type="button">Envoyer mon lien d’ami</button>
+  <button id="palShow" type="button" aria-expanded="false">Montrer mon QR code</button>
+  <div id="palQr" hidden></div>
 </dialog>
 
 <dialog id="chatbox" aria-labelledby="chatTitle">
   <div class="top"><span id="chatFace"></span><h2 id="chatTitle"></h2><button id="unfriend" type="button">Retirer de mes amis</button><button class="x" type="button" aria-label="Fermer"></button></div>
+  <button id="older" type="button" hidden>Messages plus anciens</button>
   <ul id="lines" aria-live="polite"></ul>
   <p id="chatNote" class="note" role="status"></p>
   <form id="write" class="inline"><label for="text" class="sr">Message</label><input id="text" maxlength="300" placeholder="Ton message" autocomplete="off" enterkeyhint="send"><button type="submit">Envoyer</button></form>

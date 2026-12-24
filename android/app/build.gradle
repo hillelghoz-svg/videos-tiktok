@@ -4,7 +4,7 @@ def cle = System.getenv('RALLYPOTE_CLE')
 android {
     namespace = 'com.rallypote.app'
     compileSdk = 36
-    defaultConfig { applicationId = 'com.rallypote.app'; minSdk = 26; targetSdk = 36; versionCode = 4; versionName = '1.3'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+    defaultConfig { applicationId = 'com.rallypote.app'; minSdk = 26; targetSdk = 36; versionCode = 5; versionName = '1.4'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     signingConfigs { if (cle) envoi { storeFile = file(cle); storePassword = System.getenv('RALLYPOTE_PASSE'); keyAlias = 'rallypote'; keyPassword = System.getenv('RALLYPOTE_PASSE') } }

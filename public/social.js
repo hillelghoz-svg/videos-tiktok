@@ -3,6 +3,7 @@ import { fond } from './natif.js';
 import { face, drawn, FACES } from './faces.js';
 import { km, level } from './logic.js';
 import { consent } from './accord.js';
+import { qr } from './qr.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -152,6 +153,18 @@ async function paintFriends() {
 }
 async function answer(f, what) { try { await ask('friends', { code: f.code, what }); } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); note('hubNote', FAIL[e.why] ?? FAIL.error); } if ($('friends').open) paintFriends(); else refresh(); hub(true); }
 const ASKED = { sent: 'Demande envoyée. Vous pourrez vous écrire dès qu’elle est acceptée.', ok: 'Vous êtes amis !', code: 'Aucun compte avec ce code. Vérifie les sept caractères.', self: 'C’est ton propre code.', blocked: 'Tu as bloqué cette personne. Débloque-la d’abord dans Menu, Respect et vie privée.', full: 'Ta liste d’amis est pleine.' };
+// Lien d'ami reçu : le code est déjà écrit, il reste à toucher « Ajouter ».
+export async function invitePal(code) { await openFriends(true); $('theirCode').value = code; note('friendNote', 'Touche « Ajouter » pour envoyer ta demande d’ami.'); }
+const palLink = async () => { if (!simulated) await ensure(); return new URL('.', location.href).href + '#a=' + (S.account?.code ?? ''); };
+$('palShare').addEventListener('click', async e => {
+  if (simulated) return note('friendNote', 'Dans la démo, il n’y a pas de lien d’ami.'); const b = e.currentTarget;
+  try { const url = await palLink(), text = 'Ajoute-moi comme ami sur Rallypote, le GPS pour rouler à plusieurs.'; if (navigator.share) return void await navigator.share({ title: 'Deviens mon ami', text, url }).catch(() => {}); copy(b, `${text}\n${url}`); } catch (x) { note('friendNote', FAIL[x.why] ?? FAIL.error); }
+});
+$('palShow').addEventListener('click', async e => {
+  const b = e.currentTarget, on = $('palQr').hidden; if (simulated) return note('friendNote', 'Dans la démo, il n’y a pas de lien d’ami.');
+  try { if (on) $('palQr').innerHTML = await qr(await palLink(), 'QR code pour m’ajouter en ami'); } catch (x) { return note('friendNote', FAIL[x.why] ?? FAIL.error); }
+  $('palQr').hidden = !on; b.setAttribute('aria-expanded', on); b.textContent = on ? 'Cacher mon QR code' : 'Montrer mon QR code'; if (on) $('palQr').scrollIntoView({ block: 'nearest' });
+});
 export async function addFriend(code) { try { const r = await ask('friends', { code }); await loadFriends().catch(() => {}); return simulated ? 'Dans la démo, on ne peut pas ajouter d’amis.' : ASKED[r.why] ?? FAIL.error; } catch (e) { return FAIL[e.why] ?? FAIL.error; } }
 
 /* Onglet Amis : le podium, puis une ligne par personne. Ce qui attend une réponse passe devant, puis les plus récents. */
@@ -209,30 +222,37 @@ export function openChat(f) {
   disarm(); box.value = drafts.get(f?.code ?? 'groupe') ?? '';
   chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
   $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated; hooks.chat?.(f);
-  $('lines').replaceChildren(); note('chatNote', f ? '' : (S.group.length ? '' : 'Personne n’a encore écrit. ') + 'Effacé à la fin du trajet.');
+  $('older').hidden = true; $('lines').replaceChildren(); note('chatNote', f ? '' : (S.group.length ? '' : 'Personne n’a encore écrit. ') + 'Effacé à la fin du trajet.');
   open('chatbox'); clearTimeout(poll);
   if (f) load(); else { S.group.forEach(line); S.groupFresh = 0; badge(); }
 }
-function line(n) {
+function line(n, old) {
   const li = el('li', n.mine ? 'mine' : ''); if (chat.group && !n.mine) li.append(el('b', '', n.name)); li.append(el('p', '', n.text), el('time', '', when(n.at)));
   if (chat.group && !n.mine && !simulated && hooks.flag) { const b = button('Signaler', () => hooks.flag({ id: n.by, line: n.id, name: n.name, text: n.text }), 'flag'); b.setAttribute('aria-label', `Signaler ce message de ${n.name}`); li.append(b); } li.dataset.by = n.by ?? '';
-  const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; li.dataset.at = n.at; box.insertBefore(li, [...box.children].find(x => +x.dataset.at > n.at) ?? null); if (low || n.mine) box.scrollTop = box.scrollHeight;
+  const box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 120; li.dataset.at = n.at; box.insertBefore(li, [...box.children].find(x => +x.dataset.at > n.at) ?? null); if (!old && (low || n.mine)) box.scrollTop = box.scrollHeight;
 }
 async function load() {
-  const c = chat;
+  const c = chat, first = !c.last;
   try {
     const l = await ask(`talk?with=${encodeURIComponent(c.code)}${c.last ? '&after=' + (c.last - 1) : ''}`);
     if (c !== chat) return;
     for (const n of l) { c.last = Math.max(c.last, n.at); if (c.ids.has(n.id)) continue; c.ids.add(n.id); line(n); }
+    if (!first) {} else if (l.length > 99) $('older').hidden = false;
     if (!c.ids.size) note('chatNote', 'Écris le premier message.'); else note('chatNote', '');
   } catch (e) { if (c !== chat) return; note('chatNote', e.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[e.why] ?? FAIL.error); if (e.why === 'friend') return; }
   if (c === chat && $('chatbox').open) poll = setTimeout(load, (document.hidden || fond) ? 20_000 : 4000);
 }
+// Remonter dans la discussion : cent messages de plus, sans faire bouger ceux qu'on lit.
+$('older').addEventListener('click', async e => {
+  const c = chat, b = e.currentTarget, box = $('lines'), top = +box.firstElementChild?.dataset.at; if (!c?.code || !top || b.disabled) return; b.disabled = true;
+  try { const l = await ask(`talk?with=${encodeURIComponent(c.code)}&before=${top + 1}`); if (c !== chat) return; const from = box.scrollHeight - box.scrollTop; for (const n of l) if (!c.ids.has(n.id)) { c.ids.add(n.id); line(n, true); } box.scrollTop = box.scrollHeight - from; b.hidden = l.length < 100; } catch (x) { if (c === chat) note('chatNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
+});
 export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
 export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
 
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 // Le garage de ce compte. Sans réponse du serveur, on garde ce qu'on savait.
+export async function saveCar(car) { if (simulated || !S.key) return; await ensure(); S.account = (await call('me', { car })).me; }
 function pocket(g) { if (!g) return; S.garage = g; if (!simulated) hooks.garage?.(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
