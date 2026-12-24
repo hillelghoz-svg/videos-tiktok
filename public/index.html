@@ -162,11 +162,17 @@
 
   <section class="page" id="p-amis" aria-labelledby="t-amis" hidden>
     <h2 id="t-amis" tabindex="-1">Amis</h2>
+    <section id="hubRank" aria-labelledby="hubRankT">
+      <div class="hub-top"><h3 id="hubRankT">Classement</h3><div id="hubScope" role="group" aria-label="Qui comparer"><button type="button" value="amis">Amis</button><button type="button" value="tous">Tous</button></div></div>
+      <div id="hubSteps"></div>
+      <button type="button" id="hubMine"></button>
+    </section>
+    <div class="hub-top"><h3>Messages</h3><button type="button" id="hubAdd">Ajouter un ami</button></div>
+    <ul id="hubList"></ul>
+    <p id="hubNote" class="note" role="status"></p>
     <h3>Prochaines sorties</h3>
     <div class="outings"></div>
     <button type="button" data-plan>Prévoir une sortie</button>
-    <h3>Tous mes amis</h3>
-    <div class="duo-row"><button type="button" data-open="friends">Messages et amis<i class="badge count" hidden></i></button><button type="button" data-open="ranking">Classement</button></div>
   </section>
 
   <section class="page" id="p-menu" aria-labelledby="t-menu" hidden>

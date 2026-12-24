@@ -149,11 +149,12 @@ export async function openStore(url, db, from) {
       return { total: n, rank, metres: Number(me?.metres ?? 0), top: top.map(r => ({ name: r.name, skin: Number(r.skin), metres: r.id === id ? Number(r.metres) : Math.floor(Number(r.metres) / 1000) * 1000, ...(r.id === id && { me: true }) })) };
     },
     async friends(id) {
-      const rows = await db.all(`SELECT c.code, c.name, c.skin, c.photo, c.metres, c.shown, f.state,
+      const rows = await db.all(`SELECT c.code, c.name, c.skin, c.photo, c.metres, c.shown, f.state, f.at,
+        (SELECT CASE WHEN n.src = $1 THEN '>' ELSE '<' END || SUBSTR(n.body, 1, 90) FROM notes n WHERE ((n.src = c.id AND n.dst = $1) OR (n.src = $1 AND n.dst = c.id)) AND n.at >= f.at ORDER BY n.at DESC, n.id DESC LIMIT 1) AS said,
         (SELECT COUNT(*) FROM notes n WHERE n.src = c.id AND n.dst = $1 AND n.seen = 0 AND n.at >= f.at) AS fresh,
         (SELECT MAX(n.at) FROM notes n WHERE ((n.src = c.id AND n.dst = $1) OR (n.src = $1 AND n.dst = c.id)) AND n.at >= f.at) AS last
         FROM friends f JOIN accounts c ON c.id = f.b WHERE f.a = $1 AND f.state <> 'blocked' AND f.state <> 'refused' ORDER BY CASE f.state WHEN 'ok' THEN 0 WHEN 'sent' THEN 1 ELSE 2 END, c.name LIMIT 400`, [id]);
-      return rows.map(r => ({ ...card(r), ...(r.state !== 'ok' && { photo: null }), state: r.state, ...(r.state === 'ok' && { metres: Number(r.shown) ? Math.floor(Number(r.metres) / 1000) * 1000 : null }), fresh: Number(r.fresh), last: Number(r.last ?? 0) }));
+      return rows.map(r => ({ ...card(r), ...(r.state !== 'ok' && { photo: null }), state: r.state, ...(r.state === 'ok' && { metres: Number(r.shown) ? Math.floor(Number(r.metres) / 1000) * 1000 : null }), fresh: Number(r.fresh), last: Number(r.last ?? 0), ...(r.state === 'asked' && { at: Number(r.at) }), ...(r.state === 'ok' && r.said && { said: r.said.slice(1), ...(r.said[0] === '>' && { mine: true }) }) })); // said : dernier message, pour la liste des conversations
     },
     // Demande d'ami. L'autre doit accepter avant tout message ; une demande croisée vaut accord.
     async ask(id, code) {

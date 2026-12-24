@@ -13,14 +13,14 @@ export const avatar = (p, cls = 'dot') => { const d = el('span', cls); d.append(
 export const FAIL = { accord: 'Accepte d’abord les règles pour continuer.', efface: 'Tu n’as plus de compte. Tu peux en créer un dans ton profil.', off: 'Les comptes sont indisponibles pour le moment. Réessaie dans une minute.', slow: 'Trop d’essais. Attends une minute.', error: 'Ça n’a pas marché. Vérifie ta connexion.' };
 
 function demoApi() {
-  const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1;
+  const talk = { LEADEMO: [{ id: '1', mine: false, text: 'On se retrouve où samedi ?', at: Date.now() - 6e5 }] }; let fresh = 1; const last = k => { const n = talk[k]?.at(-1); return n ? { last: n.at, said: n.text, mine: n.mine } : {}; };
   const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); next.setHours(10, 0, 0, 0);
   const trips = [{ id: 'demo-corniche-1', title: 'Balade sur la corniche', at: +next, place: 'Port de Nice', text: 'On prend le café avant de partir.', host: 'Léa', skin: 6, n: 3, me: 'yes', people: [{ name: 'Léa', skin: 6, answer: 'yes' }, { name: 'Max', skin: 5, answer: 'yes' }, { name: 'Inès', skin: 9, answer: 'yes' }, { name: 'Sam', skin: 7, answer: 'maybe' }] }];
   const people = [['Sofiane', 3, 1840e3], ['Maëlle', 4, 1212e3], ['Léa', 6, 986e3], ['Karim', 2, 754e3], ['Max', 5, 611e3], ['Inès', 9, 402e3], ['Tom', 11, 95e3]];
   return async (path, body) => {
     const [p, q] = path.split('?'), code = new URLSearchParams(q).get('with') ?? body?.with ?? body?.code;
     if (p === 'ranking') { const top = [...people.map(([name, skin, metres]) => ({ name, skin, metres })), { name: S.me.name || 'Toi', skin: S.me.skin, metres: 126e3, me: true }].sort((a, b) => b.metres - a.metres); return { total: top.length, rank: top.findIndex(r => r.me) + 1, metres: 126e3, top }; }
-    if (p === 'friends') return body ? { why: 'code', ok: true } : [{ code: 'LEADEMO', name: 'Léa', skin: 6, state: 'ok', fresh, metres: 986e3 }, { code: 'MAXDEMO', name: 'Max', skin: 5, state: 'ok', fresh: 0, metres: 611e3 }];
+    if (p === 'friends') return body ? { why: 'code', ok: true } : [{ code: 'LEADEMO', name: 'Léa', skin: 6, state: 'ok', fresh, metres: 986e3, ...last('LEADEMO') }, { code: 'MAXDEMO', name: 'Max', skin: 5, state: 'ok', fresh: 0, metres: 611e3, ...last('MAXDEMO') }];
     if (p === 'talk') { const l = talk[code] ??= []; if (body) { const n = { id: Math.random() + '', mine: true, text: body.text, at: Date.now() }; l.push(n); setTimeout(() => l.push({ id: Math.random() + '', mine: false, text: 'Reçu ! (réponse simulée)', at: Date.now() }), 2500); return n; } if (code === 'LEADEMO') fresh = 0; return l.filter(n => n.at > +(new URLSearchParams(q).get('after') ?? 0)); }
     if (p === 'outings' || p === 'outing') {
       if (body?.what === 'plan') { const o = { id: 'demo' + Math.random(), own: true, me: 'yes', n: 1, host: 'Toi', people: [{ name: S.me.name || 'Toi', skin: S.me.skin, answer: 'yes' }], ...body, ...(body.slots && { slots: body.slots.map(at => ({ at, n: 1, mine: true })) }) }, old = trips.find(x => x.id === body.id); if (old) { delete old.slots; return Object.assign(old, body); } trips.unshift(o); return o; }
@@ -116,13 +116,14 @@ async function shrink(file) {
 
 /* Classement */
 let all = false;
-export async function openRanking() {
-  open('ranking'); $('rows').replaceChildren(); note('rankNote', 'Chargement…');
+// Entre amis : les kilomètres sont déjà dans la liste d'amis.
+function among(r) { const l = [...S.friends.filter(f => f.state === 'ok' && f.metres != null), ...(S.me.shown === false ? [] : [{ name: S.me.name || 'Toi', skin: S.me.skin, metres: r.metres, me: true }])].sort((a, b) => b.metres - a.metres); return { top: l, total: l.length, rank: l.findIndex(p => p.me) + 1 || null }; }
+export async function openRanking(wide) {
+  if (typeof wide === 'boolean') all = wide; open('ranking'); $('rows').replaceChildren(); note('rankNote', 'Chargement…');
   try {
     const [r] = await Promise.all([ask('ranking'), all ? 0 : loadFriends()]);
     for (const b of $('scope').children) b.setAttribute('aria-pressed', (b.value === 'tous') === all);
-    // Entre amis : les kilomètres sont déjà dans la liste d'amis.
-    if (!all) { const l = [...S.friends.filter(f => f.state === 'ok' && f.metres != null), ...(S.me.shown === false ? [] : [{ name: S.me.name || 'Toi', skin: S.me.skin, metres: r.metres, me: true }])].sort((a, b) => b.metres - a.metres); Object.assign(r, { top: l, total: l.length, rank: l.findIndex(p => p.me) + 1 || null }); }
+    if (!all) Object.assign(r, among(r));
     $('myrank').replaceChildren(el('b', '', r.rank ? `${r.rank}${r.rank === 1 ? 'er' : 'e'}` : '–'), el('span', '', r.rank ? `sur ${r.total}, avec ${km(r.metres)}` : S.me.shown === false ? 'Tu as choisi de ne pas apparaître.' : `${km(r.metres)} parcourus. Le classement commence à 1 km.`));
     $('rows').replaceChildren(...r.top.map((p, i) => { const li = el('li', p.me ? 'me' : ''); li.append(el('b', 'rank', i + 1), avatar({ ...p, ...(p.me && myFace()) }), el('span', '', p.name), el('b', '', km(p.metres))); const bar = r.top[0].metres ? Math.round(100 * p.metres / r.top[0].metres) : 0; li.style.setProperty('--p', bar + '%'); return li; }));
     if (!all && r.top.length < 2) $('rows').append(el('li', 'none', 'Ajoute des amis pour vous comparer.'));
@@ -132,7 +133,7 @@ export async function openRanking() {
 
 /* Amis */
 export async function loadFriends() { S.friends = await ask('friends'); return S.friends; }
-export async function openFriends() { open('friends'); note('friendNote'); await paintFriends(); }
+export async function openFriends(add) { $('friends').classList.toggle('add', add === true); $('ft').textContent = add === true ? 'Ajouter un ami' : 'Mes amis'; open('friends'); note('friendNote'); await paintFriends(); }
 async function paintFriends() {
   try {
     await loadFriends(); $('friendCode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '';
@@ -149,9 +150,54 @@ async function paintFriends() {
     refresh();
   } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); }
 }
-async function answer(f, what) { try { await ask('friends', { code: f.code, what }); } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); } paintFriends(); }
+async function answer(f, what) { try { await ask('friends', { code: f.code, what }); } catch (e) { note('friendNote', FAIL[e.why] ?? FAIL.error); note('hubNote', FAIL[e.why] ?? FAIL.error); } if ($('friends').open) paintFriends(); else refresh(); hub(true); }
 const ASKED = { sent: 'Demande envoyée. Vous pourrez vous écrire dès qu’elle est acceptée.', ok: 'Vous êtes amis !', code: 'Aucun compte avec ce code. Vérifie les sept caractères.', self: 'C’est ton propre code.', blocked: 'Tu as bloqué cette personne. Débloque-la d’abord dans Menu, Respect et vie privée.', full: 'Ta liste d’amis est pleine.' };
 export async function addFriend(code) { try { const r = await ask('friends', { code }); await loadFriends().catch(() => {}); return simulated ? 'Dans la démo, on ne peut pas ajouter d’amis.' : ASKED[r.why] ?? FAIL.error; } catch (e) { return FAIL[e.why] ?? FAIL.error; } }
+
+/* Onglet Amis : le podium, puis une ligne par personne. Ce qui attend une réponse passe devant, puis les plus récents. */
+let wide = null, stood = '', invites = [], turnHub = 0; // wide : null tant que la personne n'a pas choisi
+const shownHub = () => !$('p-amis').hidden && !$('drive').hidden;
+const ago = t => { const d = new Date(t), n = new Date(), day = Math.round((new Date(n).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return !day ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : day === 1 ? 'hier' : day < 7 ? d.toLocaleDateString('fr-FR', { weekday: 'long' }) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+export function invited(l, see) { invites = l.map(o => ({ o, see })); if (shownHub()) paintTalks(); }
+export async function hub(again) {
+  if (!shownHub()) return; const mine = ++turnHub; if (!again) stood = '';
+  if (!simulated && !S.key) { paintSteps(null); paintTalks(); return; } // regarder l'onglet ne crée pas de compte
+  if (S.friends.length) paintTalks();
+  const [r] = await Promise.all([ask('ranking').catch(() => null), loadFriends().then(() => note('hubNote'), e => note('hubNote', FAIL[e.why] ?? FAIL.error))]);
+  if (mine !== turnHub || !shownHub()) return; if (r) paintSteps(r); paintTalks();
+}
+let rankings = null;
+function paintSteps(r) {
+  rankings = r; const near = r ? among(r) : { top: [], total: 0, rank: null }, far = wide ?? near.top.length < 2, v = far && r ? r : near;
+  for (const b of $('hubScope').children) b.setAttribute('aria-pressed', (b.value === 'tous') === far);
+  const me = v.rank, look = JSON.stringify([far, v.top.slice(0, 3).map(p => [p.name, p.skin, p.metres, p.photo]), S.me.skin, S.account?.photo]);
+  const line = $('hubMine'); line.replaceChildren(el('span', '', !r ? 'Roule avec tes amis pour entrer au classement.' : me ? `Tu es ${me}${me === 1 ? 'er' : 'e'} sur ${v.total}, avec ${km(r.metres)}` : S.me.shown === false ? 'Tu as choisi de ne pas apparaître.' : `${km(r.metres)} parcourus. Le classement commence à 1 km.`), el('b', '', 'Tout voir'));
+  if (look === stood) return; stood = look; // l'animation ne rejoue pas à chaque relecture
+  const box = $('hubSteps');
+  box.replaceChildren(...[1, 0, 2].map(i => {
+    const p = v.top[i], d = el('div', `step s${i + 1}${p ? '' : ' empty'}${p?.me ? ' me' : ''}`), top = el('span', 'on'), n = el('small', '', p ? km(p.metres) : '');
+    top.append(p ? avatar({ ...p, ...(p.me && myFace()) }) : el('span', 'dot', '?'));
+    if (!i && p) { const c = el('span', 'crown'); c.innerHTML = '<svg viewBox="0 0 48 34" aria-hidden="true"><path d="M5 30 2 8l12 9L24 2l10 15 12-9-3 22z" fill="#ffc94d" stroke="#fff3c4" stroke-width="2.5" stroke-linejoin="round"/><path d="M6 30h36" stroke="#d98a1c" stroke-width="4" stroke-linecap="round"/></svg>'; top.append(c, ...[0, 1, 2, 3, 4, 5].map(k => { const s = el('i', 'spark'); s.style.setProperty('--k', k); return s; })); }
+    d.append(top, el('b', '', p ? (p.me ? 'Toi' : p.name) : 'Libre'), n, el('i', 'block', i + 1)); if (p) count(n, p.metres, i); return d;
+  }));
+}
+// Les kilomètres montent jusqu'à leur valeur pendant que les marches se lèvent.
+function count(e, to, i) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const from = performance.now() + 150 * (2 - i), ms = 900; e.setAttribute('aria-label', km(to));
+  const go = t => { const x = Math.min(1, Math.max(0, (t - from) / ms)); e.textContent = km(to * (1 - (1 - x) ** 3)); if (x < 1 && e.isConnected) requestAnimationFrame(go); else e.textContent = km(to); }; requestAnimationFrame(go);
+}
+function paintTalks() {
+  const row = (face, name, say, t, act, n) => { const li = el('li', n ? 'new' : ''), w = el('span', 'say3', ''), b = button([face, w], act, 'who'); w.append(el('b', '', name), el('small', '', say)); const e = el('span', 'end'); if (t) e.append(el('time', '', ago(t))); if (n) { const c = el('i', 'count', n > 9 ? '9+' : n); c.setAttribute('aria-label', `${n} non lu${n > 1 ? 's' : ''}`); e.append(c); } b.append(e); li.append(b); return li; };
+  const asks = S.friends.filter(f => f.state === 'asked').sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map(f => {
+    const li = el('li', 'ask new'), w = el('span', 'say3', ''); w.append(el('b', '', f.name), el('small', '', 'veut être ton ami')); const e = el('span', 'end'); if (f.at) e.append(el('time', '', ago(f.at)));
+    const two = el('div', 'two'); two.append(button('Accepter', () => answer(f, 'yes'), 'yes'), button('Refuser', () => answer(f, 'no'))); li.append(avatar(f), w, e, two); return li;
+  });
+  const calls = invites.map(({ o, see }) => { const li = row(avatar({ name: o.host, skin: o.skin ?? 0 }), o.title, o.me === 'ask' ? 'La sortie a changé : tu viens toujours ?' : `${o.host} t’invite à une sortie`, 0, () => see(o.id)); li.classList.add('new', 'call'); return li; });
+  const talks = S.friends.filter(f => f.state === 'ok').sort((a, b) => (b.last ?? 0) - (a.last ?? 0) || a.name.localeCompare(b.name)).map(f => row(avatar(f), f.name, f.said ? (f.mine ? 'Toi : ' : '') + f.said : 'Écris-lui le premier message', f.last, () => openChat(f), f.fresh));
+  const sent = S.friends.filter(f => f.state === 'sent').map(f => { const li = el('li', 'sent'), w = el('span', 'say3', ''); w.append(el('b', '', f.name), el('small', '', 'Demande envoyée')); li.append(avatar(f), w, button('Annuler', () => answer(f, 'no'))); return li; });
+  const l = [...asks, ...calls, ...talks, ...sent]; if (!asks.length && !talks.length && !sent.length) l.push(el('li', 'none', 'Ajoute un ami : vos messages s’afficheront ici.'));
+  $('hubList').classList.toggle('still', !!$('hubList').firstChild); $('hubList').replaceChildren(...l); // l'entrée ne s'anime qu'une fois
+}
 
 /* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
 let chat = null, poll;
@@ -186,7 +232,7 @@ export function groupReset(list = [], me) { const had = new Set(S.group.map(n =>
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; const was = [S.fresh.trips, S.fresh.off].join(); S.fresh = r.fresh; badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
+  try { const r = await ask('me'); if (!simulated) S.account = r.me; const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
 }
 // Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
 addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
@@ -239,5 +285,8 @@ $('write').addEventListener('submit', async e => {
   if (c.group) { if (!hooks.group(t)) { $('text').value = t; note('chatNote', 'Pas de réseau, rien n’est parti.'); } return; }
   try { const n = await ask('talk', { with: c.code, text: t }); if (c === chat && !c.ids.has(n.id)) { c.ids.add(n.id); line(n); note('chatNote', ''); } } catch (x) { if (c === chat) { $('text').value = t; note('chatNote', x.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[x.why] ?? 'Pas parti. Vérifie ta connexion.'); } }
 });
-$('chatbox').addEventListener('close', () => { chat = null; clearTimeout(poll); if ($('friends').open) paintFriends(); else refresh(); });
-for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => ({ profile: openProfile, ranking: openRanking, friends: openFriends, group: () => openChat(null) })[b.dataset.open]());
+$('chatbox').addEventListener('close', () => { chat = null; clearTimeout(poll); if ($('friends').open) paintFriends(); else refresh(); hub(true); });
+$('friends').addEventListener('close', () => hub(true));
+$('hubAdd').addEventListener('click', () => openFriends(true)); $('hubMine').addEventListener('click', () => openRanking($('hubScope').lastElementChild.getAttribute('aria-pressed') === 'true'));
+for (const b of $('hubScope').children) b.addEventListener('click', () => { wide = b.value === 'tous'; paintSteps(rankings); });
+for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => ({ profile: openProfile, ranking: () => openRanking(), friends: () => openFriends(), group: () => openChat(null) })[b.dataset.open]());

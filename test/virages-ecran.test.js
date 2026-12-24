@@ -29,7 +29,7 @@ test('conduite simulée : virage redit après un tour, contresens, hors réseau,
     await drive([0, 990], [0, 1050], [-50, 1050], [-50, 700], [0, 700]); assert.equal(turn(await voix()), 0, 'on s’en éloigne : rien'); await drive([0, 700], [0, 990]); assert.equal(turn(await voix()), 2, 'redit au second passage');
     sent.length = 0; await drive([0, 900], [0, 700]); await until(() => window.voix.some(t => /cours de calcul/.test(t))); assert.equal(sent.length, 1, 'contresens'); await voix();
     // Réseau coupé, loin du tracé : un fait à l'écran, une seule phrase ; retour sur la route : le texte d'avant.
-    await p.evaluate(() => { window.WebSocket = class { readyState = 3; constructor() { setTimeout(() => this.onclose?.({})); } close() {} send() {} }; }); g.members.get(g.lead).ws.terminate(); await until(() => /Ton guidage continue/.test(document.getElementById('warn').textContent));
+    await p.evaluate(() => { window.WebSocket = class { readyState = 3; constructor() { setTimeout(() => this.onclose?.({})); } close() {} send() {} }; }); for (let i = 0; i < 100 && !g.members.get(g.lead).ws; i++) await nap(50); /* l'horloge accélérée a pu lancer une reconnexion */ g.members.get(g.lead).ws.terminate(); await until(() => /Ton guidage continue/.test(document.getElementById('warn').textContent));
     await drive([0, 700], [-600, 700]); assert.match(await shown('warn'), /Ta route est à 600 m, suis les panneaux/); assert.equal((await voix()).filter(t => /réseau/.test(t)).length, 1);
     await drive([-300, 700], [0, 700]); assert.match(await shown('warn'), /Ton guidage continue/);
     // Le but est à 210 m du bout de la route : arrivé quand on s'y gare, et pas avant.

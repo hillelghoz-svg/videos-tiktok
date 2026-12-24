@@ -23,7 +23,7 @@ import { micHelp, placeHelp, placeAnswer } from './position.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Announcements } from './annonces.js';
 import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
-import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask } from './social.js';
+import { S, start as social, avatar, myFace, rename, ensure, addFriend, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub } from './social.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, answer, rebaptize, fitName } from './assistant.js';
 
@@ -1348,7 +1348,7 @@ function show(to, dragged) {
   $('drive').classList.toggle('paged', to !== 'carte');
   for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'p-' + to;
   mark(to);
-  if (to === 'lieux') paintPlaces();
+  if (to === 'lieux') paintPlaces(); if (to === 'amis' && moved) hub();
   if (to !== 'carte' && moved) { if (!dragged && !calm.matches) $('p-' + to).animate([{ transform: `translateX(${Math.sign(way) * 60}px)`, opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' }); $('p-' + to).scrollTop = 0; $('t-' + to).focus({ preventScroll: true }); }
   if (state) paint();
 }

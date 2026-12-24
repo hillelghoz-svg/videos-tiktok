@@ -1,5 +1,5 @@
 // Sorties prévues : on propose un jour et un lieu, les amis répondent, et le jour venu le convoi s'ouvre en un appui.
-import { ask, avatar, S, FAIL, loadFriends, refresh } from './social.js';
+import { ask, avatar, S, FAIL, loadFriends, refresh, invited } from './social.js';
 import { openFlag } from './respect.js';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +25,7 @@ export async function paintOutings() {
     t.append(el('b', '', o.title), el('small', '', o.cancelled ? 'Annulée' : o.slots ? o.at < Date.now() ? 'Créneaux passés' : 'Quel jour te va ?' : o.me === 'ask' ? 'A changé : tu viens toujours ?' : o.me === 'invited' ? `${o.host} t’invite, ${hour(o.at)}` : `${hour(o.at)}, ${o.place}`));
     const who = el('span', 'who3'); who.append(...(o.people ?? []).slice(0, 3).map(p => avatar(p))); b.append(d, t, who); return b;
   }));
-  tell(l);
+  invited(l.filter(o => !o.cancelled && !o.own && ['invited', 'ask'].includes(o.me)), openOuting); tell(l);
 }
 // Une sortie annulée se dit une fois à ceux qui devaient venir. Tant que la carte n'est pas là, on attend.
 const TOLD = 'annulees', told = () => { try { return JSON.parse(localStorage.getItem(TOLD)) ?? []; } catch { return []; } };

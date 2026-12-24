@@ -31,10 +31,11 @@ for (const [kind, make] of Object.entries(bases)) {
     assert.equal((await api('friends', a.key, { code: 'ZZZZZZZ' })).body.why, 'code'); assert.equal((await api('friends', a.key, { code: a.me.code })).body.why, 'self');
     assert.equal((await api('friends', a.key, { code: b.me.code.toLowerCase() })).body.why, 'sent');
     assert.equal((await api('friends', a.key, { code: b.me.code, what: 'yes' })).body.ok, false, 'on ne peut pas accepter sa propre demande');
-    assert.deepEqual((await api('me', b.key)).body.fresh, { notes: 0, asks: 1 });
+    assert.deepEqual((await api('me', b.key)).body.fresh, { notes: 0, asks: 1 }); { const f = (await api('friends', b.key)).body[0]; assert.ok(f.at > Date.now() - 60_000 && !('said' in f), 'une demande porte sa date, sans message'); }
     assert.equal((await api('friends', b.key, { code: a.me.code, what: 'yes' })).body.ok, true);
     assert.equal((await api('talk', a.key, { with: b.me.code, text: "  salut l'ami 😀 " })).body.text, "salut l'ami 😀");
     assert.equal((await api('me', b.key)).body.fresh.notes, 1); assert.equal((await api('friends', b.key)).body[0].fresh, 1);
+    const [fa, fb] = [(await api('friends', a.key)).body[0], (await api('friends', b.key)).body[0]]; assert.deepEqual([fa.said, fa.mine, fb.said, fb.mine], ["salut l'ami 😀", true, "salut l'ami 😀", undefined], 'dernier message dans la liste');
     const l = (await api('talk?with=' + a.me.code, b.key)).body; assert.deepEqual([l.length, l[0].mine, l[0].text], [1, false, "salut l'ami 😀"]);
     assert.equal((await api('me', b.key)).body.fresh.notes, 0); assert.equal((await api('talk?with=' + a.me.code, c.key)).status, 403);
     await api('friends', b.key, { code: a.me.code, what: 'no' });
