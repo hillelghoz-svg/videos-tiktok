@@ -46,10 +46,10 @@ for (const [kind, make] of Object.entries(bases)) {
   });
   run('garage du compte : les virées suffisent, sans vidéo', {}, async ({ api, sign, db }) => {
     const a = await sign('Ana'); assert.deepEqual((await api('me', a.key)).body.garage, { virees: 0, vues: {}, jour: 0 });
-    assert.equal((await api('infos')).body.pub, false); assert.equal((await api('pub/billet', a.key, { model: 'furie' })).status, 404); assert.equal((await api(call('x'))).status, 404);
+    assert.equal((await api('health')).body.pub, undefined); assert.equal((await api('pub/billet', a.key, { model: 'furie' })).status, 404); assert.equal((await api(call('x'))).status, 404);
   });
   run('vidéo : seul l’appel signé de Google compte, une seule fois', { ads: { block: '1234567890', load: async () => ({ keys: [{ keyId: 77, pem: PEM }] }) } }, async ({ api, sign, db, join }) => {
-    const a = await sign('Ana'), g = async () => (await api('me', a.key)).body.garage, ticket = async m => (await api('pub/billet', a.key, { model: m })).body?.billet; assert.equal((await api('infos')).body.pub, true);
+    const a = await sign('Ana'), g = async () => (await api('me', a.key)).body.garage, ticket = async m => (await api('pub/billet', a.key, { model: m })).body?.billet; assert.equal((await api('health')).body.pub, true);
     assert.equal((await api('pub/billet', null, { model: 'furie' })).status, 401); assert.equal((await api('pub/billet', a.key, { model: 'quartier' })).status, 400); assert.equal((await api('pub/billet', a.key, { model: 'zzz' })).status, 400);
     const t = await ticket('furie'); assert.match(t, /^[\w-]{30,}$/); await g();
     assert.equal((await api(call(t, { key: evil.privateKey }))).status, 403); assert.equal((await api(call(t).replace('reward_amount=1', 'reward_amount=9'))).status, 403); assert.equal((await api(call(t, { unit: '999' }))).status, 400); assert.equal((await api(call(t, { id: '5' }))).status, 503); assert.equal((await api('pub/ssv?x=1')).status, 400);

@@ -113,7 +113,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/.well-known/assetlinks.json') { const l = assetlinks(); return l ? res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' }).end(l) : res.writeHead(404).end(); }
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${ads.on ? `,"pub":true` : ``}${HOME && `,"home":"${HOME}"`}}`);
       // Ce que les pages publiques ne peuvent pas deviner : elles n'affirment que ce qui est vrai de ce serveur-là.
-      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, pub: ads.on, reports: desk.on, version: (await kept())?.version?.slice(0, 6), old: !!from }));
+      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, version: (await kept())?.version?.slice(0, 6), old: !!from }));
       if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody).finally(account.stale) : res.writeHead(403).end();
       if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
       // Un problème, une idée : sans compte, sans position ni prénom. Lu sur la page de modération, donc seulement si elle est ouverte.
