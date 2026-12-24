@@ -44,7 +44,7 @@ test('ouverture : hors ligne, réseau muet, nouvelle version, mise en ligne en c
     // Mise en ligne en cours : un fichier d'une autre version arrive. La copie est refusée en entier, l'ancienne reste.
     await new Promise(r => setTimeout(r, 1100)); appendFileSync(join(dir, 'public/app.js'), 'window.release = 3;\n'); await new Promise(r => setTimeout(r, 1100));
     mixed = true; // la page d'abord, la copie ensuite
-    p = await visit(); await p.waitForTimeout(2500); assert.ok(asked > 1); assert.deepEqual((await copies(p)).v, ['version-' + two.version]); await p.close();
+    p = await visit(); for (let i = 0; i < 100 && (asked < 2 || (await copies(p)).v.length > 1 || i < 15); i++) await p.waitForTimeout(100); assert.ok(asked > 1); assert.deepEqual((await copies(p)).v, ['version-' + two.version]); await p.close();
     hush(true); p = await visit(); assert.equal(await p.evaluate(() => window.release), 2, 'copie entière de la version 2'); await p.close(); hush(false);
     mixed = false; p = await visit(); assert.equal(await p.evaluate(() => window.release), 3); await ready(p, (await now()).version);
     assert.deepEqual(errors, []);

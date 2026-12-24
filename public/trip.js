@@ -85,7 +85,7 @@ export async function poster(t, photo) { // photo : image choisie par la personn
   x.fillStyle = '#0d1022'; x.fillRect(0, 0, W, H);
   // Case du haut : le tracé sur fond de coucher de soleil
   x.save(); x.beginPath(); [[0, 0], [W, 0], [W, 1010], [0, 1130]].forEach(([a, b]) => x.lineTo(a, b)); x.clip();
-  const back = photo ?? new Image(), name = new Image(); if (!photo) back.src = 'img/decor.webp'; name.src = 'img/nom.webp?v=1'; await Promise.all([back, name].map(i => i.decode().catch(() => {})));
+  const back = photo ?? new Image(), name = new Image(); if (!photo) back.src = 'img/decor.webp?v=1'; name.src = 'img/nom.webp?v=1'; await Promise.all([back, name].map(i => i.decode().catch(() => {})));
   if (back.naturalWidth) { const s = Math.max(W / back.naturalWidth, 1130 / back.naturalHeight), h = back.naturalHeight * s; x.drawImage(back, (W - back.naturalWidth * s) / 2, (1130 - h) * .5, back.naturalWidth * s, h); }
   x.fillStyle = photo ? grad(0, 1130, '#0d102240', '#0d102233', '#0d1022ee') : grad(0, 1130, '#0d1022aa', '#0d102255', '#0d1022dd'); x.fillRect(0, 0, W, 1130);
   const pts = trimmed(t.pts, 500), k = Math.cos((pts[0]?.[1] ?? 45) * Math.PI / 180), P = pts.map(([a, b]) => [a * k, -b]);
