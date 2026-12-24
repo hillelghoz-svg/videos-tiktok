@@ -10,6 +10,7 @@ import * as maps from './geo.js';
 import { openStore, SKINS } from './store.js';
 import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
+import { chatFor, cut, live, moderation, muted, setMute } from './respect.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
@@ -33,9 +34,11 @@ const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heur
 
 // NEON_URL remplace DATABASE_URL après avoir tout copié. On accepte la commande « psql '…' » que Neon propose de copier.
 const NEON = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(process.env.NEON_URL ?? '')?.[0];
+// CONTACT : adresse publique des pages confidentialité, règles et suppression. Vide : les pages disent qu'elle n'est pas encore en place.
+const CONTACT = /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.exec((process.env.CONTACT ?? '').trim())?.[0] ?? '';
 // ADRESSE : la nouvelle adresse de l'application, que l'ancienne propose à ses habitués (public/arrive.js).
 const HOME = /^https:\/\/[a-z0-9.-]+$/.exec(process.env.ADRESSE ?? '')?.[0] ?? '';
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, ia = copilot() } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 20, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, posMs = POS_MS, groupMs = GROUP_MS, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, saveMs = 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim() } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
@@ -48,7 +51,16 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     return opened;
   };
   store();
-  const account = accounts(store, tooMany, id => { const p = driving.get(id); if (p) { Object.assign(p, { account: null, uid: null, photo: null }); driving.delete(id); } });
+  // Compte supprimé (ou, avec `face`, prénom et photo retirés) : plus rien de lui ne doit rester dans les groupes ouverts.
+  const gone = (id, face) => {
+    for (const g of groups.values()) {
+      if (!face) { g.chat = g.chat.filter(l => l.who !== id && g.members.get(l.by)?.account !== id); g.mutes?.delete(id); }
+      for (const p of g.members.values()) if (p.account === id) { Object.assign(p, face ? { name: 'Anonyme', photo: null } : { account: null, uid: null, photo: null, blocks: null }); g.dirty = true; }
+    }
+    if (!face) driving.delete(id);
+  };
+  const respect = live(store, groups), desk = moderation(store, modKey, tooMany, gone);
+  const account = accounts(store, tooMany, gone, respect.changed);
   const driving = new Map(); // compte -> personne : un seul trajet compté à la fois
 
   const http = createServer(async (req, res) => {
@@ -58,6 +70,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // L'ancienne adresse ne doit plus pouvoir être installée sur un téléphone.
       if (path === '/manifest.webmanifest' && HOME && /\.onrender\.com$/.test(req.headers.host ?? '')) return res.writeHead(404).end();
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${HOME && `,"home":"${HOME}"`}}`);
+      // Ce que les pages publiques ne peuvent pas deviner : elles n'affirment que ce qui est vrai de ce serveur-là.
+      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, ia: ia.on, reports: desk.on, old: !!from }));
+      if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody) : res.writeHead(403).end();
+      if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
         if (q.length < 3) return json(200, []);
@@ -72,7 +88,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         try { return json(200, await ia.answer(await readBody(req, 6000))); } catch (e) { console.error('ia', e.message); return json(502, { why: 'panne' }); }
       }
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
-      const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : path));
+      const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation)$/.test(path) ? path + '.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       const body = await readFile(file);
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache' }).end(body);
@@ -100,20 +116,21 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       ws.ping();
     }, 15_000);
     const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
-    const enter = (g, m) => {
+    const history = (g, p) => { const list = chatFor(g, p); if (list.length) p.ws?.readyState === 1 && p.ws.send(JSON.stringify({ t: 'chats', list })); };
+    const enter = (g, m, later) => { // later : son compte n'est pas encore lu, donc on ne sait pas encore qui est bloqué
       if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
       group = g; me = m; m.ws = ws; m.left = null;
       send({ t: 'in', code: g.code, id: m.id, token: m.token });
       send({ t: 'route', route: g.route }); // même vide : l'ancien tracé a pu être retiré pendant une coupure
       if (g.talkers.size) send(speaking(g));
-      if (g.chat.length) send({ t: 'chats', list: g.chat });
+      if (!later) history(g, m); respect.notify(g, m);
       if (g.thanks.size) send(podium(g));
       broadcast(g);
     };
 
     // Relie la personne à son compte : avatar, photo et kilomètres.
-    const link = async (p, key, left = 20) => {
-      if (typeof key !== 'string') return;
+    const link = async (p, key, left = 20, fresh) => {
+      const g = group; if (typeof key !== 'string') return;
       p.key = key; clearTimeout(p.again);
       try {
         const s = await store(); if (!s) throw new Error('indisponible');
@@ -121,7 +138,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code });
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
         if (p === me) group.dirty = true;
-      } catch (e) { console.error('compte', e.message); if (left && p.ws) { p.again = setTimeout(() => p.ws && link(p, key, left - 1), 20_000); p.again.unref(); } } // la base peut revenir en route
+        await respect.linked(s, g, p);
+      } catch (e) { console.error('compte', e.message); if (left && p.ws) { p.again = setTimeout(() => p.ws && link(p, key, left - 1), 20_000); p.again.unref(); } } finally { if (fresh) history(g, p); } // la base peut revenir en route
     };
     ws.on('pong', () => { alive = true; });
     ws.on('close', () => {
@@ -135,20 +153,20 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me || me.ws !== ws) return;
       const t = group.talkers.get(me.id);
       if (!t) return salon(raw);
-      if (raw.length > 8192 || --sound < 0 || Date.now() > t.until) return;
+      if (raw.length > 8192 || --sound < 0 || Date.now() > t.until || muted(group, me)) return;
       t.heard = Date.now();
       const out = Buffer.concat([Buffer.of(t.slot), raw]);
-      for (const p of group.members.values()) if (p !== me && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
+      for (const p of group.members.values()) if (p !== me && !cut(me, p) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
     // Salon : la voix ne va qu'à ceux qui y sont, et pas à ceux qui ont coupé cette personne.
     function salon(raw) {
       const now = Date.now(), on = group.air ??= new Map();
-      if (!me.salon?.mic || raw.length > 1200 || --sound < 0) return;
+      if (!me.salon?.mic || muted(group, me) || raw.length > 1200 || --sound < 0) return;
       for (const [id, at] of on) if (now - at > 700) on.delete(id);
       if (!on.has(me.id) && on.size >= MAX_VOICES) return;
       on.set(me.id, now);
       const out = Buffer.concat([Buffer.of(me.salon.slot), raw]);
-      for (const p of group.members.values()) if (p !== me && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
+      for (const p of group.members.values()) if (p !== me && !cut(me, p) && p.salon && !p.salon.deaf.has(me.id) && p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536) p.ws.send(out, { binary: true });
     }
     function read(raw) {
       if (raw.length > 2048) return;
@@ -173,8 +191,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         // Seuls les codes faux comptent, mais une fois freiné, même un bon code est refusé.
         if ((tries.get(who)?.until > Date.now() ? tries.get(who).n : 0) >= joinsPerMinute) return send({ t: 'no', why: 'slow' });
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
+        if (g.closed) return send({ t: 'no', why: 'closed' });
         if (g.members.size >= MAX_MEMBERS) return send({ t: 'no', why: 'full' });
-        const p = person(g, m); enter(g, p); return void link(p, m.key);
+        const p = person(g, m), linking = typeof m.key === 'string'; enter(g, p, linking); return void link(p, m.key, 20, linking);
       }
       if (!me || me.ws !== ws) return;
       if (m.t === 'pos' && inRange(m.lat, 85) && inRange(m.lon, 180)) {
@@ -193,11 +212,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.limit = m.limit;
         broadcast(group);
       } else if (m.t === 'say' && QUICK.includes(m.k)) {
-        tell(group, { t: 'said', id: me.id, k: m.k }, me);
+        tell(group, { t: 'said', id: me.id, k: m.k }, me, me);
       } else if (m.t === 'chat') {
         const body = clean(m.text, 300); if (!body) return;
         const line = { id: randomUUID().slice(0, 8), by: me.id, name: me.name, text: body, at: Date.now() };
-        group.chat = [...group.chat.slice(-49), line]; tell(group, { t: 'chat', ...line });
+        group.chat = [...group.chat.slice(-49), { ...line, who: me.account }]; tell(group, { t: 'chat', ...line }, null, me);
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
         // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
@@ -249,7 +268,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
       } else if (m.t === 'rejoin') { rejoin(me, group, send);
-      } else if (m.t === 'thank' && THANKS.includes(m.k) && m.id !== me.id && group.members.has(m.id)) {
+      } else if (m.t === 'thank' && THANKS.includes(m.k) && m.id !== me.id && group.members.has(m.id) && !cut(me, group.members.get(m.id))) {
         // Un remerciement de chaque sorte par personne ; le nom est gardé pour ceux qui partent avant la fin.
         const to = group.members.get(m.id);
         group.thanks.set(me.id + m.k, { k: m.k, id: to.id, name: to.name, skin: to.skin });
@@ -257,6 +276,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       } else if (m.t === 'talk') {
         const now = Date.now(), all = group.talkers, t = all.get(me.id);
         if (m.on !== true) hush(group, me.id);
+        else if (muted(group, me)) send({ t: 'muted' });
         else if (t && now < t.until) t.heard = now; // déjà la parole : on ne rallonge pas
         else if (!t && all.size >= MAX_TALKERS) send({ t: 'busy' });
         else { const used = [...all.values()].map(x => x.slot); let slot = t?.slot ?? 0; if (!t) while (used.includes(slot)) slot++; all.set(me.id, { slot, heard: now, until: now + talkMs }); tell(group, speaking(group)); }
@@ -264,6 +284,17 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const used = [...group.members.values()].map(p => p.salon?.slot), was = me.salon; let slot = was?.slot ?? SALON; if (!was) while (used.includes(slot)) slot++;
         me.salon = m.on === true ? { slot, mic: m.mic === true, deaf: new Set(Array.isArray(m.deaf) ? m.deaf.slice(0, MAX_MEMBERS).filter(x => typeof x === 'string') : []) } : null;
         if (!!was !== !!me.salon || was?.mic !== me.salon?.mic) broadcast(group);
+      } else if (m.t === 'block' && m.id !== me.id && group.members.has(m.id)) {
+        if (tooMany('b' + who, 60)) return send({ t: 'blocked', slow: true });
+        respect.block(group, me, group.members.get(m.id), m.on !== false);
+      } else if (m.t === 'report') {
+        if (tooMany('r' + (me.account ?? who), 10, 3600_000) || tooMany('rr' + who, 40, 3600_000)) return send({ t: 'reported', ok: false, slow: true });
+        respect.report(group, me, m);
+      } else if (m.t === 'close' && me.id === group.lead) { // plus personne n'entre avec le code ; ceux qui y sont peuvent revenir
+        group.closed = m.on !== false; broadcast(group);
+      } else if (m.t === 'mute' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) {
+        const p = group.members.get(m.id); setMute(group, p, m.on !== false); if (muted(group, p)) hush(group, p.id);
+        broadcast(group);
       } else if (m.t === 'leave') {
         const g = group, id = me.id;
         me = group = null;
@@ -282,9 +313,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
   });
 
-  function tell(g, m, except) {
+  function tell(g, m, except, from) { // from : l'auteur, que ceux qui le bloquent (ou qu'il bloque) n'entendent pas
     const s = JSON.stringify(m);
-    for (const p of g.members.values()) if (p !== except && p.ws?.readyState === 1) p.ws.send(s);
+    for (const p of g.members.values()) if (p !== except && !(from && cut(from, p)) && p.ws?.readyState === 1) p.ws.send(s);
   }
   // Libère la parole quand celui qui la tenait s'en va.
   function hush(g, id) { if (g.talkers.delete(id)) tell(g, speaking(g)); }
@@ -353,9 +384,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function broadcast(g) {
     g.dirty = false;
     const now = Date.now();
-    for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = null;
-    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic ? 2 : 1, slot: p.salon.slot }) }));
-    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, members });
+    for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
+    const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(p.sos && { sos: p.sos }), ...p.pos, age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
+    const msg = JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), meet: g.meet, dest: g.dest, ...(g.fails >= 3 && !g.route && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, members });
     for (const p of g.members.values()) if (p.ws?.readyState === 1) p.ws.bufferedAmount > 262144 ? p.ws.terminate() : p.ws.send(msg);
   }
 
