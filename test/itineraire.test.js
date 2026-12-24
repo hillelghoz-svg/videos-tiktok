@@ -60,7 +60,7 @@ test('adresses : deux villes voisines, l’étranger d’abord quand on y est, l
   const f = (city, lat, score = .9, name = '10 Rue Pasteur') => ({ geometry: { coordinates: [2.25, lat] }, properties: { name, postcode: '9', city, score } }), w = (display_name, lat, importance = .1) => ({ name: '', display_name, lat, lon: 4.35, importance });
   let here = [f('Argenteuil', 48.95), f('Colombes', 48.92)], away = [w('10, Rue Pasteur, Colombes, Hauts-de-Seine, France', 48.9)], town = true;
   await faked(u => (/nominatim/.test(u.host) ? away : /reverse/.test(u.pathname) ? { features: town ? [{ properties: { citycode: '1' } }] : [] } : { features: here }), async () => {
-    assert.deepEqual((await search('10 rue pasteur', 48.9, 2.2)).slice(0, 2).map(r => r.where), ['9 Argenteuil', '9 Colombes']);
+    assert.deepEqual((await search('10 rue pasteur', 48.9, 2.2)).slice(0, 2).map(r => r.where), ['9 Colombes', '9 Argenteuil']);
     here = Array.from({ length: 12 }, (_, i) => f('Ville ' + i, 43 + i / 5)); away = [w('23, Corso Francia, Turin, Piémont, Italie', 45), w('24, Corso Francia, Turin, Piémont, Italie', 45.1)];
     const l = await search('corso francia', 48.9, 2.2); assert.equal(l.length, 8); assert.deepEqual(l.slice(6).map(r => r.name + ' ' + r.where), ['23 Corso Francia Turin, Piémont, Italie', '24 Corso Francia Turin, Piémont, Italie']);
     town = false; assert.equal((await search('rue neuve', 50.8, 4.3))[0].name, '23 Corso Francia', 'hors de France');

@@ -83,7 +83,7 @@ class Page {
     private void enPanne() { if (prete) return; panne = true; if (ecran != null) ecran.panne(true); }
     private String adresse() { return SITE + (reprise ? "?reprise=1" : "") + (lien == null ? "" : lien); }
     /** Les très grandes polices restent agrandies, sans faire déborder la carte. */
-    void police() { if (web != null) web.getSettings().setTextZoom(Math.min(130, Math.round(100 * c.getResources().getConfiguration().fontScale))); }
+    void police() { if (web != null) web.getSettings().setTextZoom(Math.min(mini ? 100 : 130, Math.round(100 * c.getResources().getConfiguration().fontScale))); }
 
     /* La fenêtre vient et repart ; la page reste. */
     void accroche(MainActivity a, ViewGroup boite) {
@@ -95,7 +95,7 @@ class Page {
         if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web); enveloppe.setBaseContext(c);
     }
     void surFond(boolean on) { if (fond == on) return; fond = on; if (on) veille.arrete(null); envoie("fond", "on", on); if (!on) { c.getSystemService(NotificationManager.class).cancel(RouteService.ALERTE); droits(); musique.etat(); if (panne) recharge(); if (veutGps && situe()) { if (RouteService.marche()) RouteService.reprends(); else suis(); } } }
-    void surMini(boolean on) { if (mini == on) return; mini = on; envoie("mini", "on", on); }
+    void surMini(boolean on) { if (mini == on) return; mini = on; police(); envoie("mini", "on", on); }
     void recharge() { panne = false; if (ecran != null) ecran.panne(false); web.loadUrl(adresse()); main.removeCallbacks(muette); main.postDelayed(muette, 25_000); }
     void ouvre(Uri u) {
         String f = u == null ? null : u.getEncodedFragment(); if (f == null || f.isEmpty() || f.length() > 200) return; lien = "#" + f;
@@ -230,7 +230,7 @@ class Page {
     private class Chrome extends WebChromeClient {
         @Override public void onPermissionRequest(PermissionRequest r) {
             String[] veut = r.getResources(); if (!chezNous(r.getOrigin()) || veut.length != 1 || !veut[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { r.deny(); return; }
-            Runnable f = () -> { if (a(Manifest.permission.RECORD_AUDIO)) { micro = true; RouteService.rafraichis(c); r.grant(veut); } else r.deny(); };
+            Runnable f = () -> { if (a(Manifest.permission.RECORD_AUDIO)) { micro = true; RouteService.rafraichis(c); veille.arrete(() -> r.grant(veut)); } else r.deny(); };
             if (a(Manifest.permission.RECORD_AUDIO)) f.run(); else demande("micro", new String[]{Manifest.permission.RECORD_AUDIO}, f);
         }
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> r, FileChooserParams p) { choisis(r, p.createIntent()); return true; }

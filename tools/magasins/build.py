@@ -29,11 +29,20 @@ def chain(k):
         if not m: return None
         k=k[m.end():]
 KIND=[('F',re.compile('gas_station|fueling_station')),('P',re.compile('pharmacy')),('B',re.compile('bakery')),('S',re.compile('supermarket|grocery'))]
+MIE=re.compile(r'\b(boulang\w*|fournil|patisserie|maison du pain|aux? pains?)\b'); MANGE=re.compile('casual_eatery|food_and_beverage_store|bakery|restaurant|cafe|coffee|food_and_drink')
+PAIN=set(map(plain,"Paul|Marie Blachère|Ange|Boulangerie Ange|La Mie Câline|Banette|Boulangerie Louise|Louise|Brioche Dorée|Feuillette|Firmin".split('|')))
+AUTO=set(map(plain,"Carglass|Norauto|Feu Vert|Speedy|Midas|Euromaster|Point S|Mondial Pare-Brise|France Pare-Brise|Roady|Vulco|AD Garage|Renault|Peugeot|Citroën|Dekra|Autovision|Autosur".split('|')))
 out=collections.defaultdict(list)
 for n,b,cf,a,l,g,x,y,d in R:
     k=plain(n)
     if 'locker' in k or 'charging' in k or 'parcel' in k or g in('atm','ev_charging_station','parking','media_service') or BAD.search(k) and not re.match('(hotel|restaurant|garage|pharmacie|boulangerie|cafe|station|agence|la poste)',k): continue
-    kd=next((q for q,r in KIND if r.search(g)),'-'); h=None if kd=='P' and not k.startswith('para') else chain(k)
+    kd=next((q for q,r in KIND if r.search(g)),'-')
+    if kd=='-' and MIE.search(k) and MANGE.search(g): kd='B' # Overture range les boulangeries avec les cafés
+    if kd=='-' and g=='food_and_beverage_store' and 'supermarche' in k: kd='S'
+    h=None if kd=='P' and not k.startswith('para') else chain(k)
+    if h=='casino' and g not in('food_and_beverage_store','convenience_store','shopping','supermarket','grocery_store') or h=='metro' and g not in('warehouse_club_store','food_and_beverage_store','wholesaler','department_store'): continue # ni jeux, ni stations de métro
+    if h in PAIN: kd='B'
+    if h in AUTO: kd='-'
     if h is None and kd not in 'FPB': continue
     if h is None and cf<.7: continue
     if h and k==h+' '+plain(l): n=''

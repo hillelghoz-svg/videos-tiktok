@@ -7,13 +7,14 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const button = (kids, act, cls, label) => { const b = el('button', cls); b.type = 'button'; b.append(...[kids].flat()); if (label) b.setAttribute('aria-label', label); b.addEventListener('click', act); return b; };
 const write = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const APPS = [['spotify', 'Spotify', 'https://open.spotify.com/'], ['deezer', 'Deezer', 'https://www.deezer.com/'], ['youtube', 'YouTube Music', 'https://music.youtube.com/'], ['apple', 'Apple Music', 'https://music.apple.com/']];
-let got = [], plays = false, name = '', by = '', used = 0, old = false, blind = 0, settle = 0, count = 0, told = null, timer;
+let got = [], plays = false, name = '', by = '', used = 0, old = false, blind = 0, settle = 0, count = 0, told = null, nous = -1e9, ouvert = -1e9, neuf = -1e9, timer;
 // Android dit combien de lecteurs jouent, sans dire lesquels : nos propres phrases comptent, et trente secondes après (le son de la page reste ouvert). Pendant ce temps, un seul lecteur ne prouve rien.
-export const sonne = () => { blind = performance.now() + 35_000; clearTimeout(timer); timer = setTimeout(judge, 35_100); };
+export const sonne = () => { const t = performance.now(); if (t > nous + 28_000) ouvert = t; nous = t; blind = nous + 35_000; clearTimeout(timer); timer = setTimeout(judge, 35_100); };
 // Ce qui joue vraiment. Juste après un appui, on laisse au lecteur le temps d'obéir.
 function judge() {
   if (old || performance.now() < settle) return; const was = plays;
   if (!count) plays = false; else if (performance.now() > blind || count > 1) plays = true; else if (told != null) plays = told;
+  if (plays && !was && performance.now() - neuf > 3000 && Date.now() - used > 10_000) name = by = ''; // relancée ailleurs : le titre gardé est peut-être celui d'un autre lecteur
   if (was !== plays) paint();
 }
 // Un ordre franc, jamais « l'inverse » : le bouton fait toujours ce que montre son dessin. L'ancienne application ne connaît que « l'inverse », et ne sait pas ce qui joue : son bouton montre alors les deux.
@@ -35,8 +36,10 @@ function paint() {
 }
 quand('musique', m => {
   if (m.apps) old = m.n == null; // application d'avant : elle ne sait pas dire si ça joue
-  got = m.apps ?? got; count = m.n ?? count;
-  if (m.titre != null) { name = String(m.titre).slice(0, 120); by = String(m.artiste ?? '').slice(0, 120); }
+  got = m.apps ?? got; const avant = count; count = m.n ?? count;
+  // Notre son reste ouvert 30 s : un lecteur de moins avant cela, c'est la musique qui s'arrête.
+  if (!count) told = null; else if (count > avant) told = !avant && performance.now() > ouvert + 1500 ? true : null; else if (count === 1 && avant > 1 && performance.now() < nous + 28_000) told = false;
+  if (m.titre != null && (m.joue !== false || !plays)) { neuf = performance.now(); name = String(m.titre).slice(0, 120); by = String(m.artiste ?? '').slice(0, 120); }
   if (typeof m.joue === 'boolean') told = m.joue;
   judge(); paint();
 });

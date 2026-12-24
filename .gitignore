@@ -1,3 +1,5 @@
 node_modules/
 .claude/worktrees/
 node_modules
+tools/magasins/fr.db
+tools/magasins/raw

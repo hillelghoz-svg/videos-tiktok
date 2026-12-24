@@ -91,12 +91,12 @@ class Musique {
         private final MediaController.Callback suite = new MediaController.Callback() {
             @Override public void onMetadataChanged(MediaMetadata m) { dis(); }
             @Override public void onPlaybackStateChanged(PlaybackState p) { dis(); }
-            @Override public void onSessionDestroyed() { coupe(); }
+            @Override public void onSessionDestroyed() { coupe(); branches.values().remove(Branche.this); }
         };
         Branche(ComponentName qui) { try { lien = new MediaBrowser(c, qui, this, null); lien.connect(); } catch (RuntimeException e) { lien = null; } }
         @Override public void onConnected() { try { vu = new MediaController(c, lien.getSessionToken()); vu.registerCallback(suite, main); dis(); } catch (RuntimeException e) { coupe(); } }
         @Override public void onConnectionFailed() { lien = null; } // ce lecteur ne parle qu'aux applications qu'il connaît
-        @Override public void onConnectionSuspended() { coupe(); }
+        @Override public void onConnectionSuspended() { coupe(); branches.values().remove(Branche.this); }
         void dis() {
             PlaybackState p = vu == null ? null : vu.getPlaybackState(); if (p == null) return; int e = p.getState(); boolean joue = e == PlaybackState.STATE_PLAYING || e == PlaybackState.STATE_BUFFERING;
             if (!joue) { for (Branche b : branches.values()) if (b != this && b.joue()) return; if (e != PlaybackState.STATE_PAUSED) return; } // un autre lecteur a la main

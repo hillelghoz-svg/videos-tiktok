@@ -171,7 +171,7 @@ export class Ears {
   once() { this.open = Date.now() + 9000; this.on.state('listen'); if (this.rec) return; this.start(); }
   hands(on) { this.free = on; this.tries = 0; if (on) this.start(); else if (!this.open) this.halt(); }
   // Le talkie et la voix de l'application passent avant : deux micros en même temps ne marchent pas.
-  pause(p) { if (this.paused === p) return; this.paused = p; if (p) { if (!(this.open > Date.now())) this.halt(); } else if (this.free || this.open) this.start(); }
+  pause(p) { if (p && !(this.open > Date.now())) { this.open = 0; this.halt(); } if (this.paused === p) return; this.paused = p; if (!p && (this.free || this.open)) this.start(); }
   halt() { clearTimeout(this.timer); if (natif) this.guet(false); const r = this.rec; this.rec = null; if (r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} } }
   stop() { this.open = 0; this.halt(); if (this.free) this.start(); }
   start() {

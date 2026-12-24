@@ -9,6 +9,8 @@ const name = w => { const b = bare(w); if (b in NICK) return NICK[b]; return exa
 // Une lettre de travers seulement, et sur un nom assez long pour ne pas confondre.
 const slip = w => { const b = bare(w); if (b.length < 6) return null; for (const [k, n] of exact) if (k.length > 5 && Math.abs(k.length - b.length) < 2 && far(k, b) === 1) return n; return null; };
 function far(a, b) { let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; } return row[b.length]; }
+/** Un début mal écrit pendant la frappe : « norot » → Norauto, « macd » → McDonald's. */
+export function debut(q) { const b = bare(q), k = sound(q); if (b.length < 4 || k.length < 4) return b.length > 3 ? NICK[Object.keys(NICK).find(n => n.startsWith(b))] ?? null : null; const n = Object.keys(NICK).find(n => n.startsWith(b)); return (n && NICK[n]) ?? [...heard].find(([h]) => h.startsWith(k))?.[1] ?? null; }
 /** L'enseigne bien écrite et le reste (« noroto cannes » → Norauto, cannes), ou null si aucune n'est reconnue. */
 export function brand(q) {
   const w = q.trim().split(/\s+/).slice(0, 8); let a = 0; while (a < w.length - 1 && /^(un|une|le|la|les|au|aux|du|chez|l)$/i.test(w[a]) && !name(w.slice(a, a + 3).join('')) && !name(w.slice(a, a + 2).join(''))) a++;

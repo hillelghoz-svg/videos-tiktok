@@ -79,7 +79,7 @@ class Veille {
                 int n = appel || micro == null ? -1 : micro.read(s, 0, s.length);
                 if (n <= 0) {
                     if (micro != null) { micro.release(); micro = null; }
-                    if (!appel && ++rates > 20) { dis("panne"); return; }
+                    if (!appel && ++rates > 20 && Build.VERSION.SDK_INT >= 29) { dis("panne"); return; }
                     if (!sourd) { sourd = true; dis("occupee"); }
                     SystemClock.sleep(appel ? 1000 : 500); continue;
                 }
@@ -148,5 +148,5 @@ class Veille {
     void oublie() { arrete(null); fil.execute(() -> { libere(); efface(dossier); zip.delete(); etat(); }); }
     private static void efface(File f) { File[] l = f.listFiles(); if (l != null) for (File x : l) efface(x); f.delete(); }
     private void libere() { if (modele != null) { modele.close(); modele = null; } }
-    void fini() { arrete(null); finie = true; fil.execute(this::libere); fil.shutdown(); }
+    void fini() { if (finie) return; arrete(null); finie = true; fil.execute(this::libere); fil.shutdown(); }
 }

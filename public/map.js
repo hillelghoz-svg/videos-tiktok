@@ -96,8 +96,8 @@ export class CarMap {
     for (const ev of ['mousedown', 'touchstart', 'touchmove', 'wheel']) this.map.getCanvasContainer().addEventListener(ev, pause, { passive: true });
     this.map.getCanvasContainer().addEventListener('wheel', () => { if (this.mode !== 'free') { this.mode = 'free'; onFree(); } }, { passive: true });
     // Tailles lues quand elles changent, pas à chaque image : la carte peut ainsi se reposer.
-    this.size = { w: 0, h: 0, foot: 0, head: 0 };
-    const parts = [[box, 'h'], [document.querySelector('footer'), 'foot'], [document.querySelector('header'), 'head']], read = () => { for (const [el, k] of parts) this.size[k] = k === 'h' ? el.clientHeight : el.offsetHeight; this.size.w = box.clientWidth; };
+    this.size = { w: 0, h: 0, foot: 0, head: 0, alert: 0, sos: 0 };
+    const parts = [[box, 'h'], [document.querySelector('footer'), 'foot'], [document.querySelector('header'), 'head'], [document.getElementById('alert'), 'alert'], [document.getElementById('sos'), 'sos']], read = () => { for (const [el, k] of parts) this.size[k] = k === 'h' ? el.clientHeight : el.offsetHeight; this.size.w = box.clientWidth; };
     read(); this.eye = new ResizeObserver(read); for (const [el] of parts) this.eye.observe(el, { box: 'border-box' });
     let prev = performance.now();
     const frame = n => { this.raf = requestAnimationFrame(frame); if (!fond) this.tick(Math.min(.2, (n - prev) / 1000)); prev = n; };
@@ -203,7 +203,7 @@ export class CarMap {
     }
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
-    if (mini && me) return this.small(me, dt, w, h, foot, head);
+    if (mini && me) return this.small(me, dt, w, h, Math.max(foot, this.size.alert, this.size.sos), head); // une annonce en bas ne cache pas la voiture
     if (this.mode === 'me' && me) {
       this.shoot({ center: [me.lon, me.lat], zoom: this.zoom ?? this.auto(me.to.speed ?? 0, dt), bearing: this.prefs.north ? 0 : me.h, pitch: this.pitch(), padding: { top: h * (wide ? .3 : .25), bottom: side ? 0 : foot, left: side ? Math.min(400, w * .52) : 0, right: 0 } });
     } else if (this.mode === 'friend') {

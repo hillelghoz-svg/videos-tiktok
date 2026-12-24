@@ -196,9 +196,9 @@ $('try').addEventListener('click', () => enter('create', true));
 // Sur iPhone c'est le relâchement du doigt qui compte, et la voix se débloque à part.
 let voiced = false;
 function unlock() {
-  try { if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
+  try { if (sound?.state !== 'running') sonne(); if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
   talk ??= sound && new Talk(sound, b => { if (listen?.push(unfold(b), false, gpsTalks()).length) voicedAt = performance.now(); if (talkers.includes(state?.me)) link?.sound(link.light ? lighter(b) : b); });
-  if (sound && !aloud) { aloud = new Voice(sound); mix(); loadVoice(); }
+  if (sound && !aloud) { aloud = new Voice(sound); const play = aloud.play; aloud.play = (...a) => { sonne(); return play.apply(aloud, a); }; mix(); loadVoice(); }
   if (voiced) return;
   try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
 }
@@ -421,9 +421,9 @@ function onState(s, local) {
   if (first && word) { const w = word; word = null; w(); }
   paintReady(s); homeward(me); callParty(s); paintParty();
   // Seul, on n'écoute que si le micro est déjà permis : pas de question au premier lancement.
-  if (first && solo) navigator.permissions?.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && link && load('mainslibres', '') === '1' && Ears.ok) hands(true); }).catch(() => {});
+  if (first && solo) navigator.permissions?.query({ name: 'microphone' }).then(p => { if ((p.state === 'granted' || veilleur) && link && load('mainslibres', '') === '1' && Ears.ok) hands(true); }).catch(() => {});
   if (first && !solo && load('mainslibres', '') === '1' && !demo && Ears.ok) hands(true); // seulement si la personne l'a choisi : il écoute en continu
-  if (s.dest?.libre) { if (own) letGo(); if (path) newPath(null); }
+  if (s.dest?.libre) { if (own || seeking) { letGo(); homeward(me); } if (path) newPath(null); }
   detour(me); roam(me); cutOff(me); guide(me); rest(me);
 }
 let lit = false; // couleurs de jour ou de nuit calées sur la vraie position
@@ -484,7 +484,7 @@ function compass(me) {
   if ($('turnIcon').dataset.k !== 'libre') { $('turnIcon').dataset.k = 'libre'; $('turnIcon').replaceChildren(line('v-libre')); }
   const a = Math.atan2((d.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), d.lat - me.lat) * 180 / Math.PI;
   $('turnIcon').firstChild.style.transform = `rotate(${Math.round(a - map.map.getBearing())}deg)`;
-  write($('turnDir'), 'Direction, '); write($('turnFar'), km(metres(me, d))); write($('turnName'), `${d.name}, à vol d’oiseau`);
+  write($('turnDir'), 'Direction, '); write($('turnSay'), ''); write($('turnFar'), km(metres(me, d))); write($('turnName'), `${d.name}, à vol d’oiseau`);
 }
 function guide(me) {
   if (state.dest?.libre) return compass(me);
@@ -701,11 +701,11 @@ function detour(me) {
 function fresh(li, p) { const look = `${p.photo ?? ''}|${p.skin}|${p.color}`; if (li.dataset.look && li.dataset.look !== look) li.querySelector('.dot').replaceWith(dot(p)); li.dataset.look = look; }
 function startOf(d, left) { if (goal?.d !== d) { try { goal = JSON.parse(sessionStorage.getItem('depart')); } catch {} if (goal?.d !== d) { goal = { d, from: left }; try { sessionStorage.setItem('depart', JSON.stringify(goal)); } catch {} } } return goal.from; }
 // Application fermée en route : à la réouverture, on propose de revenir dans le groupe, sinon de reprendre la destination.
-let undone = kept('encours'), backTo = null, noted = 0; // backTo : retour dans le groupe laissé ouvert
+let undone = kept('encours'), backTo = null, noted = 0, notedAt = ''; // backTo : retour dans le groupe laissé ouvert
 const dropWay = () => { undone = null; noted = 0; try { localStorage.removeItem('encours'); } catch {} };
 function offerAgain(s, me) {
   if (demo) return !($('retake').hidden = true);
-  if (s.dest) { backTo = null; undone = null; if (there) { if (noted) dropWay(); } else if (Date.now() - noted > 60_000) { noted = Date.now(); store('encours', JSON.stringify({ lat: s.dest.lat, lon: s.dest.lon, name: s.dest.name, at: noted })); } }
+  if (s.dest) { backTo = null; undone = null; if (there) { if (noted) dropWay(); } else if (Date.now() - noted > 60_000 || notedAt !== `${s.dest.lat},${s.dest.lon},${!!s.dest.libre}`) { notedAt = `${s.dest.lat},${s.dest.lon},${!!s.dest.libre}`; noted = Date.now(); store('encours', JSON.stringify({ lat: s.dest.lat, lon: s.dest.lon, name: s.dest.name, ...(s.dest.libre && { libre: true }), at: noted })); } }
   else if (noted) dropWay(); // destination retirée
   if (undone && (!(Date.now() - undone.at < 12 * 3600_000) || (me?.lat != null && metres(me, undone) < 300))) dropWay();
   const on = solo && !s.dest && !!(backTo || undone); $('retake').hidden = !on;
@@ -713,7 +713,7 @@ function offerAgain(s, me) {
   return on;
 }
 $('retakeNo').addEventListener('click', () => { if (backTo) backTo = null; else dropWay(); paint(); });
-$('retakeYes').addEventListener('click', () => { if (backTo) { const f = backTo; backTo = null; return f(); } const { lat, lon, name } = undone; if (travel({ lat, lon, name })) undone = null; });
+$('retakeYes').addEventListener('click', () => { if (backTo) { const f = backTo; backTo = null; return f(); } const { lat, lon, name, libre } = undone; if (travel({ lat, lon, name })) { undone = null; if (libre) post({ t: 'libre', on: true }); } });
 let goal = null; // longueur au départ, pour que la barre ne recule pas après un nouvel itinéraire
 // Le serveur efface une position au bout de deux minutes : au-delà, plus de lieu, donc plus de « vu il y a ».
 const ago = p => `vu il y a ${p.age < 60_000 ? Math.max(1, Math.floor(p.age / 10_000)) * 10 + ' s' : Math.floor(p.age / 60_000) + ' min'}`;
@@ -1181,7 +1181,7 @@ async function suggest(quick) {
   clearTimeout(typing); looking?.abort();
   const q = $('q').value.trim(), me = looking = new AbortController();
   $('saved').hidden = q.length > 0;
-  if (q.length < 3) { $('found').replaceChildren(); $('findNote').textContent = q || !quick ? 'Écris au moins trois lettres.' : ''; return; }
+  if (q.length < 3 && !/^(bp|bk|hm)$/i.test(q)) { $('found').replaceChildren(); $('findNote').textContent = q || !quick ? 'Écris au moins trois lettres.' : ''; return; }
   if (!quick) $('findNote').textContent = 'Recherche…';
   try {
     const list = await places(q, quick, me.signal);
@@ -1300,15 +1300,16 @@ quand('veille', m => {
   write($('handsText'), m.etat === 'charge' ? `Téléchargement : ${m.pct ?? 0} %` : m.erreur ? MAINS[m.erreur] : m.etat === 'absente' ? 'La première fois, 42 Mo à télécharger.' : m.etat === 'occupee' ? 'En attente : le micro sert ailleurs, ou il est coupé dans les réglages rapides.' : m.etat === 'panne' ? 'Le micro ne répond pas. Appuie sur le bouton du copilote.' : m.etat === 'refus' ? 'Micro refusé. Autorise-le dans les réglages du téléphone.'
     : m.connu === false ? `Dis « Copilote » : je ne sais pas guetter « ${nom} ».` : `Dis « ${nom} », attends le petit son, puis demande.`);
   if (m.etat === 'panne' || m.etat === 'refus') { ears.guette = false; ears.hands(false); paintHands(); }
+  if (m.erreur) veutMains = false; paintHands();
   if (m.etat === 'prete' && veutMains && !ears.free) { veutMains = false; hands(true); store('mainslibres', '1'); }
 });
-const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 'Avec le bouton'); const on = ears.free; $('hands').setAttribute('aria-checked', on); $('hands').textContent = on ? 'Activé' : 'Désactivé'; };
-function hands(on) {
+const paintHands = () => { write($('sumCopilote'), ears.free ? 'Mains libres' : 'Avec le bouton'); const on = ears.free; $('hands').setAttribute('aria-checked', on); $('hands').textContent = on ? 'Activé' : veutMains && oreille === 'charge' ? 'En cours…' : 'Désactivé'; };
+function hands(on, doigt) {
   if (on && natif && !veilleur) return void write($('handsText'), 'Mets à jour l’application Rallypote pour t’en servir.');
-  if (on && natif && oreille !== 'prete') { veutMains = true; if (oreille === 'absente') dire({ t: 'modele', fait: 'charge' }); return; } // démarre tout seul une fois prêt
-  if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); ears.hands(on); paintHands();
+  if (on && natif && oreille !== 'prete') { if (oreille === 'absente' && !doigt) return; veutMains = true; if (oreille === 'absente') { oreille = 'charge'; dire({ t: 'modele', fait: 'charge' }); } return paintHands(); } // démarre tout seul une fois prêt
+  if (on && !Ears.ok) return void write($('handsText'), 'Ce navigateur ne reconnaît pas la voix. Essaie avec Chrome ou Safari.'); veutMains = false; ears.hands(on); paintHands();
 }
-$('hands').addEventListener('click', () => { hands(!ears.free); store('mainslibres', ears.free ? '1' : ''); });
+$('hands').addEventListener('click', () => { hands(!ears.free && !veutMains, true); store('mainslibres', ears.free || veutMains ? '1' : ''); });
 paintHands();
 // Proposé une seule fois, à l'arrêt, à quelqu'un qui vient de se servir du copilote.
 function offerHands() {
@@ -1520,7 +1521,7 @@ $('stop').addEventListener('click', () => {
   const help = calling(), alone = solo || demo, all = crew && state.dest, [yes, route, off] = ['stopYes', 'stopRoute', 'stopOff'].map(i => (a, b) => { write($(i).firstChild, a); write($(i).lastChild, b); });
   yes(help ? `Arrêter mon appel et ${alone ? 'terminer' : 'quitter'}` : alone ? 'Terminer le trajet' : 'Quitter le groupe', help ? 'Tes amis ne seront plus prévenus' : crew ? 'Les autres continuent sans toi' : solo ? 'Gardé dans Mes trajets, à partir de 300 m' : '');
   if (state.dest?.libre) route('Reprendre le guidage', 'Affiche de nouveau l’itinéraire'); else route(all ? 'Trajet libre pour tous' : 'Trajet libre', all ? 'Même arrivée, chacun prend la route qu’il veut' : 'L’arrivée reste sur la carte, tu prends la route que tu veux');
-  off('Tout éteindre', `${alone ? 'Termine le trajet' : 'Quitte le groupe'}, coupe le GPS et ferme l’application`);
+  off('Tout éteindre', `${alone ? 'Coupe' : 'Quitte le groupe, coupe'} le GPS et ferme l’application`);
   $('stopOff').hidden = !natif || help; $('stopNo').hidden = !help;
   $('stopRoute').hidden = help || demo || there || !state.dest || !able(); $('stopBox').showModal();
 });
@@ -1532,8 +1533,8 @@ $('music').addEventListener('click', musique); $('music2').addEventListener('cli
 function shutdown() {
   document.documentElement.classList.add('fin'); dire({ t: 'sors' }); // l'écran disparaît tout de suite : on ne repasse pas par l'accueil
   // Sans réseau, le départ ne part pas : on garde de quoi revenir, et de quoi arrêter un appel à l'aide que le groupe verrait encore.
-  const l = link, kept2 = ['dernier', 'appel'].map(k => [k, load(k, '')]); l?.leave(); if (l) quit(); const end = Date.now() + 2500;
-  (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); if (l && !l.over) for (const [k, v] of kept2) if (v) store(k, v); dire({ t: 'fini' }); })();
+  const l = link, kept2 = ['dernier', 'appel'].map(k => [k, load(k, '')]); l?.leave(); if (l) quit(); if (l && !l.over) for (const [k, v] of kept2) if (v) store(k, v); const end = Date.now() + 2500; // remis tout de suite : rouverte aussitôt, l'application n'attendrait pas
+  (function wait() { if (l && !l.over && Date.now() < end) return void setTimeout(wait, 100); dire({ t: 'fini' }); })();
 }
 if (natif) {
   // La page « Supprimer mon compte » s'ouvrirait dans le navigateur, qui ne connaît pas ce compte-ci : tout se fait dans Mon profil.

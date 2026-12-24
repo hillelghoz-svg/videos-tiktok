@@ -119,7 +119,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       }
       if (path === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100), json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
-        if (q.length < 3) return json(200, []);
+        if (q.length < 3 && !/^(bp|bk|hm)$/i.test(q)) return json(200, []);
         const typing = url.searchParams.has('s');
         if (tooMany((typing ? '~' : '?') + network(address(req)), typing ? 200 : 40)) return json(429, []);
         try { return json(200, await geo.search(q, parseFloat(url.searchParams.get('lat')), parseFloat(url.searchParams.get('lon')), typing)); } catch (e) { console.error('recherche', e.message); return json(502, []); }
@@ -354,14 +354,14 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.meet = decided(m);
         broadcast(group);
       } else if (m.t === 'dest' && picks()) {
-        group.dest = decided(m); group.route = null; group.fails = 0; group.again = false;
+        group.dest = decided(m); group.route = null; if (group.fails) group.planned = Date.now(); group.fails = 0; group.again = false;
         if (group.dest) group.dest.name = clean(m.name, 60) || 'Destination';
         tell(group, { t: 'route', route: null }); broadcast(group);
         plan(group);
       } else if (m.t === 'libre' && picks() && group.dest) { // trajet libre : l'arrivée reste, sans itinéraire imposé
         if (!!group.dest.libre === (m.on === true)) return;
         const { libre, ...d } = group.dest; group.dest = m.on === true ? { ...d, libre: true } : d; // objet neuf : un calcul en cours est abandonné
-        group.route = null; group.fails = 0; group.again = false;
+        group.route = null; if (group.fails) group.planned = Date.now(); group.fails = 0; group.again = false;
         tell(group, { t: 'route', route: null }); broadcast(group); plan(group);
       } else if (m.t === 'reroute' && me.id === group.lead && group.route) {
         if (!group.again || group.fails >= 3) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
