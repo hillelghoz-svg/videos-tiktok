@@ -20,6 +20,7 @@ const WARN = { controle: ['Contrôle sur votre trajet', 'un contrôle'], acciden
 
 export const PHRASES = {
   ami: 'Un membre du groupe', rejoint: 'a rejoint le groupe.', decroche: 'a décroché.', perdu: "n'envoie plus sa position.", retour: 'est de retour.', chef: 'est le nouveau chef de file.', aide: "a besoin d'aide !",
+  derriere: 'est derrière le serre-file.', derrieretoi: 'est derrière toi.', tuderriere: 'Tu es derrière le serre-file.', tufermes: 'Tu fermes la route. Reste en dernier.',
   tudecroche: 'Tu as décroché.', turattrape: 'Tu as rattrapé le groupe.', tuchef: 'Tu es le nouveau chef de file.', plusieurs: 'Plusieurs personnes ont décroché.',
   regroupement: 'Point de regroupement placé.', auregroupement: 'Tu es au point de regroupement.', arrive: 'Tu es arrivé !', destination: 'Nouvelle destination.', prudence: 'Zone de prudence, ralentis.', ici: 'Ici.',
   'dit-essence': "J'ai besoin d'essence.", 'dit-pause': 'On fait une pause ?', 'dit-attendez': 'Attendez-moi.', 'dit-devant': 'Passez devant.', 'dit-ok': 'Tout va bien.', 'dit-merci': 'Merci !',
@@ -46,12 +47,13 @@ const span = min => [...(min >= 60 ? ['h' + Math.min(23, min / 60 | 0)] : []), .
 const by = (o, v) => Object.keys(o).find(k => o[k].toLowerCase() === v.toLowerCase());
 const stop = k => (STOP[slug(k)] ? slug(k) : null);
 const SAID = { essence: "besoin d'essence", pause: 'on fait une pause ?', attendez: 'attendez-moi', devant: 'passez devant', ok: 'tout va bien', merci: 'merci' };
-const FIXED = { 'Tu es arrivé': 'arrive', 'Tu as rattrapé le groupe': 'turattrape', 'Tu es le nouveau chef de file': 'tuchef', 'Tu es au point de regroupement': 'auregroupement', 'Bien reçu, on te suit !': 'recu', 'Un vote est déjà en cours': 'vote', 'Quelqu’un parle déjà': 'parle', 'Pas de réseau': 'reseau', 'Il faut ta position pour signaler': 'gps' };
+const FIXED = { 'Tu es derrière le serre-file': 'tuderriere', 'Tu fermes la route, reste en dernier': 'tufermes', 'Tu es arrivé': 'arrive', 'Tu as rattrapé le groupe': 'turattrape', 'Tu es le nouveau chef de file': 'tuchef', 'Tu es au point de regroupement': 'auregroupement', 'Bien reçu, on te suit !': 'recu', 'Un vote est déjà en cours': 'vote', 'Quelqu’un parle déjà': 'parle', 'Pas de réseau': 'reseau', 'Il faut ta position pour signaler': 'gps' };
 const RULES = [
   [/^Tu as décroché(.*)$/, d => ['tudecroche', ...away(d)]],
   [/^(\d+) personnes ont décroché/, n => [n <= 10 ? 'ont' + n : 'plusieurs']],
   [/^(.+) a décroché(.*)$/, (n, d) => [who(n), 'decroche', ...away(d)]],
   [/^(.+) a rejoint le groupe$/, n => [who(n), 'rejoint']], [/^(.+) n'envoie plus sa position$/, n => [who(n), 'perdu']], [/^(.+) a envoyé un message$/, n => [who(n), 'ecrit']], [/^(.+) est de retour$/, n => [who(n), 'retour']],
+  [/^(.+) est derrière (le serre-file|toi)$/, (n, x) => [who(n), x === 'toi' ? 'derrieretoi' : 'derriere']],
   [/^(.+) est le nouveau chef de file$/, n => [who(n), 'chef']], [/^(.+) a besoin d'aide$/, n => [who(n), 'aide']],
   [/^Point de regroupement placé(.*)$/, d => ['regroupement', ...away(d)]], [/^Direction .+$/, () => ['destination']], [/^Tu es arrivé, .+$/, () => ['arrive']], [/^Pas de réseau.*$/, () => ['reseau']],
   [/^(.+) propose un arrêt : (.+)$/, (n, k) => stop(k) && [who(n), 'propose-' + stop(k)]],

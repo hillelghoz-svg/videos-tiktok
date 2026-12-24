@@ -541,7 +541,7 @@ html{touch-action:pan-x pan-y}
 
 /* lot4 : respect */
 #respectMenu>button,#respectMenu>.row{width:100%;min-height:52px;display:flex;align-items:center;justify-content:flex-start;padding:0 16px;border-radius:14px;background:var(--plum);border:0;color:var(--ink);font-weight:600;text-decoration:none}#respectMenu>*+*{margin-top:8px}
-#roles{display:grid;grid-template-columns:1fr 1fr;gap:8px}#roles[hidden]{display:none}#roles button{min-height:52px;padding:6px 10px}#roles .note{grid-column:1/-1;margin:0;font-size:14px}#roles [aria-pressed=true]{background:var(--ink);color:var(--night)}
+#roles{display:grid;grid-template-columns:1fr 1fr;gap:8px}#roles[hidden]{display:none}#roles button{min-height:52px;padding:6px 10px}#roles:has(#roleTail:not([hidden])):has(#roleLead:not([hidden])){grid-template-columns:repeat(3,1fr);gap:6px}#roles:has(#roleTail:not([hidden])) button{padding:4px;font-size:15px;line-height:1.15}#roles .note{grid-column:1/-1;margin:0;font-size:14px}#roles [aria-pressed=true]{background:var(--ink);color:var(--night)}
 .respect-row[hidden]{display:none}#chatRespect button{min-height:44px;font-size:14px;color:var(--soft)}#personBlock{color:#ff9d9d}
 #lines .flag{display:inline-block;min-height:44px;margin:0 -14px -8px 4px;padding:0 14px;border:0;background:none;box-shadow:none;color:var(--soft);font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .respect-box{display:grid;gap:12px}.respect-box p{margin:0}.respect-box blockquote{margin:0;padding:10px 14px;border-left:3px solid var(--rose);background:#0d102280;border-radius:0 12px 12px 0;overflow-wrap:anywhere}
