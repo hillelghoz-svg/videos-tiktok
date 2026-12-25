@@ -20,7 +20,7 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
   const a = await c.newPage(); a.setDefaultTimeout(12_000); a.on('pageerror', e => bad.push(e.message));
   const tap = q => a.locator(q).evaluate(e => e.click()), mic = t => a.waitForFunction(t => document.querySelector('#partyMic').textContent === t, t);
   try {
-    await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await tap('[data-tab=convoi]'); await tap('#create'); await a.waitForFunction(() => location.hash.length === 9);
+    await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await tap('#talk'); await a.getByText('Tu roules seul').waitFor(); assert.equal(await a.evaluate(() => mics.length), 0, 'seul : le micro ne s’ouvre pas'); await shot('seul'); await tap('[data-tab=convoi]'); await tap('#create'); await a.waitForFunction(() => location.hash.length === 9);
     await tap('[data-tab=carte]'); const g = [...s.groups.values()].find(g => '#' + g.code === new URL(a.url()).hash), me = () => [...g.members.values()][0];
     // Talkie : le son part encore 0,2 s après le relâchement, puis la parole est rendue
     const box = await a.locator('#talk').boundingBox(); await a.mouse.move(box.x + 20, box.y + 20); await a.mouse.down(); await a.waitForFunction(() => log.filter(x => typeof x[1] === 'number').length > 4);
@@ -29,19 +29,17 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
     assert.ok(await a.evaluate(up => log.some(x => typeof x[1] === 'number' && x[0] > up + 40), up)); assert.equal(await a.evaluate(() => mics.at(-1).getTracks()[0].readyState), 'ended');
     // Tenir puis relâcher ne verrouille jamais ; toucher garde le micro ouvert, sans le refermer entre-temps
     const talking = t => a.waitForFunction(t => document.querySelector('#talk span').textContent === t, t), quick = async () => { await a.mouse.down(); await a.mouse.up(); }, told = on => a.evaluate(on => log.filter(x => x[1] === `{"t":"talk","on":${on}}`).length, on);
-    assert.equal(await a.locator('#partyMic').isVisible(), false); assert.equal(await a.locator('#padlock').isVisible(), false);
-    await quick(); await mic('Ouvert'); await a.getByText('touche le bouton pour couper').waitFor(); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":true}').length === 2); assert.equal(me().salon.mic, true); assert.equal(await a.evaluate(() => mics.length), 2, 'un seul micro demandé'); await shot('verrouille');
-    await a.getByText('Tout le groupe t’entend').waitFor(); assert.ok(g.talkers.has(me().id));
+    assert.equal(await a.locator('#partyMic').isVisible(), false);
+    await quick(); await mic('Ouvert'); await a.getByText('touche le micro pour couper').waitFor(); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":true}').length === 2); assert.equal(me().salon.mic, true); assert.equal(await a.evaluate(() => mics.length), 2, 'un seul micro demandé'); await shot('verrouille');
+    assert.ok(g.talkers.has(me().id));
     const from = await a.evaluate(() => log.length); await a.waitForFunction(n => log.slice(n).filter(x => typeof x[1] === 'number').length > 3, from); // le micro factice bipe : la voix part toujours
     await a.waitForTimeout(500); const pm = await a.locator('#partyMic').boundingBox(); await a.mouse.move(pm.x + 20, pm.y + 20); await quick(); await mic('Coupé'); await a.waitForFunction(() => mics.at(-1).getTracks()[0].readyState === 'ended'); assert.equal(await told(false), 2); await tap('#partyQuit'); await a.locator('#talk').waitFor(); assert.equal(me().salon, null);
     // Silence de 4 s : la parole au groupe s'arrête, on reste au salon micro ouvert
-    await a.evaluate(() => { const c = new AudioContext(); hollow = c.createMediaStreamDestination().stream; }); await a.waitForTimeout(800); await tap('#talk'); await mic('Ouvert'); await a.getByText('Tu es seul au salon').waitFor(); await mic('Ouvert'); assert.equal(g.talkers.size, 0);
+    await a.evaluate(() => { const c = new AudioContext(); hollow = c.createMediaStreamDestination().stream; }); await a.waitForTimeout(800); await tap('#talk'); await mic('Ouvert'); await a.getByText('Personne au salon pour l’instant').waitFor(); await mic('Ouvert'); assert.equal(g.talkers.size, 0);
     // Micro oublié ouvert : 90 s sans une voix, il se coupe ; on reste au salon à écouter
-    await a.evaluate(() => { jump = 75_000; }); await a.waitForTimeout(900); await mic('Ouvert'); await a.evaluate(() => { jump = 95_000; }); await mic('Coupé'); await a.getByText('plus personne ne parlait').waitFor(); assert.equal(me().salon.mic, false); await tap('#partyQuit'); await a.evaluate(() => { hollow = null; });
-    // Tenir et glisser vers le cadenas : verrouillé au relâchement. Revenir avant de lâcher : rien ne reste ouvert.
-    const hold = async (...ys) => { const t = await a.locator('#talk').boundingBox(); await a.mouse.move(t.x + 20, t.y + 20); await a.mouse.down(); await a.locator('#padlock').waitFor(); for (const y of ys) await a.mouse.move(t.x + 20, t.y + 20 - y, { steps: 4 }); };
-    await a.waitForTimeout(800); await hold(); await shot('cadenas'); { const t = await a.locator('#talk').boundingBox(); await a.mouse.move(t.x + 20, t.y - 50, { steps: 4 }); } await a.locator('#padlock.shut').waitFor(); await shot('cadenas-ferme'); await a.mouse.up(); await mic('Ouvert'); await a.waitForTimeout(700); await mic('Ouvert'); await tap('#partyQuit');
-    await a.waitForTimeout(800); await hold(70, 10); await a.mouse.up(); await a.locator('#padlock').waitFor({ state: 'hidden' }); await a.waitForTimeout(400); await talking('Parler'); assert.equal(await a.locator('#partyMic').isVisible(), false); assert.equal(me().salon, null);
+    await a.evaluate(() => { jump = 75_000; }); await a.waitForTimeout(900); await mic('Ouvert'); await a.evaluate(() => { jump = 95_000; }); await mic('Coupé'); await a.getByText('plus personne ne parlait').waitFor(); for (let i = 0; i < 60 && me().salon?.mic !== false; i++) await a.waitForTimeout(50); assert.equal(me().salon.mic, false); await tap('#partyQuit'); await a.evaluate(() => { hollow = null; });
+    // Tenir : l'écran explique le geste, et rien ne reste ouvert au relâchement
+    await a.waitForTimeout(800); await a.locator('#talk').waitFor(); { const t = await a.locator('#talk').boundingBox(); await a.mouse.move(t.x + 20, t.y + 20); } await a.mouse.down(); await a.getByText('Lâche pour couper').waitFor(); await a.waitForTimeout(500); await shot('tenir'); await a.mouse.up(); await a.locator('#talking').waitFor({ state: 'hidden' }); await talking('Parler'); assert.equal(await a.locator('#partyMic').isVisible(), false); assert.equal(me().salon, null);
     await a.evaluate(() => { mics.length = 3; });
     await a.evaluate(() => { hollow = null; });
     // Salon : micro coupé par un appel, puis rouvert tout seul

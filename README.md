@@ -32,7 +32,7 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `public/` : l'application. Sans serveur, elle passe seule en démo (amis simulés Nice → Monaco).
 - `tools/` : fabrication de la carte de démo (Overture Maps / OpenStreetMap).
 
-Talkie : jusqu'à quatre personnes parlent en même temps. Le serveur relaie le son sans le garder, chaque téléphone mélange les voix. Un appui bref sur « Parler » fait entrer au salon vocal, micro ouvert ; un appui tenu parle tant qu'on tient, et glisser vers le cadenas garde le micro ouvert.
+Talkie : jusqu'à quatre personnes parlent en même temps. Le serveur relaie le son sans le garder, chaque téléphone mélange les voix. Un appui bref sur « Parler » fait entrer au salon vocal, micro ouvert, et un autre le coupe ; un appui tenu parle tant qu'on tient.
 
 Signalement « Zone de prudence » : une zone de 3 km de large posée sur une grille fixe, sans nom ni endroit exact, visible du groupe seulement (les autres membres peuvent deviner qui signale : ce n’est pas anonyme) et en France seulement. `CONTROLES=non` l'enlève partout. Avant une ouverture au public, vérifier les règles en vigueur (interdictions temporaires de diffusion).
 

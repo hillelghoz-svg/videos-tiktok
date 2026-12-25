@@ -494,7 +494,7 @@ function onEvent(m) {
     const on = m.on.map(x => x[0]);
     if (pressing && talkers.includes(state?.me) && !on.includes(state?.me) && !demo) { endTalk(true); say('Parole rendue', 'info', 'Appuie à nouveau pour continuer', ''); }
     const was = talkers.includes(state?.me); slots = new Map(m.on.map(([id, n]) => [n, id])); setTalkers(on);
-    if (was && !on.includes(state?.me) && micOn()) { const n = state.members.filter(p => p.salon && p.id !== state.me).length; say(n ? 'Tu parles au salon' : 'Tu es seul au salon', 'info', n ? `${n > 1 ? `${n} amis t’entendent` : 'un ami t’entend'}` : 'tes amis peuvent te rejoindre', ''); }
+    if (was && !on.includes(state?.me) && micOn() && !state.members.some(p => p.salon && p.id !== state.me)) say('Personne au salon pour l’instant', 'info', 'tes amis peuvent te rejoindre', '');
   } else if (m.t === 'voting') say(m.alone ? 'Personne d’autre n’est connecté' : 'Un vote est déjà en cours', 'info');
   else if (m.t === 'stayed') alerts.drop(i => i.over), solo || say('On continue', 'back', 'le groupe reste ouvert', '');
   else if (m.t === 'busy' && m.why === 'muet') { endTalk(true); say('On ne t’entend pas', 'info', 'vérifie ton micro et réessaie dans un instant', ''); }
@@ -900,23 +900,22 @@ function setTalkers(ids) {
   talkers = ids;
   const me = ids.includes(state?.me), others = ids.filter(id => id !== state?.me).map(nameOf);
   const names = others.length > 1 ? `${others.slice(0, -1).join(', ')} et ${others.at(-1)}` : others[0];
-  $('talking').hidden = !ids.length; paintTalk();
-  if (ids.length) write($('talking'), me ? (latched ? 'Tu parles, touche « Finir » pour rendre la parole' : micOn() ? 'Tout le groupe t’entend' : demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : names ? `Tu parles avec ${names}` : 'Le groupe t’écoute') : `${names} ${others.length > 1 ? 'parlent' : 'parle'}…`);
+  $('talking').hidden = !ids.length || (me && !names && micOn()); // micro ouvert au salon : son annonce suffit
+  paintTalk();
+  if (ids.length) write($('talking'), me ? (latched ? 'Tu parles, touche « Finir » pour rendre la parole' : micOn() ? `Tu parles avec ${names}` : demo ? 'Tu parles (démo : ta voix n’est pas envoyée)' : names ? `Tu parles avec ${names}` : state?.members.some(p => p.id !== state.me && p.online) ? 'Tes amis t’entendent' : 'Aucun ami connecté') : `${names} ${others.length > 1 ? 'parlent' : 'parle'}…`);
+  if (ids.length && me && !latched && !demo && !micOn()) $('talking').append(el('small', '', 'Lâche pour couper. Pour garder le micro ouvert, touche juste une fois.'));
   $('talk').classList.toggle('on', me);
   beat();
   hush();
 }
-// Toucher : le micro reste ouvert, on entre au salon. Tenir : on parle tant qu'on tient ; glisser vers le cadenas, puis lâcher, garde le micro ouvert.
-// Un simple appui long ne verrouille jamais : on se croirait coupé après avoir lâché.
-let pull = null, lockedAt = -1e9; // pull : { y, shut, timer }, le doigt qui tient le bouton
-const UP = 56, padlock = () => { $('padlock').hidden = !pull?.on; $('padlock').classList.toggle('shut', !!pull?.shut); $('padlock').lastChild.textContent = pull?.shut ? 'Lâche' : 'Garder ouvert'; };
-const unpull = () => { clearTimeout(pull?.timer); pull = null; padlock(); };
+// Une seule règle : toucher ouvre le micro (au salon), retoucher le coupe. Tenir parle tant qu'on tient, et l'écran le dit.
+let lockedAt = -1e9; // moment où un appui bref a ouvert le micro
 // En démo il n'y a pas de salon : l'appui bref ouvre le micro, le suivant le ferme, et 4 s sans voix aussi.
 let latched = 0, voicedAt = 0, listen = null;
 const paintTalk = () => { write($('talk').querySelector('span'), latched ? 'Finir' : 'Parler'); $('talk').setAttribute('aria-label', latched ? 'Finir de parler' : 'Parler'); };
 function release(e) {
-  if (!pressing || latched) return; const shut = pull?.shut; unpull();
-  if (!['pointerup', 'keyup'].includes(e.type) || (performance.now() - pressed > 400 && !shut)) return endTalk();
+  if (!pressing || latched) return;
+  if (!['pointerup', 'keyup'].includes(e.type) || performance.now() - pressed > 400) return endTalk();
   if (!demo) return stayOpen();
   voicedAt = performance.now();
   latched = setInterval(() => { if (performance.now() - voicedAt > 4000) { endTalk(); bip(550); } }, 300); setTalkers(talkers);
@@ -928,7 +927,7 @@ function stayOpen() {
   const m = talk; pressing = false; $('talk').classList.remove('hold'); lockedAt = spokenAt = performance.now();
   talk = Object.assign(new Talk(sound, m.send), { next: m.next, calm: m.calm, out: m.out, vol: m.vol }); // la file des voix reçues continue
   gate = listen; openMic = m; m.send = toParty(m); party = { mic: true, deaf: new Set() }; lost = null; tellParty(); const key = document.activeElement === $('talk'); paintParty(); if (key) $('partyMic').focus();
-  say('Micro ouvert', 'back', 'touche le bouton pour couper', ''); latest.mic = true;
+  say('Micro ouvert', 'back', 'touche le micro pour couper', ''); latest.mic = true; setTalkers(talkers);
 }
 // Bip : le micro est vraiment ouvert. Utile en Bluetooth, où il met du temps. `sure` : verrouillé ou coupé, on le dit même si la voix du GPS est muette.
 function bip(f = 1100, sure = false) {
@@ -939,6 +938,7 @@ let pressing = false, pressed = 0, tail = 0; // tail : la fin de la phrase part 
 async function startTalk() {
   if (latched) return endTalk();
   if (pressing || !link || !state) return;
+  if (solo) { say('Tu roules seul', 'info', 'crée un groupe pour parler à tes amis', ''); latest.still = () => solo; return act('Rouler en groupe', () => show('convoi')); }
   pressing = true; pressed = performance.now(); voicedAt = Infinity; listen = new Gate(); speech(null); ears.open = 0; hideEars(); hush(); partyMic(); $('talk').classList.add('hold');
   if (tail) { clearTimeout(tail); tail = 0; if (talk?.node && !talk.dead && talkers.includes(state.me)) return void (voicedAt = performance.now()); talk?.stop(); } // repris aussitôt : le micro n'a pas été fermé
   if (demo) return void link.send({ t: 'talk', on: true });
@@ -953,13 +953,12 @@ async function startTalk() {
   } catch (e) { console.warn('micro', e.name); if (!on()) return; if (openMic === m) { m.stop(); openMic = null; setMic(false); } endTalk(); say('Micro refusé', 'info', 'Autorise-le pour parler au groupe', 'Micro refusé'); act('Comment faire', () => micHelp(() => startTalk().then(() => endTalk(true)))); }
 }
 function endTalk(quiet) {
-  unpull(); if (!pressing) return;
+  if (!pressing) return;
   pressing = false; clearInterval(latched); latched = 0; $('talk').classList.remove('hold'); paintTalk();
   const end = () => { tail = 0; talk?.stop(); audioMode(party?.mic ? 'play-and-record' : 'playback'); hush(); partyMic(); link?.send?.({ t: 'talk', on: false }); };
   if (quiet !== true && talk?.node && talkers.includes(state?.me)) tail = setTimeout(end, 200); else end();
 }
-$('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); if (pressing && !demo) pull = { y: e.clientY, timer: setTimeout(() => { if (pull) { pull.on = true; padlock(); } }, 400) }; });
-$('talk').addEventListener('pointermove', e => { if (!pull?.on) return; const shut = pull.y - e.clientY >= UP; if (shut !== !!pull.shut) { pull.shut = shut; padlock(); if (shut) navigator.vibrate?.(20); } });
+$('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk').addEventListener(ev, release);
 $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
@@ -998,7 +997,7 @@ async function joinParty(mic) {
   if (fresh) { tellParty(); if (!mic) say('Tu es dans le salon', 'back', 'tu écoutes, micro coupé', ''); }
   setMic(mic);
 }
-function setMic(on, ring) { if (!party) return; if (on && state?.members.find(p => p.id === state.me)?.muted) { on = false; say('Le chef de file a coupé ton micro', 'info', 'tu peux écouter', ''); } lost = null; ringing = !!ring && on; spokenAt = performance.now(); if (!on) alerts.drop(i => i.mic); if (party.mic && !on) { bip(440, true); link?.send?.({ t: 'talk', on: false }); } party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
+function setMic(on, ring) { if (!party) return; if (on && state?.members.find(p => p.id === state.me)?.muted) { on = false; say('Le chef de file a coupé ton micro', 'info', 'tu peux écouter', ''); } lost = null; ringing = !!ring && on; spokenAt = performance.now(); alerts.drop(i => i.mic); if (party.mic && !on) { bip(440, true); link?.send?.({ t: 'talk', on: false }); } party.mic = on; tellParty(); hush(); partyMic(); paintParty(); }
 function leaveParty(quiet) { if (!party) return; alerts.drop(i => i.mic); if (!quiet && party.mic) link?.send?.({ t: 'talk', on: false }); party = lost = null; heard.clear(); partyMic(); hush(); if (!quiet) tellParty(); beat(); paintParty(); }
 const toParty = m => b => { // ce que capte le micro du salon : seule la voix part
   if (openMic !== m || !party?.mic) return;
@@ -1049,7 +1048,7 @@ function paintParty() {
   if (!state || demo) return;
   const all = state.members.filter(p => p.salon), mic = micOn(), key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, p.muted, isBlocked(p.id), airing(p.id)])]);
   if ($('party').dataset.key === key) return; $('party').dataset.key = key;
-  b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé')); if (mic) { const k = el('i', 'lk'); k.append(line('cadenas')); b.append(k); }
+  b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé'));
   $('partyTop').lastChild.replaceChildren(...all.length ? [...all.slice(0, 3).map(p => { const d = dot(p); d.classList.toggle('air', airing(p.id)); return d; }), el('b', '', String(all.length))] : ['Salon']); $('partyQuit').hidden = !party; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `${party ? 'Voir le salon vocal' : 'Écouter le salon vocal'}${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
   $('partyN').textContent = all.length ? `${all.length} dedans` : '';
   $('partyNote').textContent = party ? mic ? 'Ton micro est ouvert : parle normalement. Le copilote à la voix est en pause.' : 'Tu entends tout le monde, personne ne t’entend. Sur la carte, garde le doigt sur « Coupé » pour dire un mot.' : all.length ? 'Entre pour les entendre.' : 'Sur la carte, touche « Parler » : ton micro reste ouvert. Garde le doigt dessus pour dire juste un mot.';
@@ -1065,13 +1064,13 @@ function paintParty() {
   if (focus) $('partyList').querySelector(`[data-hear="${CSS.escape(focus)}"]`)?.focus();
 }
 $('partyJoin').addEventListener('click', () => joinParty(true)); $('partyHear').addEventListener('click', () => joinParty(false));
-$('partyQuit').addEventListener('click', () => { leaveParty(); say('Tu as quitté le salon', 'info', '', ''); });
+$('partyQuit').addEventListener('click', () => { leaveParty(); say('Tu as quitté le salon', 'info', '', ''); latest.invite = true; });
 $('partyTop').addEventListener('click', () => { if (!party) return joinParty(false); show('convoi'); $('party').scrollIntoView({ block: 'center' }); });
 $('partyLeave').addEventListener('click', () => leaveParty()); $('partyMe').addEventListener('click', () => setMic(!micOn()));
 // Même geste qu'au talkie : appui bref, le micro s'ouvre ou se ferme ; appui long micro coupé, il reste ouvert tant qu'on tient.
-{ const b = $('partyMic'), flip = () => setMic(!micOn(), true); let from = null; // { at, open } : début de l'appui, micro déjà ouvert ou non
+{ const b = $('partyMic'), told = () => { if (party && !micOn()) { say('Micro coupé', 'info', 'tu entends toujours tes amis ; touche le micro pour parler', ''); latest.mic = true; } }, flip = () => { setMic(!micOn(), true); told(); }; let from = null; // { at, open } : début de l'appui, micro déjà ouvert ou non
   const down = () => { from = { at: performance.now(), open: micOn() }; if (!from.open) setMic(true, true); };
-  const up = e => { if (!from) return; const f = from, short = performance.now() - f.at < 400 && ['pointerup', 'keyup'].includes(e.type); from = null; if (short ? f.open : !f.open) setTimeout(() => { if (!from) setMic(false); }, short ? 0 : 200); };
+  const up = e => { if (!from) return; const f = from, short = performance.now() - f.at < 400 && ['pointerup', 'keyup'].includes(e.type); from = null; if (short && f.open) { setMic(false); told(); } else if (!short && !f.open) setTimeout(() => { if (!from) setMic(false); }, 200); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); if (performance.now() - lockedAt < 500) return; b.setPointerCapture?.(e.pointerId); down(); }); // double appui : le second ne coupe pas ce que le premier vient d'ouvrir
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture', 'keyup', 'blur']) b.addEventListener(ev, up);
   b.addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) down(); } }); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('click', alone(flip)); }

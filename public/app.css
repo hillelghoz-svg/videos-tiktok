@@ -704,12 +704,8 @@ html{touch-action:pan-x pan-y}
 .car.near:not(.me) .dot{position:relative;z-index:1;transform:translateY(-50px) scale(.62)}.car.near:not(.me) em{z-index:1;left:42px;top:-42px}
 .car.near.up:not(.me)::before{content:'';position:absolute;inset:0;margin:auto;width:26px;height:62px;border-radius:9px;background:#000c;filter:blur(3px);transform:scaleY(.59) rotate(var(--a,0deg))}.car.near.up:not(.me):has(.two)::before{width:13px;height:58px}
 @media(prefers-reduced-motion:no-preference){.car:not(.me) .dot{transition:transform .2s}}
-/* Micro : cadenas vers lequel glisser, bouton verrouillé, visages du salon */
-.acts{position:relative}#padlock{position:absolute;left:0;bottom:calc(100% + 14px);z-index:4;display:flex;align-items:center;gap:8px;height:48px;padding:0 16px 0 13px;border-radius:99px;background:#141933;color:#fff;box-shadow:inset 0 0 0 1.5px #ffffff59,0 10px 26px #05081899;font:600 15px/1 var(--num);white-space:nowrap;pointer-events:none}#padlock[hidden]{display:none}#padlock .i{width:21px;height:21px;color:var(--sun)!important}
-#padlock::after{content:"";position:absolute;left:22px;top:calc(100% + 3px);border:6px solid #0000;border-top:0;border-bottom-color:#fff}
-#padlock.shut{background:var(--ok);color:#0d1022;box-shadow:0 0 0 3px #fff}#padlock.shut .i{color:#0d1022!important}
-@media(prefers-reduced-motion:no-preference){#padlock:not([hidden]){animation:padlock .16s ease-out}@keyframes padlock{from{opacity:0;transform:translateY(12px)}}}
-.acts #partyMic{position:relative}.acts #partyMic .lk{position:absolute;right:-3px;top:-5px;width:20px;height:20px;border-radius:50%;background:#141933;display:grid;place-items:center}.acts #partyMic.open .lk .i{width:12px;height:12px;color:#fff!important}
+/* Micro du salon et visages de ceux qui y sont */
+#talking small{display:block;margin-top:5px;color:#fff;font:500 15px/1.35 var(--num)}
 .acts #partyMic:not(.open){box-shadow:inset 0 0 0 2px #ffffffb3}
 #partyTop>span{display:flex;align-items:center}#partyTop .dot{flex:none;width:28px;height:28px;margin-left:-9px;box-shadow:0 0 0 2px #141933}#partyTop .dot:first-child{margin-left:0}#partyTop .dot.air{box-shadow:0 0 0 2.5px #fff}#partyTop b{margin-left:6px}
 #partyQuit{min-height:44px;padding:0 14px;border:0;border-radius:16px;background:#141933e0;color:#fff;font:600 14px/1 var(--num);box-shadow:inset 0 0 0 1px #ffffff1f}#partyQuit[hidden]{display:none}@media(max-width:350px){#partyTop .dot{display:none}}
