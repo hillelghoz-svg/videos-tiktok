@@ -20,7 +20,7 @@ import { musique, sonne } from './musique.js';
 import { icon, line, solid } from './icons.js';
 import { garage, garageChanged, thumb, shown as rides } from './garage.js';
 import { model, KINDS } from './voitures.js';
-import { installable } from './install.js';
+import { installable, offer as offerApp } from './install.js';
 import { agreed, accept, consent, forget as noAccord } from './accord.js';
 import { look, openInvite, closeInvite, deadInvite, isDead, deadText, invitedNow } from './invite.js';
 import { micHelp, placeHelp, placeAnswer } from './position.js';
@@ -193,7 +193,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
     const recent = (x, h) => x?.code && Date.now() - x.at < h * 3600_000, mineAgain = recent(alone, 2);
     if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD || reprise) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) backTo = back; }
     if (mineAgain) { solo = true; return void go('join', alone.code, whoami(), alone.token); }
-    return byOuting && !agreed() ? undefined : startSolo();
+    return byOuting ? (agreed() ? startSolo() : undefined) : void offerApp().then(startSolo);
   }
   if (resume) solo = old.code !== opened;
   if (resume) go('join', old.code, { name: old.name, ...mine, color: old.color, skin: S.me.skin, ...(S.key && { key: S.key }) }, old.token); // page rechargée en route
