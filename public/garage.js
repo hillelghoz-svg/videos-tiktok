@@ -23,11 +23,11 @@ function paint(c, img, x, y, w, h, half, tint) {
 export const shown = p => { const id = model(p.model)?.id ?? KINDS[p.car] ?? 'quartier'; return { id, paint: PAINTS[p.paint] ? p.paint : LOOK[id] }; };
 export function thumb(p) {
   const { id, paint: k } = shown(p), c = el('canvas', 'thumb'); c.width = 168; c.height = 106; c.setAttribute('aria-hidden', 'true');
-  const go = () => pic('img/v/vignettes.webp?v=1').then(i => paint(c, i, MODELS.findIndex(m => m.id === id) * 168, 0, 168, 106, 106, hex(k)), () => setTimeout(() => c.isConnected && go(), 8000)); go(); return c;
+  const go = () => pic('img/v/vignettes.webp?v=2').then(i => paint(c, i, MODELS.findIndex(m => m.id === id) * 168, 0, 168, 106, 106, hex(k)), () => setTimeout(() => c.isConnected && go(), 8000)); go(); return c;
 }
 // Voiture posée sur la carte : 24 angles en relief, et vue de dessus (24) à plat.
 export function onMap(p) {
-  const { id, paint: k } = shown(p), c = el('canvas', 'veh' + (/^(moto|scoot)$/.test(id) ? ' two' : '')); let img = null, view = 24, asked = 0;
+  const { id, paint: k } = shown(p), c = el('canvas', 'veh' + (/^(moto|scoot)$/.test(model(id).kind) ? ' two' : '')); let img = null, view = 24, asked = 0;
   const draw = () => { if (img) paint(c, img, view % 6 * SMALL, Math.floor(view / 6) * SMALL, SMALL, SMALL, SMALL * 5, hex(k)); else if (Date.now() - asked > 5000) { asked = Date.now(); pic(`img/v/${id}.webp?v=1`).then(i => { img = i; draw(); }, () => {}); } }; // réseau absent : on réessaie en roulant
   c.turn = v => { if (v !== view || !img) { view = v; draw(); } }; draw(); return c;
 }

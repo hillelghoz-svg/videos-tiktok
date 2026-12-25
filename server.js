@@ -467,10 +467,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     for (const p of g.members.values()) if (p !== except && !(from && cut(from, p)) && p.ws?.readyState === 1) p.ws.send(s);
   }
   // Libère la parole quand celui qui la tenait s'en va.
-  // Garder la parole sans rien dire (4 s en tout) met au repos : sinon quatre personnes muettes bloquent le talkie.
+  // Garder la parole sans rien dire (4 s en tout) met au repos (sauf au salon, où le micro reste ouvert exprès) : sinon quatre personnes muettes bloquent le talkie.
   function hush(g, id) {
     const t = g.talkers.get(id), p = g.members.get(id), now = Date.now(); if (!t) return;
-    if (p) { p.idle = t.loud ? 0 : (p.idle ?? 0) + now - t.since; if (p.idle >= 4000) { p.idle = 0; p.rest = now + restMs; } }
+    if (p && !p.salon?.mic) { p.idle = t.loud ? 0 : (p.idle ?? 0) + now - t.since; if (p.idle >= 4000) { p.idle = 0; p.rest = now + restMs; } }
     g.talkers.delete(id); tell(g, speaking(g));
   }
   function speaking(g) { return { t: 'talk', on: [...g.talkers].map(([id, x]) => [id, x.slot]) }; }

@@ -21,7 +21,7 @@ test('garage : choix gardé, vu par le groupe, voitures à gagner, vidéo dans l
   const hue = (p, sel) => p.evaluate(q => { const c = document.querySelector(q), a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, t = [0, 0, 0]; for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 200) for (const j of [0, 1, 2]) t[j] += a[i + j]; return t; }, sel);
   try {
     const a = await api('account', null, { name: 'Ana', skin: 2 }), p = await phone(a.key, true); await enter(p);
-    assert.equal(await p.locator('#garageCars button').count(), 14); assert.equal(await p.locator('#garageCars .shut').count(), 7); assert.equal(await p.locator('#garageOk').isDisabled(), true);
+    assert.equal(await p.locator('#garageCars button').count(), 34); assert.equal(await p.locator('#garageCars .shut').count(), 27); assert.equal(await p.locator('#garageOk').isDisabled(), true);
     await p.click('#garageCars [data-id=ricochet]'); await p.click('#paints [aria-label=Rouge]'); await p.waitForFunction(() => !document.querySelector('#turner.soon')); const red = await hue(p, '#turner'); assert.ok(red[0] > red[2] * 1.5, 'rouge ' + red);
     await p.click('#paints [aria-label=Bleu]'); const blue = await hue(p, '#turner'); assert.ok(blue[2] > blue[0] * 1.5, 'bleu ' + blue);
     await p.click('#garageOk'); await text(p, 'garageNote', 'noté'); assert.equal(await p.locator('#garageOk').isDisabled(), true);

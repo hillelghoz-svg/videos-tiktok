@@ -60,7 +60,7 @@
 <section id="drive" hidden>
   <div id="map"></div>
   <header>
-    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><span id="clock"></span></div>
+    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><button id="partyQuit" type="button" hidden>Quitter</button><span id="clock"></span></div>
     <p id="turnSay" class="sr" role="status"></p>
     <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><span class="sr">Toucher pour voir les étapes suivantes. </span><b id="turnFar"></b><span id="turnName"></span><span id="turnNext" aria-hidden="true" hidden></span></div>
     <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosNext" hidden></button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
@@ -99,6 +99,7 @@
       <ul id="strip"></ul>
       <button id="inviteNow" type="button" class="main" hidden>Inviter mes amis</button>
       <div class="acts">
+        <div id="padlock" aria-hidden="true" hidden><i data-i="cadenas"></i><span></span></div>
         <button id="talk" type="button" aria-label="Parler"><i data-i="parler"></i><span>Parler</span></button>
         <button id="partyMic" type="button" hidden></button>
         <button id="ask" type="button"><i data-i="copilote"></i><span class="sr">Copilote</span></button>

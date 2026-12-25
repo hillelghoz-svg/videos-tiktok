@@ -13,7 +13,7 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
   await c.route(u => u.hostname !== 'localhost', r => r.abort());
   await c.addInitScript(() => {
     localStorage.setItem('prenom', 'Ana'); localStorage.setItem('mainslibres', '0'); localStorage.setItem('accord', '1');
-    const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.mics = []; window.log = []; window.refuse = false; window.hollow = null;
+    const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.mics = []; window.log = []; window.refuse = false; window.hollow = null; window.jump = 0; const now = performance.now.bind(performance); performance.now = () => now() + jump;
     navigator.mediaDevices.getUserMedia = async o => { if (refuse) throw new DOMException('occupé', 'NotReadableError'); const m = hollow ?? await g(o); mics.push(m); return m; };
     const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { log.push([performance.now(), typeof d === 'string' ? d : d.byteLength]); return send.call(this, d); };
   });
@@ -27,11 +27,22 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
     const up = await a.evaluate(() => performance.now()); await a.mouse.up(); await a.waitForFunction(() => log.some(x => x[1] === '{"t":"talk","on":false}'));
     const off = await a.evaluate(() => log.find(x => x[1] === '{"t":"talk","on":false}')[0]); assert.ok(off - up >= 180 && off - up < 900, `rendue après ${off - up}`);
     assert.ok(await a.evaluate(up => log.some(x => typeof x[1] === 'number' && x[0] > up + 40), up)); assert.equal(await a.evaluate(() => mics.at(-1).getTracks()[0].readyState), 'ended');
-    // Appui bref : le micro reste ouvert ; un second appui, ou 4 s sans voix, le ferme
+    // Tenir puis relâcher ne verrouille jamais ; toucher garde le micro ouvert, sans le refermer entre-temps
     const talking = t => a.waitForFunction(t => document.querySelector('#talk span').textContent === t, t), quick = async () => { await a.mouse.down(); await a.mouse.up(); }, told = on => a.evaluate(on => log.filter(x => x[1] === `{"t":"talk","on":${on}}`).length, on);
-    await quick(); await talking('Finir'); await a.getByText('touche « Finir »').waitFor(); await shot('finir'); await a.waitForTimeout(700); assert.equal(await told(false), 1);
-    const again = await a.locator('#talk').boundingBox(); await a.mouse.move(again.x + 20, again.y + 20); await quick(); await talking('Parler'); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":false}').length === 2);
-    await a.evaluate(() => { const c = new AudioContext(); hollow = c.createMediaStreamDestination().stream; }); await a.waitForTimeout(800); await tap('#talk'); await talking('Finir'); await talking('Parler'); await a.waitForTimeout(300); assert.equal(await told(true), 3); assert.equal(await told(false), 3);
+    assert.equal(await a.locator('#partyMic').isVisible(), false); assert.equal(await a.locator('#padlock').isVisible(), false);
+    await quick(); await mic('Ouvert'); await a.getByText('touche le bouton pour couper').waitFor(); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":true}').length === 2); assert.equal(me().salon.mic, true); assert.equal(await a.evaluate(() => mics.length), 2, 'un seul micro demandé'); await shot('verrouille');
+    await a.getByText('Tout le groupe t’entend').waitFor(); assert.ok(g.talkers.has(me().id));
+    const from = await a.evaluate(() => log.length); await a.waitForFunction(n => log.slice(n).filter(x => typeof x[1] === 'number').length > 3, from); // le micro factice bipe : la voix part toujours
+    await a.waitForTimeout(500); const pm = await a.locator('#partyMic').boundingBox(); await a.mouse.move(pm.x + 20, pm.y + 20); await quick(); await mic('Coupé'); await a.waitForFunction(() => mics.at(-1).getTracks()[0].readyState === 'ended'); assert.equal(await told(false), 2); await tap('#partyQuit'); await a.locator('#talk').waitFor(); assert.equal(me().salon, null);
+    // Silence de 4 s : la parole au groupe s'arrête, on reste au salon micro ouvert
+    await a.evaluate(() => { const c = new AudioContext(); hollow = c.createMediaStreamDestination().stream; }); await a.waitForTimeout(800); await tap('#talk'); await mic('Ouvert'); await a.getByText('Tu es seul au salon').waitFor(); await mic('Ouvert'); assert.equal(g.talkers.size, 0);
+    // Micro oublié ouvert : 90 s sans une voix, il se coupe ; on reste au salon à écouter
+    await a.evaluate(() => { jump = 75_000; }); await a.waitForTimeout(900); await mic('Ouvert'); await a.evaluate(() => { jump = 95_000; }); await mic('Coupé'); await a.getByText('plus personne ne parlait').waitFor(); assert.equal(me().salon.mic, false); await tap('#partyQuit'); await a.evaluate(() => { hollow = null; });
+    // Tenir et glisser vers le cadenas : verrouillé au relâchement. Revenir avant de lâcher : rien ne reste ouvert.
+    const hold = async (...ys) => { const t = await a.locator('#talk').boundingBox(); await a.mouse.move(t.x + 20, t.y + 20); await a.mouse.down(); await a.locator('#padlock').waitFor(); for (const y of ys) await a.mouse.move(t.x + 20, t.y + 20 - y, { steps: 4 }); };
+    await a.waitForTimeout(800); await hold(); await shot('cadenas'); { const t = await a.locator('#talk').boundingBox(); await a.mouse.move(t.x + 20, t.y - 50, { steps: 4 }); } await a.locator('#padlock.shut').waitFor(); await shot('cadenas-ferme'); await a.mouse.up(); await mic('Ouvert'); await a.waitForTimeout(700); await mic('Ouvert'); await tap('#partyQuit');
+    await a.waitForTimeout(800); await hold(70, 10); await a.mouse.up(); await a.locator('#padlock').waitFor({ state: 'hidden' }); await a.waitForTimeout(400); await talking('Parler'); assert.equal(await a.locator('#partyMic').isVisible(), false); assert.equal(me().salon, null);
+    await a.evaluate(() => { mics.length = 3; });
     await a.evaluate(() => { hollow = null; });
     // Salon : micro coupé par un appel, puis rouvert tout seul
     await tap('#partyJoin'); await mic('Ouvert'); await a.waitForFunction(n => mics.length === n, 4); await a.waitForTimeout(300); await shot('ouvert');
