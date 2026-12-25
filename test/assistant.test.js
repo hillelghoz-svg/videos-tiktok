@@ -27,7 +27,7 @@ test('assistant : mot de réveil', () => {
 test('voix : les annonces ont toutes leurs morceaux', () => {
   assert.deepEqual(script('Sam a décroché, à 1,2 km du chef de file'), ['@sam', 'decroche', 'c1000']);
   assert.deepEqual(script('Zorglub a besoin d\'aide'), ['ami', 'aide']);
-  assert.deepEqual(script('Il reste 17 km, 85 min, 14:05'), ['reste', 'k17000', 'et', 'h1', 'min25', 'arrivee', 'h14', 'n5']);
+  assert.deepEqual(script('Il reste 17 km, 85 min, 14:05'), ['k17000', 'eh1', 'min25', 'ah14', 'n5']);
   assert.deepEqual(script('Max propose un arrêt : Café'), ['@max', 'propose-cafe']); assert.equal(script('phrase inconnue'), null);
   assert.ok(Object.values(PHRASES).every(p => p && !/undefined|NaN/.test(p)) && NAMES.length > 400);
 });

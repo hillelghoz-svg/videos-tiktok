@@ -26,7 +26,7 @@ import { look, openInvite, closeInvite, deadInvite, isDead, deadText, invitedNow
 import { micHelp, placeHelp, placeAnswer } from './position.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Announcements } from './annonces.js';
-import { Voice, TIMBRES, PHRASES, script, slug, phoneVoice } from './voice.js';
+import { Voice, TIMBRES, PHRASES, turning, script, slug, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, invitePal, saveCar, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub, refresh as refreshMe } from './social.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, answer, rebaptize, fitName } from './assistant.js';
@@ -222,7 +222,7 @@ function unlock() {
   try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
 }
 for (const ev of ['pointerup', 'keyup']) addEventListener(ev, unlock);
-// La voix pèse 3 Mo : seulement en groupe ou avec une destination. Après un échec, un essai par minute.
+// La voix pèse 11 Mo, gardés un an par le téléphone : seulement en groupe ou avec une destination. Après un échec, un essai par minute.
 // La première carte passe avant : la voix attend qu'elle soit dessinée, huit secondes au plus (d'ici là, celle du téléphone).
 let voiceAt = -1e9, roomy = false;
 function mapFirst(m) { const go = () => { if (!roomy) { roomy = true; loadVoice(); } }; m.once('idle', go); setTimeout(go, 8000); }
@@ -543,7 +543,7 @@ function guide(me) {
   else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(...turnWords(d, key)); }
 }
 const homing = s => s.k === 'fin' && !!own && !own.goal; // « Me ramener au groupe » : le bout du tracé est un ami, pas la destination
-const turnWords = (d, key, how = 'turn') => [`À ${km(d)}, ${PHRASES[key]}`, how, [...script(`x est à ${km(Math.max(10, d))} de toi`).slice(1).map(k => 'a' + k.slice(1)), key]];
+const turnWords = (d, key, how = 'turn') => [`Dans ${km(d)}, ${PHRASES[key][0].toLowerCase()}${PHRASES[key].slice(1)}`, how, turning(d, key)];
 let corner = null; // prochain virage affiché
 // « Répète » : la distance est recalculée, jamais rejouée. Rend le texte dit, ou rien.
 function repeat(turnOnly) {
@@ -863,7 +863,7 @@ function chime(type) {
     o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .17);
   });
 }
-const timbre = () => (TIMBRES[load('timbre', 'f1')] ? load('timbre', 'f1') : 'f1');
+const timbre = () => { const t = load('timbre', 'f1'); return t === 'm3' ? 'm2' : TIMBRES[t] ? t : 'f1'; };
 // La fiche du dessus est la dernière ouverte, pas la dernière écrite dans la page.
 const sheets = []; { const show = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { const i = sheets.indexOf(this); if (i >= 0) sheets.splice(i, 1); sheets.push(this); return show.call(this); }; }
 const topSheet = () => sheets.findLast(d => d.open) ?? [...document.querySelectorAll('dialog[open]')].at(-1);
