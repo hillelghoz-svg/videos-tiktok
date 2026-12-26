@@ -2,11 +2,12 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Rallypote</title>
+<title>Rallypote, le GPS pour rouler entre amis</title>
 <meta name="claude:search" content="Application GPS pour rouler à plusieurs, en voiture ou à moto. On crée un groupe, on partage un code à huit caractères et chacun voit les autres avancer sur la carte, avec une alerte quand quelqu'un décroche. Messages, talkie, votes, regroupement, signalements, historique et affiche du trajet. Personnages, véhicules et icônes en 3D, coucher de soleil sur la côte. Autres noms : convoi, carte de groupe, suivi en direct.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d1022">
-<meta name="description" content="Le GPS pour rouler entre amis : chacun voit les autres avancer sur la carte, et personne ne se perd.">
+<meta name="description" content="GPS de groupe gratuit, en voiture ou à moto : tes amis avancent en direct sur la carte, vous vous parlez en roulant et personne ne se perd. Sans compte à créer.">
+<link rel="canonical" href="https://rallypote.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Rallypote">
 <meta property="og:title" content="Roulez groupés, sans perdre personne">
@@ -37,6 +38,12 @@
     <h1>Roulez groupés,<br>sans perdre personne</h1>
     <div id="guest" hidden><h1 id="guestT"></h1><p id="guestN" role="status"></p><p id="guestW">Rallypote, c’est le GPS où tout le groupe se voit sur la carte. Gratuit, rien à installer.</p></div>
     <div id="deadBox" hidden><button id="deadRetry" class="main" type="button">Réessayer</button><button id="deadCode" type="button">Entrer un code</button><button id="deadAlone" type="button">Continuer seul</button></div>
+    <div id="desk" hidden>
+      <div class="desk-go"><div id="deskQr"></div><p><b>Ouvre Rallypote sur ton téléphone</b>C’est lui qui te guide en voiture. Scanne ce code avec l’appareil photo, ou tape <span id="deskAt"></span>.</p></div>
+      <button id="deskTry" class="main" type="button">Voir ce que ça donne</button>
+      <p>Une balade simulée sur la Côte d’Azur, sans donner ta position.</p>
+      <button id="deskStay" class="link" type="button">Continuer sur cet ordinateur</button>
+    </div>
     <label for="name">Ton prénom</label>
     <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
     <button id="mycar" type="button"><span id="carNow"></span><span>Mon garage<small id="carName"></small></span></button>
@@ -351,6 +358,7 @@
   <div class="top"><h2 id="tt">Mes trajets</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="totals"></div>
   <div id="crew" hidden><h3>Ta bande</h3><ul id="crewList"></ul><p class="note">Sur tes 50 dernières virées à plusieurs, à partir de 5 km.</p></div>
+  <button id="yearOpen" type="button" hidden></button>
   <ul id="tripList"></ul>
   <p class="note">Tes trajets restent sur ce téléphone. Effacer les données du navigateur les supprime.</p>
 </dialog>
@@ -364,6 +372,13 @@
   <div class="duo-row"><button id="shot" type="button">Votre photo</button><button id="again" type="button">On remet ça ?</button></div>
   <button id="gpx" type="button">Enregistrer le tracé (GPX)</button>
   <button id="erase" type="button">Supprimer ce trajet</button>
+</dialog>
+
+<dialog id="souvenir" aria-labelledby="souvenirT">
+  <div class="top"><h2 id="souvenirT"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <img id="souvenirPic" alt="">
+  <p id="souvenirNote" class="note" role="status"></p>
+  <button id="souvenirSend" class="main" type="button">Partager</button>
 </dialog>
 
 <dialog id="profile" aria-labelledby="pt">

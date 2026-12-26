@@ -1,6 +1,7 @@
 // Sorties prévues : on propose un jour et un lieu, les amis répondent, et le jour venu le convoi s'ouvre en un appui.
 import { ask, avatar, S, FAIL, loadFriends, refresh, invited } from './social.js';
 import { openFlag } from './respect.js';
+import { invitation, openSouvenir } from './souvenirs.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -85,7 +86,7 @@ function paint(o) {
     else if (o.closed && !o.own) parts.push(el('p', 'note', `Le groupe n’est pas ouvert en ce moment. Reviens dans un instant, ou demande à ${o.host}.`));
     else if (o.own && Date.now() > o.at - 3 * 3600_000) parts.push(button(o.closed ? 'Relancer le groupe' : 'Lancer le groupe', () => open(o), 'main'));
     else if (o.own) parts.push(el('p', 'note', 'Le bouton pour lancer le groupe apparaît trois heures avant le départ.'));
-    if (!o.slots) parts.push(button('Inviter des amis', share, o.own && !o.code && Date.now() < o.at - 3 * HOUR ? 'main' : ''), button('Ajouter à mon agenda', calendar));
+    if (!o.slots) parts.push(button('Inviter des amis', share, o.own && !o.code && Date.now() < o.at - 3 * HOUR ? 'main' : ''), button('Envoyer une carte d’invitation', card), button('Ajouter à mon agenda', calendar));
   }
   const l = o.people ?? []; if (!o.slots) parts.push(el('h3', '', `${o.n} ${o.n > 1 ? 'viennent' : 'vient'}`)); else if (l.length) parts.push(el('h3', '', 'Réponses'));
   if (l.length) { const ul = el('ul', 'comers'); for (const p of l) { const li = el('li', p.answer), b = el('b', '', p.name); li.append(avatar(p), b, el('small', '', o.slots && p.answer !== 'no' && p.answer !== 'invited' ? 'a répondu' : near(o) && WAY[p.go] || SAID[p.answer])); if (p.ref) { li.append(sure('Retirer', () => act({ what: 'out', ref: p.ref }))); } ul.append(li); } parts.push(ul); }
@@ -129,6 +130,12 @@ async function share() {
   const off = now.cancelled, text = off ? `Sortie annulée : ${now.title}\n${day(now.at)} à ${hour(now.at)}` : now.slots ? `${now.title}\nCoche les jours qui te vont :` : `${now.title}\n${day(now.at)} à ${hour(now.at)}\nRendez-vous : ${now.place}\nTu viens ?`;
   try { if (navigator.share) return void await navigator.share({ title: now.title, text, ...(!off && { url: link() }) }); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(off ? text : `${text}\n${link()}`); note('outNote', off ? 'Message copié. Colle-le dans ta discussion.' : 'Invitation copiée. Colle-la dans un message.'); } catch { note('outNote', link()); }
+}
+// La même invitation en image : sans l'adresse du rendez-vous, car une image finit vite en public. Le lien part dans le texte.
+function card() {
+  const o = now, host = o.own ? S.me.name || $('name').value.trim() : o.host;
+  openSouvenir({ title: 'Carte d’invitation', alt: `Invitation : ${o.title}, ${day(o.at)} à ${hour(o.at)}`, note: 'Le lieu n’est pas sur l’image : tes amis le verront avec le lien.', name: 'invitation.jpg', send: 'Envoyer la carte', link: link(),
+    text: `${host ? `${host} t’invite : ` : ''}${o.title}, ${day(o.at)} à ${hour(o.at)}. Tu viens ? ${link()}`, make: () => invitation({ title: o.title, at: o.at, host }) });
 }
 function calendar() {
   const f = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), q = s => String(s).replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n');

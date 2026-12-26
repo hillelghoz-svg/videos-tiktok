@@ -14,6 +14,7 @@ import { Gate, pack, open as unfold } from './salon.js';
 import { Trip, recover, usual, trips, forget, time, title, publicTitle, poster, laggard, trimmed, outline, ROUTE_BOX } from './trip.js';
 import { inFrance } from './france.js';
 import { helpSheet, opinionSheet } from './aide.js';
+import { yearly, yearPoster, openSouvenir, sendPicture } from './souvenirs.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
 import { natif, dire, quand, fond } from './natif.js';
 import { musique, sonne } from './musique.js';
@@ -21,6 +22,7 @@ import { icon, line, solid } from './icons.js';
 import { garage, garageChanged, thumb, shown as rides } from './garage.js';
 import { model, KINDS } from './voitures.js';
 import { installable, offer as offerApp } from './install.js';
+import { desk } from './bureau.js';
 import { agreed, accept, consent, forget as noAccord } from './accord.js';
 import { look, openInvite, closeInvite, deadInvite, isDead, deadText, invitedNow } from './invite.js';
 import { micHelp, placeHelp, placeAnswer } from './position.js';
@@ -96,7 +98,7 @@ function takePal() {
 }
 let hash = '', byOuting = false; // byOuting : arrivé par le lien d'une sortie, l'accord attend que l'invitation soit lue
 function invited() { // invité par un lien : rejoindre devient le bouton principal
-  const o = outingLink(); if (o) { byOuting = true; openOuting(o); $('outing').addEventListener('close', () => { setTimeout(() => { byOuting = false; if (!link && !down && !starting && !document.querySelector('dialog[open]')) startSolo(); }, 600); }, { once: true }); return history.replaceState(null, '', location.pathname); }
+  const o = outingLink(); if (o) { byOuting = true; openOuting(o); $('outing').addEventListener('close', () => { setTimeout(() => { byOuting = false; if (!link && !down && !starting && !document.querySelector('dialog[open]')) begin(); }, 600); }, { once: true }); return history.replaceState(null, '', location.pathname); }
   hash = clean(location.hash.slice(1)); if (hash.length !== CODE) return;
   noAccord(); $('code').value = hash; if (resuming() === hash) return; // page rechargée en route : on revient tout seul
   $('home').classList.remove('boot'); openInvite(hash, !!tokenOf(hash));
@@ -137,6 +139,7 @@ let want = new URLSearchParams(location.search).get('va'); if (want || reprise) 
 let solo = false, word = null; // word : phrase à dire une fois la carte prête
 const whoami = () => ({ name: myName() || 'Moi', ...mine, skin: S.me.skin, ...(S.key && { key: S.key }) });
 function startSolo() { if (link || !server) return; solo = true; $('code').value = ''; $('err').textContent = ''; go('create', '', whoami()); }
+const begin = () => { if (agreed() || !desk(startSolo)) startSolo(); }; // premier passage sur un ordinateur : le téléphone d'abord
 function dropSolo() { const o = starting; link.leave(); quit(); starting = o; }
 function settle() { // le formulaire « créer ou rejoindre » passe de l'accueil à l'onglet Groupe
   const alone = solo && !!link, box = alone ? $('soloBox') : $('home');
@@ -193,7 +196,7 @@ function resumeOnce() { // une seule fois, dès que le serveur répond
     const recent = (x, h) => x?.code && Date.now() - x.at < h * 3600_000, mineAgain = recent(alone, 2);
     if (recent(last, 12)) { const back = () => { $('rejoin').hidden = true; if (link && !solo) return; if (link) dropSolo(); solo = false; go('join', last.code, whoami(), last.token); }; const c = pledge(last.token); if ((c?.on || c?.sent) && Date.now() - c.at < OLD || reprise) return back(); /* un appel à l'aide en attente : on y retourne sans demander */ $('rejoin').hidden = false; $('rejoin').onclick = back; if (!mineAgain) backTo = back; }
     if (mineAgain) { solo = true; return void go('join', alone.code, whoami(), alone.token); }
-    return byOuting ? (agreed() ? startSolo() : undefined) : void offerApp().then(startSolo);
+    return byOuting ? (agreed() ? startSolo() : undefined) : void offerApp().then(begin);
   }
   if (resume) solo = old.code !== opened;
   if (resume) go('join', old.code, { name: old.name, ...mine, color: old.color, skin: S.me.skin, ...(S.key && { key: S.key }) }, old.token); // page rechargée en route
@@ -209,7 +212,7 @@ function retry() { if (!$('err').textContent) $('err').textContent = WAITING; se
 
 $('start').addEventListener('submit', e => { e.preventDefault(); if (document.activeElement === $('name') && !$('code').value) return $('name').blur(); enter('join'); });
 $('create').addEventListener('click', () => { unlock(); enter('create'); });
-$('try').addEventListener('click', () => enter('create', true));
+for (const b of ['try', 'deskTry']) $(b).addEventListener('click', () => enter('create', true));
 
 // Le navigateur n'autorise le son et la voix qu'après un appui, y compris après un rechargement en route.
 // Sur iPhone c'est le relâchement du doigt qui compte, et la voix se débloque à part.
@@ -1702,6 +1705,7 @@ function listTrips() {
   $('totals').hidden = !real.length; $('totals').replaceChildren(...[[time(sum('ms')), 'sur la route'], [km(sum('m')), 'parcourus'], [String(real.length), real.length > 1 ? 'trajets' : 'trajet']].map(([v, t]) => { const d = el('div'); d.append(el('b', '', v), el('span', '', t)); return d; }));
   const crew = bande(l).slice(0, 8); $('crew').hidden = !crew.length; $('crewList').replaceChildren(...crew.map(e => { const li = el('li'); li.append(el('b', '', e.name), el('span', '', summary(e))); return li; }));
   $('tripList').replaceChildren(...l.map(t => { const li = el('li'), d = new Date(t.start), when = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); li.append(button([sketch(t.pts), el('b', '', title(t)), el('span', '', `${t.demo ? 'Démo, ' : ''}${when} · ${time(t.ms)} · ${km(t.m)}`)], () => openTrip(t))); return li; }));
+  const y = yearly(l); $('yearOpen').hidden = !y; if (y) { $('yearOpen').textContent = `${y.title} en affiche`; $('yearOpen').onclick = () => openSouvenir({ title: y.title, alt: y.alt, note: y.note, name: `${y.together ? 'notre' : 'mon'}-annee-${y.year}.png`, make: () => yearPoster(y) }); }
   if (!l.length) $('tripList').append(el('li', 'first', 'Ta première virée s’affichera ici'));
 }
 $('history').addEventListener('click', () => { listTrips(); $('trips').showModal(); });
@@ -1739,15 +1743,5 @@ $('gpx').addEventListener('click', () => {
   const x = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);
   saveFile('trajet.gpx', new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Rallypote" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(publicTitle(shown))}</name><trkseg>${pts.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg></trk></gpx>`], { type: 'application/gpx+xml' }), $('gpx'), 'Enregistrer le tracé (GPX)');
 });
-$('share').addEventListener('click', async () => {
-  const f = new File([picture], posterName(), { type: picture.type }), done = t => { $('share').textContent = t; setTimeout(() => { $('share').textContent = "Partager l'affiche"; }, 2500); };
-  try {
-    if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] });
-  } catch (e) { if (e.name === 'AbortError') return; }
-  if (window.claude?.use) {
-    try { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: posterName(), data: picture }); return done('Enregistrée'); } } catch { return; }
-    return done("Appuie longuement sur l'affiche pour l'enregistrer");
-  }
-  const a = el('a'); a.href = $('poster').src; a.download = posterName(); a.click(); done('Enregistrée');
-});
+$('share').addEventListener('click', () => sendPicture(picture, posterName(), $('share'), "Partager l'affiche"));
 twice($('erase'), 'Appuie encore pour supprimer', () => { forget(shown.id); $('recap').close(); countTrips(); if ($('trips').open) listTrips(); });
