@@ -13,6 +13,8 @@ export function merge(full, list, gone) {
   const at = new Map(list.map(x => [x[0], x])), less = o => o && { ...o, left: Math.max(0, o.left - gone * 1000) };
   return { ...full, vote: less(full.vote), ready: less(full.ready), ...(full.ends && { ends: less(full.ends) }), members: full.members.map((p, i) => { const x = at.get(i); return x ? { ...p, lat: x[1], lon: x[2], speed: x[3], heading: x[4], age: x[5] * 100 } : p.age == null ? p : { ...p, age: p.age + gone * 1000 }; }) };
 }
+// Avant iOS 18.4, l'iPhone accorde l'écran allumé à une application de l'écran d'accueil, mais ne le fait pas (bug WebKit 254545).
+const asleep = (ua = navigator.userAgent) => { const v = /(?:iPhone|iPad|iPod).* OS (\d+)_(\d+)/.exec(ua); return !!v && navigator.standalone === true && +v[1] * 100 + +v[2] < 1804; };
 let current = null; quand('tic', () => current?.tick());
 export class Live {
   constructor(on) { this.on = on; this.wait = 1000; current = this; }
@@ -142,13 +144,24 @@ export class Live {
     // Écran verrouillé, le téléphone coupe le GPS : on le relance au retour.
     this.vis = () => { if (document.visibilityState === 'visible') { this.awake(); this.follow(); } };
     document.addEventListener('visibilitychange', this.vis);
+    this.tap = () => this.awake(true); for (const e of ['pointerup', 'keyup']) addEventListener(e, this.tap);
     // Refusée puis accordée sans quitter la page : on repart tout seul.
     navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (this.over || this.leaving) return; this.perm = p; p.onchange = () => { if (this.denied && p.state !== 'denied') this.follow(); }; }).catch(() => {});
     // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
     // sinon un chef sans GPS semblerait immobile et déclencherait de fausses alertes.
     this.beat = setInterval(this.pulse = () => { if (this.last && this.id && !this.vague && since(this.sent) > 8000 && since(this.fix) < 60_000 && (natif || document.visibilityState === 'visible')) { this.sent = stamp(); this.send(this.last); } }, 4000);
   }
-  async awake() { try { if (!navigator.wakeLock) throw 0; this.lock = await navigator.wakeLock?.request('screen'); if (this.over || this.leaving) this.lock?.release(); } catch { if (document.visibilityState === 'visible' && !this.dozy) { this.dozy = true; dispatchEvent(new Event('veille')); } } }
+  // iPhone : refusé tant qu'on n'a pas touché l'écran. On redemande donc à chaque appui, jusqu'à l'obtenir ; on ne prévient que si un appui n'y change rien.
+  async awake(touched) {
+    if (this.waking || (this.lock && !this.lock.released)) return; this.waking = true;
+    try {
+      const l = this.lock = await navigator.wakeLock.request('screen'), at = performance.now(); if (this.over || this.leaving) l.release();
+      l.addEventListener?.('release', () => { if (performance.now() - at > 5000 && document.visibilityState === 'visible' && !this.over && !this.leaving) this.awake(); });
+      if (asleep()) this.doze('ios');
+    } catch { if (document.visibilityState === 'visible' && (touched || !navigator.wakeLock)) this.doze(); }
+    this.waking = false;
+  }
+  doze(why) { if (!this.dozy) { this.dozy = true; dispatchEvent(new CustomEvent('veille', { detail: why })); } }
   leave() {
     // On cesse d'émettre tout de suite. Le départ n'est acquis que lorsque le serveur ferme la ligne : sinon on le redit dès que le réseau revient.
     if (this.id) this.send({ t: 'leave' });
@@ -165,7 +178,7 @@ export class Live {
   quiet(elsewhere) {
     clearInterval(this.beat); clearTimeout(this.haze); this.haze = null; if (this.perm) this.perm.onchange = null;
     navigator.geolocation.clearWatch(this.geo);
-    document.removeEventListener('visibilitychange', this.vis);
+    document.removeEventListener('visibilitychange', this.vis); for (const e of ['pointerup', 'keyup']) removeEventListener(e, this.tap);
     this.lock?.release?.().catch(() => {});
     // Un départ peut finir alors qu'on roule déjà dans un autre groupe : on n'efface que sa propre place.
     const drop = (box, k) => { if (JSON.parse(box.getItem(k))?.token === this.hello?.token) box.removeItem(k); };

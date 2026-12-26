@@ -26,7 +26,7 @@ const play = button([line('lecture'), line('pause2')], send('lecture'), 'play'),
 const title = el('b'), who = el('span'), about = el('span', 'about'), row = el('div', 'keys'), card = el('div', 'playing'), apps = el('div', 'apps'), how = el('p', 'note');
 about.append(title, who); row.append(button(line('avant'), send('avant'), '', 'Titre précédent'), play, button(line('apres'), send('apres'), '', 'Titre suivant')); card.append(about, row);
 const hint = el('details', 'note'); hint.append(el('summary', '', 'Afficher le nom de la chanson'), el('p', '', 'Avec Spotify : ouvre ses réglages, partie Lecture, et active « Statut de diffusion de l’appareil ». Si la ligne manque ou reste grise, Spotify ne donne pas le titre sur ce téléphone.'));
-box.append(...(natif ? [card, apps, hint] : [apps, how])); write(how, 'Les boutons pour commander la musique n’existent que dans l’application Android de Rallypote.');
+box.append(...(natif ? [card, apps, hint] : [apps, how])); write(how, (navigator.audioSession ? 'Lance ta musique, puis reviens ici : elle continue pendant que le GPS parle. Ouvrir ton micro peut la couper. ' : '') + 'Les boutons pour commander la musique n’existent que dans l’application Android de Rallypote.');
 apps.append(...APPS.map(([k, l, url]) => { const b = natif ? button(l, () => { used = Date.now(); dire({ t: 'musique', fait: 'ouvre', app: k }); }) : Object.assign(el('a', '', l), { href: url, target: '_blank', rel: 'noopener' }); b.dataset.app = k; return b; }));
 function paint() {
   const b = $('music'); b.classList.toggle('on', plays && !old); b.setAttribute('aria-label', plays ? `Musique en cours${name ? ` : ${name}` : ''}` : 'Musique');

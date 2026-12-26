@@ -215,7 +215,7 @@ $('try').addEventListener('click', () => enter('create', true));
 // Sur iPhone c'est le relâchement du doigt qui compte, et la voix se débloque à part.
 let voiced = false;
 function unlock() {
-  try { if (sound?.state !== 'running') sonne(); if (!sound) { audioMode('playback'); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
+  try { if (sound?.state !== 'running') sonne(); if (!sound) { audioMode(); sound = new AudioContext(); } if (sound.state !== 'running') sound.resume(); } catch {}
   talk ??= sound && new Talk(sound, b => { if (listen?.push(unfold(b), false, gpsTalks()).length) voicedAt = performance.now(); if (talkers.includes(state?.me)) link?.sound(link.light ? lighter(b) : b); });
   if (sound && !aloud) { aloud = new Voice(sound); const play = aloud.play; aloud.play = (...a) => { sonne(); return play.apply(aloud, a); }; mix(); loadVoice(); }
   if (voiced) return;
@@ -233,9 +233,12 @@ function loadVoice() {
   if (v === 'alertes' || !state?.dest || there || aloud.packs.noyau) return; // sans les virages, les alertes se demandent une par une
   if (here?.speed > 2) aloud.load(); else { const a = aloud, id = a.id; if (a.looked !== id) { a.looked = id; a.kept().then(ok => { if (ok && a.id === id) a.load(); }); } }
 }
+// iPhone, première destination : dit une seule fois, à l'arrêt.
+const muted = 'Sur iPhone, enlève le mode silencieux, sinon tu n’entends pas le GPS.', iphone = !!navigator.audioSession && !natif;
+function hint(me) { if (!iphone || demo || !state.dest || !sound || (me?.speed ?? 0) > 1.5 || load('voix', 'tout') === 'muet' || load('silence', '')) return; store('silence', '1'); say('Enlève le mode silencieux', 'info', 'sinon tu n’entends pas le GPS. Ta musique, elle, continue', ''); }
 let grain = 0; const lighter = b => { const p = pack(unfold(b), grain); grain = p.i; return p.bytes; }; // talkie : moitié moins de données
-// Sans cela, le bouton silencieux de l'iPhone coupe aussi le talkie et les alertes.
-function audioMode(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+// iPhone : « ambient » laisse jouer Spotify ou Apple Music, que « playback » arrêtait au premier appui. En échange, le mode silencieux coupe aussi le GPS : on le dit.
+function audioMode(type = 'ambient') { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
 
 async function enter(what, simulate) {
   if (link && solo && what === 'create') return openGroup();
@@ -363,7 +366,7 @@ function onState(s, local) {
   // J'arrive (ou je rouvre) et quelqu'un est déjà loin : il est en route, il n'a pas « décroché ».
   if (first && !demo && !local) { const h = s.members.find(p => p.id === s.lead); for (const p of s.members) if (p !== me && p !== h && live(p) && h && live(h) && metres(p, h) > s.limit) coming.add(p.id); }
   newcomer = false; if (!local) stopped(s);
-  joined = true; loadVoice(); closing(s);
+  joined = true; loadVoice(); hint(me); closing(s);
   const apart = local || demo || s.lead !== s.me || !path ? [] : strays(astray, s.members.filter(p => !carpool(s).hidden.has(p.id)), [path, before].filter(Boolean), s.lead, Date.now()).filter(id => status.get(id) !== 'far');
   const events = (local ? [] : watch(status, s, demo ? 0 : 8000)).filter(e => !(e.id === s.me && e.type === 'back' && e.was !== 'far'));
   for (const e of events) if (e.type === 'far' && !coming.has(e.id)) trip.far(e.name);
@@ -973,7 +976,7 @@ async function startTalk() {
 function endTalk(quiet) {
   if (!pressing) return;
   pressing = false; clearInterval(latched); latched = 0; $('talk').classList.remove('hold'); paintTalk();
-  const end = () => { tail = 0; talk?.stop(); audioMode(party?.mic ? 'play-and-record' : 'playback'); hush(); partyMic(); link?.send?.({ t: 'talk', on: false }); };
+  const end = () => { tail = 0; talk?.stop(); audioMode(party?.mic ? 'play-and-record' : undefined); hush(); partyMic(); link?.send?.({ t: 'talk', on: false }); };
   if (quiet !== true && talk?.node && talkers.includes(state?.me)) tail = setTimeout(end, 200); else end();
 }
 $('talk').addEventListener('pointerdown', e => { e.preventDefault(); $('talk').setPointerCapture?.(e.pointerId); startTalk(); });
@@ -1029,7 +1032,7 @@ async function partyMic() {
     openMic.stop(); openMic = null; heard.delete(state?.me); lost = { tries: lost?.tries ?? 0, at: performance.now() + 2000 * (lost?.tries ?? 0) }; tellParty(); paintParty();
   }
   if (want === !!openMic) return;
-  if (!want) { openMic.stop(); openMic = null; if (!pressing) audioMode('playback'); heard.delete(state?.me); return; }
+  if (!want) { openMic.stop(); openMic = null; if (!pressing) audioMode(); heard.delete(state?.me); return; }
   if (!navigator.mediaDevices) { setMic(false); return say('Micro indisponible', 'info', 'Tu peux quand même écouter', 'Micro indisponible'); }
   if (lost) {
     if (document.hidden || performance.now() < lost.at) return;
@@ -1587,7 +1590,7 @@ setInterval(daylight, 60_000);
 const remap = () => { if (!map) return; map.tune(mapPrefs()); paintView(); };
 function sums() {
   const v = load('voix', 'tout'), off = quiet().length;
-  write($('sumSon'), VOICES[v] + (v === 'muet' ? '' : `, volume ${VOLUMES[load('volume', 'fort')].toLowerCase()}`)); write($('voicesNote'), VOICE_NOTES[v]);
+  write($('sumSon'), VOICES[v] + (v === 'muet' ? '' : `, volume ${VOLUMES[load('volume', 'fort')].toLowerCase()}`)); write($('voicesNote'), VOICE_NOTES[v] + (iphone && v !== 'muet' ? ' ' + muted : ''));
   write($('sumCarte'), `${COLORS_OF[load('couleurs', 'auto')]}, ${load('vue', '3d') === '2d' ? 'à plat' : 'en relief'}`);
   write($('sumDangers'), off ? `${Object.keys(HAZARDS).length - off} sur ${Object.keys(HAZARDS).length}` : 'Tous'); paintHands();
   $('mute').replaceChildren(icon(v)); $('mute').setAttribute('aria-label', v === 'muet' ? 'Remettre la voix' : 'Couper la voix');
@@ -1614,7 +1617,7 @@ $('mute').addEventListener('click', () => {
 });
 sums();
 let slept = 0; // dit une seule fois par ouverture
-addEventListener('veille', () => setTimeout(() => { if (link && !slept && performance.now() > red) slept = 1, say('Garde l’écran allumé', 'info', navigator.wakeLock ? 'Ton téléphone refuse de le faire seul, souvent à cause de l’économie de batterie' : 'Ton téléphone ne peut pas le faire seul', ''); }, 3000));
+addEventListener('veille', e => setTimeout(() => { if (link && !slept && performance.now() > red) slept = 1, say('Garde l’écran allumé', 'info', e.detail === 'ios' ? 'Réglages, Luminosité et affichage, Verrouillage automatique : Jamais, le temps du trajet' : navigator.wakeLock ? 'Ton téléphone refuse de le faire seul, souvent à cause de l’économie de batterie' : 'Ton téléphone ne peut pas le faire seul', ''); }, 3000));
 $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = button(l, async () => {
   store('timbre', k); tones(); if (!aloud) return;
   b.classList.add('wait'); aloud.stop(); aloud.pick(k); aloud.shut = 0; const ok = await aloud.want(['test']); b.classList.remove('wait'); loadVoice();
