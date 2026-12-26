@@ -61,6 +61,13 @@ for (const [kind, make] of Object.entries(bases)) {
     A.ws.close(); B.ws.close(); C.ws.close();
     const A2 = await come(a), B2 = await come(b, A2.code); await go([A2, B2], 6); assert.equal(await rides(a), 1, 'une seule par jour'); A2.ws.close(); B2.ws.close();
   });
+  run('virée ensemble : pas à des centaines de kilomètres l’un de l’autre', async (api, sign, s) => {
+    const [a, b] = [await sign('Ana'), await sign('Bob')], wait = ms => new Promise(r => setTimeout(r, ms)), rides = async p => (await api('me', p.key)).body.me.rides; await api('friends', a.key, { code: b.me.code }); await api('friends', b.key, { code: a.me.code, what: 'yes' });
+    const come = async (p, code) => { const ws = new WebSocket(`ws://localhost:${s.port}/live`), got = []; ws.on('message', (d, bin) => bin || got.push(JSON.parse(d))); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: code ? 'join' : 'create', code, name: p.me.name, key: p.key })); await wait(120); return { ws, code: got.find(m => m.t === 'in').code }; };
+    const go = async (at, from) => { for (let i = 0; i <= 7; i++) { l.forEach((x, k) => x.ws.send(JSON.stringify({ t: 'pos', lat: at[k] + (from + i) * .009, lon: 7 }))); await wait(25); } await wait(200); }, A = await come(a), l = [A, await come(b, A.code)];
+    await go([43, 47], 0); assert.deepEqual([await rides(a), await rides(b)], [0, 0], 'à 440 km'); const g = s.groups.get(A.code); for (const p of g.members.values()) p.anchor = null; // ils se retrouvent
+    await go([43, 43.3], 20); assert.deepEqual([await rides(a), await rides(b)], [1, 1], 'à 33 km'); for (const x of l) x.ws.close();
+  });
   run('kilomètres comptés par le serveur, classement', async (api, sign, s) => {
     const a = await sign('Ana'), b = await sign('Bob');
     const ws = new WebSocket(`ws://localhost:${s.port}/live`), got = []; ws.on('message', (d, bin) => bin || got.push(JSON.parse(d)));

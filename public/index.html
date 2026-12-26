@@ -339,6 +339,14 @@
   <h3>Proposer un arrêt, le groupe vote</h3>
   <div class="grid four" id="stops"></div>
   <button id="help" type="button">J'ai besoin d'aide</button>
+  <div id="lots" hidden><h3>On tire au sort</h3><div class="grid" id="lotsKinds"></div></div>
+</dialog>
+
+<dialog id="drawn" aria-labelledby="drawnT">
+  <div class="top"><h2 id="drawnT">Tirage au sort</h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <div id="drawnFace" aria-hidden="true"></div>
+  <p id="drawnSay" role="status"></p>
+  <button id="drawnOk" class="main" type="button">Ça marche</button>
 </dialog>
 
 <dialog id="hazards" aria-labelledby="ht">
@@ -397,7 +405,7 @@
   <p id="garageNote" class="note" role="status"></p>
   <div id="garageCars" role="radiogroup" aria-label="Véhicules"></div>
   <div id="paints" role="radiogroup" aria-label="Peinture"></div>
-  <div id="garageGet" hidden><b id="garageLeft"></b><progress id="garageBar" max="1" value="0"></progress><small>Une virée : rouler en groupe avec un ami, comptée une fois par jour.</small><button id="garageAd" type="button" hidden></button></div>
+  <div id="garageGet" hidden><b id="garageLeft"></b><progress id="garageBar" max="1" value="0"></progress><small>Une virée : rouler en groupe avec un ami, à moins de 50 km l’un de l’autre. Comptée une fois par jour.</small><button id="garageAd" type="button" hidden></button></div>
   <button id="garageOk" class="main" type="button">Rouler avec</button>
   <fieldset><legend>Ta couleur dans le groupe</legend><div id="colors" role="radiogroup" aria-label="Ta couleur dans le groupe"></div></fieldset>
 </dialog>

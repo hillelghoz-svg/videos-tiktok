@@ -16,7 +16,7 @@ import { clean, firstName, openStore, SKINS } from './store.js';
 import { accounts, body as readBody } from './accounts.js';
 import { copilot } from './ia.js';
 import { chatFor, cut, live, moderation, muted, setMute } from './respect.js';
-import { tickets, SHARED } from './billet.js';
+import { tickets, SHARED, mark } from './billet.js';
 import { inFrance } from './public/france.js';
 import { unpack, shut } from './public/salon.js';
 import { shell } from './coquille.js';
@@ -35,6 +35,7 @@ const COLORS = 8;
 const MAX_TALKERS = 4;
 const SALON = 32, MAX_VOICES = 6; // salon vocal : numéros à partir de 32 (le talkie prend les premiers), six voix à la fois
 const QUICK = ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'], ORDERS = ['arret', 'repart']; // consignes : le chef de file ou son bras droit
+const LOTS = ['musique', 'cafe', 'arret']; // tirage au sort : qui choisit la musique, qui paie le café, qui choisit le prochain arrêt
 const STOPS = ['essence', 'cafe', 'manger', 'toilettes'];
 // Durée de vie d'un signalement. « controle » est une zone, jamais un point exact.
 const THANKS = ['copilote', 'guide', 'ambiance', 'pause']; // remerciements de fin de virée
@@ -43,6 +44,7 @@ const ZONE_M = 1500, GRID_M = 2000; // zone de 1,5 km de rayon, posée sur une g
 const POS_MS = 2 * 60_000; // une position sans nouvelles est effacée au bout de 2 minutes
 const GROUP_MS = 12 * 3600_000; // un groupe se termine tout seul après 12 heures, sauf si quelqu'un appuie sur « On continue »
 const MORE_MS = 6 * 3600_000, MOST_MS = 24 * 3600_000; // six heures de plus à chaque fois, un jour au plus
+const FAR_M = 50_000; // une virée ensemble : pas à plus de 50 km l'un de l'autre
 const SMALL = 5; // jusqu'à cinq, une position par seconde ; au-delà, toutes les deux secondes
 
 // NEON_URL remplace DATABASE_URL après avoir tout copié. On accepte la commande « psql '…' » que Neon propose de copier.
@@ -60,7 +62,7 @@ export function assetlinks(pack = process.env.ANDROID_PAQUET, prints = process.e
   return JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: name, sha256_cert_fingerprints: keys } }]);
 }
 const gzip = promisify(zlib.gzip);
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim(), ads: adOptions } = {}) {
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 120, socketsPerIp = 300, strangers = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, blinkMs = 4000, drawMs = 20_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim(), ads: adOptions } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const dead = new Map(); // code d'un groupe terminé -> jusqu'à quand on refuse ses billets
@@ -68,6 +70,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const slips = tickets(secret), prints = new Map(), kept = shell(PUBLIC); // empreintes des fichiers, copie gardée par les téléphones
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
   const sockets = new Map(); // adresse -> connexions ouvertes
+  const waiting = new Map(); // adresse -> connexions qui n'ont encore ni groupe ni place
+  // Un opérateur mobile peut donner la même adresse à beaucoup d'abonnés : large pour ceux qui roulent, serré pour ceux qui ne disent rien. Le journal compte les refus, sans l'adresse.
+  let turned = 0; const tallyUp = (m, k, d) => { const n = (m.get(k) ?? 0) + d; n > 0 ? m.set(k, n) : m.delete(k); return n; };
 
   // La base peut dormir ou manquer : l'application marche sans, et on réessaie plus tard.
   let opened = null, retry = 0;
@@ -184,10 +189,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
 
   wss.on('connection', (ws, req) => {
     const who = network(address(req));
-    sockets.set(who, (sockets.get(who) ?? 0) + 1);
-    ws.on('close', () => { const n = sockets.get(who) - 1; n ? sockets.set(who, n) : sockets.delete(who); });
+    let unknown = true; const named = () => { if (unknown) { unknown = false; tallyUp(waiting, who, -1); } };
+    const open = tallyUp(sockets, who, 1), mute = tallyUp(waiting, who, 1);
+    ws.on('close', () => { tallyUp(sockets, who, -1); named(); });
     ws.on('error', () => {});
-    if (sockets.get(who) > socketsPerIp) return ws.close(4008, 'trop de connexions');
+    if (open > socketsPerIp || mute > strangers) { turned++; return ws.close(4008, 'trop de connexions'); }
     const hello = setTimeout(() => { if (!me) ws.close(4008, 'rien reçu'); }, helloMs);
     let bye = null; // parti du groupe, mais la ligne reste ouverte un moment pour les mercis
     let group = null, me = null, v = 1, alive = true, budget = 20, sound = 70;
@@ -204,9 +210,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const history = (g, p) => { const list = chatFor(g, p); if (list.length) p.ws?.readyState === 1 && p.ws.send(JSON.stringify({ t: 'chats', list })); };
     const enter = (g, m, later, back) => { // later : son compte n'est pas encore lu, donc on ne sait pas encore qui est bloqué
       hush(g, m.id); m.salon = null; // l'ancienne ligne ne rendra plus rien ; une page encore au salon le redit au retour
-      if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé');
+      if (m.ws && m.ws !== ws) m.ws.close(4000, 'remplacé'); named();
       if (g.deputy === m.id) crown(g, m.id); // le chef d'origine est revenu
-      group = g; me = m; m.ws = ws; m.net = who; m.left = null; m.v = v; m.vague = false; m.slip = null; m.behind = false;
+      group = g; me = m; m.ws = ws; m.net = who; m.left = null; m.lost = back ? 1 : 0; m.v = v; m.vague = false; m.slip = null; m.behind = false;
       send({ t: 'in', code: g.code, id: m.id, token: m.token, v: 2, ...(back && { back }) }); // back : la place vient d'un billet, le serveur a tout oublié
       tellOff(m);
       send({ t: 'route', route: g.route, ...(!g.route && g.dest && !g.dest.libre && { same: g.dest }) }); // même vide : l'ancien tracé a pu être retiré pendant une coupure ; `same` : à garder si c'est encore cette destination
@@ -224,7 +230,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const s = await store(); if (!s) throw new Error('indisponible');
         const a = await s.who(key); if (!a || p.key !== key || p.gone) return;
         // Changement de compte en route : les kilomètres déjà faits vont à l'ancien.
-        if (p.account && p.account !== a.id) { save(p); p.along = 0; p.rode = false; if (driving.get(p.account) === p) driving.delete(p.account); }
+        if (p.account && p.account !== a.id) { save(p); p.along = 0; p.beside = null; p.rode = false; if (driving.get(p.account) === p) driving.delete(p.account); }
         Object.assign(p, { account: a.id, skin: a.skin, photo: a.photo, uid: a.code, ...(a.cleaned && { name: 'Anonyme' }) });
         p.garage = await s.garage(a.id); if (p.key !== key || p.gone) return;
         if (driving.get(a.id) !== p) { const o = driving.get(a.id); if (o) save(o); driving.set(a.id, p); }
@@ -276,7 +282,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me) v = m.v === 2 ? 2 : 1; // les pages restées ouvertes en ancienne version gardent l'ancien format
       if (!me && m.t === 'create') {
         if (tooMany('+' + who, createsPerMinute)) return send({ t: 'no', why: 'slow' });
-        if (!space()) return send({ t: 'no', why: 'full' });
+        if (!space()) return send({ t: 'no', why: 'foule' }); // c'est le serveur qui est plein, pas un groupe
         const g = fresh(newCode(groups, former));
         const p = person(g, m); p.once = text(m.once).slice(0, 40);
         g.lead = p.id;
@@ -286,14 +292,20 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!me && m.t === 'join') {
         const code = text(m.code).toUpperCase(), g = groups.get(code), known = g ?? former.get(code);
         const back = known && [...known.members.values()].find(p => p.token === m.token), once = text(m.once).slice(0, 40), linking = typeof m.key === 'string';
+        // Départ redit après une coupure : la personne sort sans être revenue, et les autres le voient tout de suite.
+        if (back && m.leaving === true) { back.ws?.close(4000, 'parti'); back.ws = null; tell(known, { t: back.sos ? 'sosleft' : 'left', name: back.name }, back); remove(known, back.id); return ws.close(1000); }
         if (back) { if (known.members.size === 1) dress(back, m); else garb(back, m); enter(known, back); return void link(back, m.key); }
         if (m.leaving === true) return ws.close(1000); // déjà parti : on ne le fait pas revenir pour ressortir
-        if (known?.out?.has(m.token)) return send({ t: 'no', why: 'removed' }); // retiré pendant une coupure : son jeton prouve que c'est lui
+        if (known?.out.has(mark(m.token))) return send({ t: 'no', why: 'removed' }); // retiré pendant une coupure : son jeton prouve que c'est lui
         // La réponse à sa première demande s'est perdue : même demande, même place.
         const same = known && once.length > 15 && [...known.members.values()].find(p => p.once === once);
         if (same) { enter(known, same, linking); return void link(same, m.key, 20, linking); }
-        const t = !dead.has(code) && slips.read(m.ticket, code, asleep.has(code));
-        if (t && !known?.out?.has(t.token) && !known?.members.has(t.id) && (known ? seat(known) : space())) { const [h, p] = revive(known, t); garb(p, m); enter(h, p, false, true); return void link(p, m.key); }
+        const t = !dead.has(code) && slips.read(m.ticket, code, asleep.has(code)), sure = t && !dead.has('#' + t.num);
+        // Même groupe sous un autre code : quelqu'un a été retiré avant le redémarrage, et tous ne l'ont pas su.
+        const was = known ?? (sure && t.num && [...groups.values()].find(g => g.num === t.num)) ?? null;
+        const cast = sure && !!was?.out.has(mark(t.token)); if (cast && m.token === t.token) return send({ t: 'no', why: 'removed' });
+        if (sure && !was && !space()) return send({ t: 'no', why: 'foule' });
+        if (sure && !cast && !was?.members.has(t.id) && (!was || seat(was))) { const [h, p] = revive(was, t); garb(p, m); enter(h, p, false, true); return void link(p, m.key); }
         // Seuls les codes faux comptent, mais une fois freiné, même un bon code est refusé.
         if ((tries.get(who)?.until > Date.now() ? tries.get(who).n : 0) >= joinsPerMinute) return send({ t: 'no', why: 'slow' });
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
@@ -310,7 +322,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (!from || now - from.at > 120_000) { me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         else if (d > 25 && !me.away) me.away = d;
         else if (d <= 25) me.away = 0;
-        else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) { me.drove = (me.drove ?? 0) + d; if ([...group.members.values()].some(p => p !== me && p.ws && p.account)) me.along = (me.along ?? 0) + d; } me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
+        else { if (d / Math.max(1, now - from.at) * 1000 < topSpeed && driving.get(me.account) === me) { me.drove = (me.drove ?? 0) + d; const by = [...group.members.values()].filter(p => p !== me && p.ws && p.account && p.pos && apart(p.pos, m) < FAR_M); if (by.length) { me.along = (me.along ?? 0) + d; me.beside ??= new Map(); for (const p of by) me.beside.set(p.id, (me.beside.get(p.id) ?? 0) + d); } } me.anchor = { lat: m.lat, lon: m.lon, at: now }; me.away = 0; }
         const was = me.pos; me.pos = { lat: near(m.lat, 1e5), lon: near(m.lon, 1e5), speed: inRange(m.speed, 150) ? near(Math.max(0, m.speed), 10) : 0, heading: inRange(m.heading, 360) ? Math.round(m.heading) : null }; // au mètre près
         me.seen = Date.now(); if (!was || was.speed >= 1 || me.pos.speed >= 1 || apart(was, me.pos) > 5) group.moved = true; /* à l'arrêt, l'envoi des 5 s suffit */ if (me.vague) { me.vague = false; group.dirty = true; }
         if (me.sos) { if (me.sos.lat == null || me.sos.acc) group.dirty = true; Object.assign(me.sos, { lat: me.pos.lat, lon: me.pos.lon, at: me.seen, acc: undefined }); } // le lieu de l'appel suit la personne
@@ -319,12 +331,15 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.limit = m.limit;
         broadcast(group);
       } else if (m.t === 'say' && (QUICK.includes(m.k) || (ORDERS.includes(m.k) && picks()))) {
-        if (ORDERS.includes(m.k)) { if (Date.now() - (group.ordered ?? 0) < 5000) return noted(); group.ordered = Date.now(); }
+        if (ORDERS.includes(m.k)) { const o = group.ordered; if (o?.k === m.k && Date.now() - o.at < 5000) return noted({ no: 'vite' }); group.ordered = { k: m.k, at: Date.now() }; } // la même consigne répétée attend ; la consigne contraire corrige la première, elle passe
         tell(group, { t: 'said', id: me.id, k: m.k }, me, me); send({ t: 'sent', k: m.k }); noted();
       } else if (m.t === 'chat') {
-        const body = clean(m.text, 300); if (!body) return; if (tooMany('c' + me.id, 12)) return send({ t: 'chatslow' });
+        const body = clean(m.text, 300), n = text(m.n).slice(0, 20); if (!body) return noted();
+        if (n && me.wrote?.includes(n)) return noted(); // la réponse s'était perdue : ce message est déjà parti
+        if (tooMany('c' + me.id, 12)) return Number.isInteger(m.r) ? noted({ no: 'vite' }) : send({ t: 'chatslow' });
+        if (n) me.wrote = [...(me.wrote ?? []).slice(-19), n];
         const line = { id: randomUUID().slice(0, 8), by: me.id, name: me.name, text: body, at: Date.now() };
-        group.chat = [...group.chat.slice(-199), { ...line, who: me.account }]; tell(group, { t: 'chat', ...line }, null, me);
+        group.chat = [...group.chat.slice(-199), { ...line, who: me.account }]; tell(group, { t: 'chat', ...line }, null, me); noted();
       } else if (m.t === 'face') { // profil modifié en route
         if (Number.isInteger(m.skin) && m.skin >= 0 && m.skin < SKINS) { me.skin = m.skin; me.photo = null; }
         // Seul dans son groupe, on peut encore choisir son prénom et son véhicule : c'est ce qui se passe en ouvrant le groupe.
@@ -394,6 +409,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (twin) { twin.until = h.until; return noted({ id: twin.id, twin: true }); }
         group.hazards = [...group.hazards.slice(-29), h];
         broadcast(group); noted({ id: h.id });
+      } else if (m.t === 'hazards' && me.lost && Array.isArray(m.list)) { // serveur redémarré : chacun rend, une seule fois, les dangers qu'il avait signalés
+        me.lost = 0;
+        for (const x of m.list.slice(0, 15)) {
+          if (!x || !Object.hasOwn(HAZARDS, x.k) || x.k === 'controle' || !place(x) || !/^[0-9a-f]{8}$/.test(x.id) || !(x.left > 0)) continue;
+          if (group.hazards.length >= 30 || group.hazards.some(h => h.id === x.id || (h.k === x.k && metres(h, x) < 150))) continue;
+          group.hazards.push({ id: x.id, k: x.k, by: me.id, lat: x.lat, lon: x.lon, until: Date.now() + Math.min(x.left, HAZARDS[x.k] * 60_000) }); group.dirty = true;
+        }
       } else if (m.t === 'clear') {
         const h = group.hazards.find(h => h.id === m.id);
         if (h) { group.hazards = group.hazards.filter(x => x !== h); group.dirty = true; } noted();
@@ -412,6 +434,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         else if (!group.ready) return;
         else if (!group.ready.ok.includes(me.id)) group.ready.ok.push(me.id);
         gather(group);
+      } else if (m.t === 'tirage' && LOTS.includes(m.k)) { // entre ceux qui sont là ; jamais demandé par quelqu'un qui conduit
+        if (!me.ride && me.pos?.speed > 1.5) return noted({ no: 'roule' });
+        const all = [...group.members.values()].filter(p => p === me || (p.ws && !cut(me, p))); if (all.length < 2) return noted({ no: 'seul' });
+        if (Date.now() - (group.drawn ?? 0) < drawMs) return noted({ no: 'vite' }); group.drawn = Date.now();
+        const p = all[randomInt(all.length)]; tell(group, { t: 'tirage', k: m.k, id: p.id, by: me.id }, null, me); noted();
       } else if (m.t === 'rejoin') { rejoin(me, group, m.to === 'dest');
       } else if (m.t === 'wait' && me.id === group.lead && m.id !== me.id && group.members.has(m.id)) { // « On l'attend » : dit à cette personne seulement
         const p = group.members.get(m.id); if (cut(me, p) || Date.now() - (p.waited ?? 0) < 10_000 || p.ws?.readyState !== 1) return;
@@ -484,9 +511,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   }
   function gather(g) {
     const r = g.ready, late = [...g.members.values()].filter(p => !r.ok.includes(p.id));
-    if (!late.length || Date.now() >= r.until) { g.ready = null; tell(g, { t: 'gathered', late: late.map(p => p.id) }); }
+    if (settled(g)) { g.ready = null; tell(g, { t: 'gathered', late: late.map(p => p.id) }); }
     broadcast(g);
   }
+  // Tous ceux qui sont là ont répondu : un absent est nommé, mais ne fait attendre personne. Une coupure de quelques secondes n'est pas une absence.
+  const settled = g => Date.now() >= g.ready.until || [...g.members.values()].every(p => g.ready.ok.includes(p.id) || (!p.ws && Date.now() - p.left > blinkMs));
   // Un remerciement de chaque sorte par personne ; le nom est gardé pour ceux qui partent avant la fin.
   function thank(g, from, m) {
     const to = m.id !== from.id && THANKS.includes(m.k) && (g.members.get(m.id) ?? g.leaving?.get(m.id)?.p); if (!to || cut(from, to)) return;
@@ -498,7 +527,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   // Retiré du groupe, ou de la sortie d'où vient ce groupe. Même absente, la personne connaît le code : le groupe en change.
   function expel(g, out, id, by) {
     g.deputy = null; const line = out?.ws;
-    if (out) { (g.out ??= new Set()).add(out.token); out.ws = null; } // son billet ne vaut plus rien ici, et plus rien de cette connexion n'est accepté, même si elle tarde à se fermer
+    if (out) { g.out.add(mark(out.token)); out.ws = null; } g.turn++; // son billet ne vaut plus rien ici, et plus rien de cette connexion n'est accepté, même si elle tarde à se fermer
     groups.delete(g.code); former.set(g.code, g);
     const old = [...former].filter(([, x]) => x === g); if (old.length > 20) { former.delete(old[0][0]); dead.set(old[0][0], Date.now() + mostMs); }
     const was = g.code; g.code = newCode(groups, former); groups.set(g.code, g);
@@ -563,10 +592,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     p.drove = 0;
     store().then(s => { if (!s) throw new Error('indisponible'); return s.drive(id, n); }).then(account.stale).catch(e => { if (p.account === id) p.drove += n; console.error('kilomètres', e.message); });
   }
-  // Virée à plusieurs : cinq kilomètres, avec quelqu'un qui roule aussi. La base vérifie que c'est un ami.
+  // Virée à plusieurs : cinq kilomètres, dont trois à moins de 50 km d'un ami qui roule aussi. La base vérifie que c'est un ami.
   function tally(g, p) {
     if (!p.account || (p.along ?? 0) < 5000 || p.rode) return;
-    const id = p.account, near = [...g.members.values()].filter(o => o !== p && o.account && o.account !== id && (o.along ?? 0) >= 3000).map(o => o.account), key = near.join();
+    const id = p.account, near = [...g.members.values()].filter(o => o !== p && o.account && o.account !== id && (o.along ?? 0) >= 3000 && p.beside?.get(o.id) >= 3000).map(o => o.account), key = near.join();
     if (!near.length || (key === p.tried && Date.now() < p.retry)) return; p.tried = key; p.retry = Date.now() + 600_000; // pas encore amis : on redemande dix minutes plus tard
     store().then(s => s?.ride(id, near)).then(ok => { account.stale(); if (ok && p.account === id) p.rode = true; }).catch(e => console.error('virées', e.message));
   }
@@ -596,10 +625,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   function end(g) {
     for (const p of g.members.values()) { save(p); if (driving.get(p.account) === p) driving.delete(p.account); p.ws?.close(4002, 'terminé'); }
     g.members.clear();
-    groups.delete(g.code); dead.set(g.code, Date.now() + mostMs);
+    groups.delete(g.code); for (const k of [g.code, '#' + g.num]) dead.set(k, Date.now() + mostMs);
     for (const [c, x] of former) if (x === g) { former.delete(c); dead.set(c, Date.now() + mostMs); }
   }
-  function fresh(code) { const now = Date.now(); return { code, born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), helper: null, tail: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
+  function fresh(code) { const now = Date.now(); return { code, num: randomUUID().slice(0, 8), turn: 0, out: new Set(), born: now, until: now + groupMs, lead: null, led: now, claimed: now, limit: 1000, members: new Map(), helper: null, tail: null, meet: null, dest: null, route: null, hazards: [], vote: null, talkers: new Map(), chat: [], ready: null, thanks: new Map() }; }
   // `led` : depuis quand ce chef l'est. `claimed` vaut 0 tant que le chef d'un groupe retrouvé n'est pas revenu.
   // `deputy` : chef coupé, remplacé en attendant ; il reprend son rôle au retour, sauf si le remplaçant a décidé quelque chose.
   function crown(g, id, deputy = null) { g.lead = id; g.deputy = deputy; if (g.claimed) g.led = g.claimed = Date.now(); }
@@ -629,13 +658,20 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     let old = null, since = Infinity;
     for (const g of groups.values()) { let last = 0; for (const p of g.members.values()) last = Math.max(last, lapsed(p) ? p.left : Infinity); if (last < since) { since = last; old = g; } }
     if (!old) return false;
-    const { code, until } = old; end(old); dead.delete(code); asleep.set(code, until); return true;
+    const { code, num, until } = old; end(old); dead.delete(code); dead.delete('#' + num); asleep.set(code, until); return true;
   }
   const ending = g => g.until - Date.now() < warnMs;
   // Après un redémarrage : le premier billet recrée le groupe, les suivants y reprennent leur place.
   function revive(g, t) {
-    if (!g) { g = { ...fresh(t.code), born: t.born, led: t.led, claimed: 0, setAt: 0 }; groups.set(g.code, g); }
-    const p = person(g, t, t);
+    if (!g) { g = { ...fresh(t.code), ...(t.num && { num: t.num }), turn: t.turn ?? 0, born: t.born, led: t.led, claimed: 0, setAt: 0 }; groups.set(g.code, g); }
+    const p = person(g, t, t); for (const x of t.out ?? []) g.out.add(x);
+    // Chaque retrait change le code (`turn` les compte) : le plus récent l'emporte, l'ancien y mène, et qui était retiré ressort.
+    if (t.code !== g.code && !groups.has(t.code)) {
+      const newer = (t.turn ?? 0) > g.turn, old = newer ? g.code : t.code;
+      if (newer) { groups.delete(old); g.code = t.code; g.turn = t.turn; former.delete(t.code); groups.set(g.code, g); }
+      former.set(old, g);
+    }
+    for (const x of [...g.members.values()]) if (x !== p && g.out.has(mark(x.token))) { const line = x.ws; x.ws = null; remove(g, x.id); line?.close(4001, 'retiré'); }
     if (t.mute) setMute(g, p, true);
     if (t.setAt > g.setAt) { const old = g.dest, to = t.set.dest; if (JSON.stringify(old) === JSON.stringify(to ?? null)) t.set.dest = old; else { g.route = null; g.fails = 0; g.again = false; tell(g, { t: 'route', route: null }); } // autre destination : l'ancien tracé ne vaut plus rien
       for (const k of SHARED) g[k] = t.set[k] ?? null; g.setAt = t.setAt; g.setKey = settings(g); if (g.outing) boss(g).catch(() => {}); } // le billet le plus récent dit où on va
@@ -676,10 +712,10 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     const now = Date.now();
     for (const p of g.members.values()) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null;
     const members = [...g.members.values()].map(p => ({ id: p.id, name: p.name, car: p.car, color: p.color, ...ridden(p), skin: p.skin, ...(p.photo && { photo: p.photo }), ...(p.uid && { uid: p.uid }), ...(g.boss && p.account === g.boss && { boss: true }), ...(p.sos && { sos: help(p.sos, now) }), ...(g.members.has(p.ride) && { ride: p.ride }), ...p.pos, ...(p.vague && { vague: true }), age: p.pos ? now - p.seen : null, online: !!p.ws, ...(p.salon && { salon: p.salon.mic && !muted(g, p) ? 2 : 1, slot: p.salon.slot }), ...(muted(g, p) && { muted: true }) }));
-    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), ...(process.env.CONTROLES === 'non' && { noControl: true }), helper: g.helper === g.lead ? null : g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...((g.dest?.libre || (g.fails >= 3 && !g.route)) && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => h), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: !!g.over || g.until < g.born + mostMs, ...(g.over && { over: true }) } }), members });
+    return JSON.stringify({ t: 'state', code: g.code, lead: g.lead, limit: g.limit, ...(g.closed && { closed: true }), ...(process.env.CONTROLES === 'non' && { noControl: true }), helper: g.helper === g.lead ? null : g.helper ?? null, tail: g.tail === g.lead ? null : g.tail ?? null, meet: g.meet, dest: g.dest, ...((g.dest?.libre || (g.fails >= 3 && !g.route)) && { noRoute: true }), hazards: g.hazards.map(({ until, ...h }) => ({ ...h, left: until - now })), vote: g.vote && { ...g.vote, left: g.vote.until - now }, ready: g.ready && { ok: g.ready.ok, left: g.ready.until - now }, ...(ending(g) && { ends: { left: g.until - now, more: !!g.over || g.until < g.born + mostMs, ...(g.over && { over: true }) } }), members });
   }
 
-  let n = 0, saved = Date.now(), swept = 0;
+  let n = 0, saved = Date.now(), swept = 0, told = 0;
   const tick = setInterval(() => {
     const now = Date.now(), all = ++n % 5 === 0;
     for (const g of groups.values()) {
@@ -700,12 +736,13 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       for (const [id, x] of g.talkers) if (now >= x.until || now - x.heard > 4000) hush(g, id); // temps écoulé, ou plus aucun son
       parted(g, now);
       if (g.vote && now >= g.vote.until) count(g);
-      if (g.ready && now >= g.ready.until) gather(g);
+      if (g.ready && settled(g)) gather(g);
       if (g.dest && (!g.route || g.again)) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (!groups.has(g.code)) continue;
       if (g.dirty || n % 30 === 0) broadcast(g); else if (g.moved || all) positions(g, all || g.members.size <= SMALL || n % 2 === 0);
     }
+    if (turned && now - told > 60_000) { console.warn(`connexions refusées, adresse trop chargée : ${turned}`); turned = 0; told = now; }
     if (now - saved > saveMs || sent > 5e7) { if (driving.size || sent > 5e7) meter(); } // jamais pour rien : la base dort quand personne ne roule
     if (now - saved > saveMs) { saved = now; for (const p of driving.values()) save(p); for (const g of groups.values()) if (g.members.size > 1) for (const p of g.members.values()) tally(g, p); }
     if (now - swept > 6 * 3600_000) { swept = now; store().then(s => s?.sweep()).catch(e => console.error('ménage', e.message)); }

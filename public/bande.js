@@ -11,7 +11,7 @@ export function part(link, ready) {
   const closed = ws.onclose, drop = setTimeout(() => { ws.onclose = ws.onmessage = null; ws.close(); link.lost(); }, 2500); // pas de réponse : la connexion redira le départ
   ws.onclose = e => { clearTimeout(drop); closed(e); };
   ws.onmessage = e => { if (typeof e.data !== 'string' || JSON.parse(e.data).t !== 'bye') return; clearTimeout(drop); ws.onclose = ws.onmessage = null; link.ws = null; link.stop(); ready(ws); };
-  ws.send(JSON.stringify({ t: 'leave', thanks: true })); link.quiet(); link.leaving = 1;
+  ws.send(JSON.stringify({ t: 'leave', thanks: true })); link.owing(); link.quiet(); link.leaving = 1;
 }
 
 /* Carnet : calculé sur ce téléphone, par compte et non par prénom. Les trajets d'avant n'ont pas de comptes. */

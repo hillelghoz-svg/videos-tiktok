@@ -712,3 +712,7 @@ html{touch-action:pan-x pan-y}
 #welcome img{width:min(240px,70%);height:auto;justify-self:center;align-self:center}#welcome h2,#welcome p{text-align:center}
 #howIos svg{display:inline;width:1.35em;height:1.35em;vertical-align:-.3em;fill:none;stroke:#4fe3f2;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#howOut{display:grid;gap:12px}#howOut p{margin:0}#howOut[hidden]{display:none}
 #credit[hidden]{display:none}#sources{text-align:center}#sources:empty{display:none}#sources a{color:inherit;display:inline-block;padding:4px 0}
+/* fait2 : tirage au sort */
+#lots[hidden]{display:none}#lots{display:grid;gap:10px}#lots h3{margin:0}#lotsKinds{grid-template-columns:repeat(3,minmax(0,1fr))}#lotsKinds button{min-height:92px;font-size:14px}#lotsKinds .ico{width:46px;height:46px}#lotsKinds .ico .i{width:23px;height:23px}#lotsKinds button:first-child .ico{background:#d94fb4}
+#drawnFace{display:grid;place-items:center;min-height:132px}#drawnFace .dot{width:104px;height:104px;font-size:44px}#drawnFace.won .dot{box-shadow:0 0 0 5px var(--sun)}#drawnSay{margin:0;text-align:center;font:700 24px/1.25 var(--num)}
+@media(orientation:landscape) and (max-height:520px){#drawnFace{min-height:84px}#drawnFace .dot{width:72px;height:72px}#drawn{gap:6px}}

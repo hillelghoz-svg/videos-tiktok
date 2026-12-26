@@ -11,7 +11,23 @@ export const since = s => (s ? Math.max(Date.now() - s.d, performance.now() - s.
 // Format court : on remet les nouvelles positions dans le dernier état complet, `gone` secondes plus tôt.
 export function merge(full, list, gone) {
   const at = new Map(list.map(x => [x[0], x])), less = o => o && { ...o, left: Math.max(0, o.left - gone * 1000) };
-  return { ...full, vote: less(full.vote), ready: less(full.ready), ...(full.ends && { ends: less(full.ends) }), members: full.members.map((p, i) => { const x = at.get(i); return x ? { ...p, lat: x[1], lon: x[2], speed: x[3], heading: x[4], age: x[5] * 100 } : p.age == null ? p : { ...p, age: p.age + gone * 1000 }; }) };
+  return { ...full, vote: less(full.vote), ready: less(full.ready), ...(full.ends && { ends: less(full.ends) }), ...(full.hazards && { hazards: full.hazards.map(h => (h.left == null ? h : less(h))) }), members: full.members.map((p, i) => { const x = at.get(i); return x ? { ...p, lat: x[1], lon: x[2], speed: x[3], heading: x[4], age: x[5] * 100 } : p.age == null ? p : { ...p, age: p.age + gone * 1000 }; }) };
+}
+// Départs que le serveur n'a pas confirmés (réseau coupé, page fermée) : gardés douze heures et redits dès qu'il répond, sinon les autres verraient un absent jusqu'à la fin.
+const owed = () => { const l = kept('departs'); return Array.isArray(l) ? l.filter(x => x?.token && Date.now() - x.at < 12 * 3600_000) : []; };
+const owe = l => { try { l.length ? localStorage.setItem('departs', JSON.stringify(l.slice(-5))) : localStorage.removeItem('departs'); } catch {} };
+const paid = token => { if (kept('departs')) owe(owed().filter(x => x.token !== token)); };
+const telling = new Set(); // jetons dont le départ est en train d'être dit
+const address = () => { const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = ''; return url; };
+function settleUp(mine) {
+  paid(); // les trop vieux s'effacent
+  for (const { code, token } of owed()) {
+    if (token === mine) { paid(token); continue; } // revenu à cette place entre-temps
+    if (telling.has(token)) continue; telling.add(token);
+    const ws = new WebSocket(address()), t = setTimeout(() => ws.close(), 10_000);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code, token, leaving: true, v: 2 }));
+    ws.onclose = e => { clearTimeout(t); telling.delete(token); if (e.code === 1000) paid(token); };
+  }
 }
 let current = null; quand('tic', () => current?.tick());
 export class Live {
@@ -21,8 +37,7 @@ export class Live {
   create(who) { this.hello = { t: 'create', once: crypto.randomUUID(), ...who }; this.open(); this.locate(); }
   join(code, who, token) { this.hello = { t: 'join', code, token, once: crypto.randomUUID(), ...who }; const s = token && [kept('dernier'), kept('seul')].find(x => x?.token === token); if (s?.ticket) this.hello.ticket = s.ticket; this.recall(token); this.open(); if (token) this.locate(); } // nouveau venu : la position attend que le code soit bon
   open() {
-    const url = new URL('live', location.href); url.protocol = url.protocol.replace('http', 'ws'); url.hash = '';
-    const ws = this.ws = new WebSocket(url);
+    const ws = this.ws = new WebSocket(address());
     ws.binaryType = 'arraybuffer';
     this.heard = stamp();
     // Le serveur parle toutes les 5 s : un long silence veut dire que le réseau est mort sans prévenir.
@@ -40,11 +55,11 @@ export class Live {
       if (m.t === 'p') { if (!this.full) return; m = merge(this.full, m.p, since(this.fullAt) / 1000); }
       if (m.t === 'state') { this.full = m; this.fullAt = stamp(); }
       if (m.t === 'in') {
-        this.wait = 1000; this.id = m.id; this.light = m.v === 2; this.full = null;
+        this.wait = 1000; this.crowd = false; this.id = m.id; this.light = m.v === 2; this.full = null;
         this.hello = { ...this.hello, t: 'join', code: m.code, token: m.token };
         if (!this.leaving) this.keep();
-        if (this.leaving) { this.send({ t: 'leave' }); return this.stop(); }
-        this.on.link(true); if (!this.vis) this.locate();
+        if (this.leaving) return void this.send({ t: 'leave' }); // la fermeture dira que c'est reçu
+        this.on.link(true); settleUp(m.token); if (!this.vis) this.locate();
         if (this.vague) this.send({ t: 'vague' }); else if (this.last && since(this.fix) < 60_000) this.send(this.last);
         // Serveur redémarré : il a oublié l'appel que le groupe voyait encore, on le remet.
         if (m.back) this.on.event({ t: 'back' });
@@ -58,6 +73,8 @@ export class Live {
         this.settle(m.members.find(p => p.id === this.id)?.sos);
         this.on.state({ ...m, me: this.id });
       }
+      // Trop de monde : la place n'est pas perdue, on revient tout seul.
+      else if (m.t === 'no' && !this.leaving && (m.why === 'foule' || (m.why === 'slow' && (this.hello.token || this.hello.t === 'create')))) { this.crowd = true; ws.close(); }
       else if (m.t === 'no') { const quiet = this.leaving; this.stop(); if (!quiet) this.on.refused(m.why === 'code' && (this.id || this.hello.token) ? 'gone' : m.why); }
       else if (m.t === 'sosoff') { if (this.leaving || m.n !== (this.urgent?.n ?? this.call?.n)) return; this.urgent = this.call = null; this.note(); this.on.event(m); } // arrêté par le chef : on ne le renvoie plus
       else if (!this.leaving) this.on.event(m);
@@ -67,12 +84,14 @@ export class Live {
       const why = { 4000: 'elsewhere', 4001: 'removed', 4002: 'ended' }[e.code];
       if (this.leaving && (why || e.code === 1000)) return this.stop(); // départ reçu ; l'écran est déjà ailleurs, il n'a rien à apprendre
       if (why) { this.stop(e.code === 4000); return this.on.refused(why); }
+      if (e.code === 4008 && e.reason === 'trop de connexions') this.crowd = true;
+      if (this.crowd) this.wait = Math.max(this.wait, 5000);
       if (e.code === 1012) this.wait = 1000 + Math.random() * 4000; // le serveur redémarre : on ne revient pas tous à la même seconde
       this.lost();
     };
   }
   lost() {
-    if (this.leaving && ++this.leaving > 12) return this.stop();
+    if (this.leaving && ++this.leaving > 12) return this.stop(false, true); // on le redira plus tard
     if (!this.leaving) this.on.link(false);
     this.due = Date.now() + this.wait; this.timer = setTimeout(() => { this.due = 0; this.open(); }, this.wait);
     this.wait = Math.min(this.wait * (1.4 + Math.random() * .6), 15_000);
@@ -152,11 +171,12 @@ export class Live {
   leave() {
     // On cesse d'émettre tout de suite. Le départ n'est acquis que lorsque le serveur ferme la ligne : sinon on le redit dès que le réseau revient.
     if (this.id) this.send({ t: 'leave' });
-    this.quiet(); this.leaving = 1;
+    this.owing(); this.quiet(); this.leaving = 1;
     if (!this.id && !this.hello.token) this.stop();
   }
-  stop(elsewhere) { // elsewhere : la même place est ouverte dans un autre onglet, qui se sert de ce qui est gardé
-    this.over = true;
+  owing() { const { code, token } = this.hello ?? {}; if (!token || this.alone) return; telling.add(token); owe([...owed().filter(x => x.token !== token), { code, token, at: Date.now() }]); }
+  stop(elsewhere, later) { // elsewhere : la même place est ouverte dans un autre onglet, qui se sert de ce qui est gardé
+    this.over = true; telling.delete(this.hello?.token); if (this.leaving && !later) paid(this.hello?.token);
     clearInterval(this.guard); clearInterval(this.again);
     clearTimeout(this.timer);
     this.quiet(elsewhere);
