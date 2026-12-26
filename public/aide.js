@@ -8,9 +8,9 @@ function sheet(id, title) {
   const d = el('dialog'), top = el('div', 'top'), h = el('h2', '', title), x = button('', () => {}, 'x'), box = el('div', 'help-box'); h.id = id + 'T'; d.id = id; d.setAttribute('aria-labelledby', h.id); x.setAttribute('aria-label', 'Fermer');
   top.append(h, x); d.append(top, box); document.body.append(d); return box;
 }
-const LEGEND = [['parler', 'Parler', 'Garde le doigt dessus, parle, relâche.'], ['casque', 'Salon', 'Discuter sans tenir de bouton.'], ['copilote', 'Copilote', 'Pose ta question à la voix.'], ['message', 'Dire au groupe', 'Un mot rapide, ou proposer un arrêt.'], ['attendez', 'Attendez-moi', 'Le groupe sait que tu es derrière.'], ['signaler', 'Signaler', 'Un danger sur la route.'], ['musique', 'Musique', 'Spotify, Deezer ou un autre.'], ['sortir', 'Quitter', 'Terminer la course.'], ['tout', 'Son', 'Tout entendre, l’important, ou rien.']];
+const LEGEND = [['parler', 'Parler', 'Touche : ton micro s’ouvre. Garde le doigt : juste un mot.'], ['casque', 'Salon vocal', 'Entendre tes amis et leur parler, comme au téléphone.'], ['copilote', 'Copilote', 'Pose ta question à la voix.'], ['message', 'Dire au groupe', 'Un mot rapide, ou proposer un arrêt.'], ['attendez', 'Attendez-moi', 'Le groupe sait que tu es derrière.'], ['signaler', 'Signaler', 'Un danger sur la route.'], ['musique', 'Musique', 'Spotify, Deezer ou un autre.'], ['sortir', 'Quitter', 'Terminer le trajet, ou sortir du groupe.'], ['tout', 'Son', 'Tout entendre, l’important, ou rien.']];
 const ASKED = [
-  ['Inviter mes amis', 'Groupe, puis Inviter des amis. Ils touchent le lien et écrivent leur prénom.'],
+  ['Inviter mes amis', 'Touche Groupe, écris ton prénom, puis Créer et inviter. Tes amis touchent le lien, c’est tout.'],
   ['Qui voit ma position ?', 'Ton groupe seulement. Ça s’arrête dès que tu quittes le groupe.'],
   ['On ne me voit pas', natif ? 'Vérifie que la position est autorisée, et que la notification Rallypote est là.' : 'Garde Rallypote ouvert, écran allumé. Vérifie que la position est autorisée.'],
   ['Je n’entends rien', 'Monte le son du téléphone, puis regarde Menu, Son.'],

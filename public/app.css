@@ -166,7 +166,6 @@ footer{grid-template-columns:auto 1fr}
 header{z-index:2}#tools{z-index:1}
 @media(max-height:700px) and (orientation:portrait),(max-height:520px){
 #drive.busy #clock,#drive.busy #strip{display:none}
-#drive.busy #tools{top:max(12px,env(safe-area-inset-top));bottom:auto;z-index:3}
 #drive.busy #viewText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 dialog[open]{display:flex;flex-direction:column}dialog>*{flex:none}
 .top{position:sticky;top:-18px;z-index:2;background:var(--panel);margin:-18px -18px 0;padding:18px 18px 8px}
@@ -199,7 +198,7 @@ footer.far #panel{border-color:var(--red)}
 .page{position:absolute;inset:0 0 var(--tabs,72px);z-index:2;background:var(--panel);overflow:auto;overscroll-behavior:contain;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 24px max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
 .page>*{flex:none;width:100%;max-width:560px;margin-inline:auto}.page h2{font-size:32px}.page h2:focus{outline:none}
 .paged .pills,.paged #talking,.paged #tools,.paged #credit{display:none}
-.paged.busy .page,.paged.warned .page{top:calc(var(--head,0px) + 16px)}
+.paged.busy .page,.paged.warned .page,.paged:has(#ready:not([hidden])) .page{top:calc(var(--head,0px) + 16px)}
 .paged #alert{position:fixed;left:12px;right:12px;bottom:calc(var(--tabs,72px) + 12px);width:auto;max-width:460px}
 .place-go,#list .who{text-align:left}
 .places{list-style:none;margin:0;padding:0;display:grid;gap:8px}.places:empty{display:none}.places li{display:grid;grid-template-columns:1fr auto;gap:8px}
@@ -246,7 +245,6 @@ button:has(>.badge){position:relative}.count{font:700 13px/22px Lexend,sans-seri
 #turn{display:grid;grid-template-columns:auto auto 1fr;gap:12px;align-items:center;width:100%;background:#0d1022;box-shadow:0 0 0 3px var(--sun),0 6px 20px #000a;border-radius:6px;padding:8px 14px}#turnIcon .i{width:46px;height:46px;color:var(--sun);stroke-width:2.800}#turnFar{font:700 28px/1.1 var(--num);white-space:nowrap}#turnName{font-weight:700;font-size:17px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .paged #turn{display:none}
 #helpToo{background:#e0213f;border:0}
-@media(max-height:700px) and (orientation:portrait),(max-height:520px){#drive.busy #turn{display:none}}
 @media(orientation:landscape) and (max-height:520px){.who-row{grid-column:1!important}#start .trio{grid-column:1/-1}}
 .who-row #name{grid-column:2}#pill b{display:none}
 @media(max-height:620px) and (orientation:portrait){#scene{min-height:96px!important;flex-basis:96px!important}}
@@ -502,7 +500,6 @@ button.main,#talk{box-shadow:0 8px 22px #ff4d6d4d}.grid button:has(.ico)::before
 .solo #p-convoi>*:not(h2,#soloBox){display:none}#drive:not(.solo) #soloBox{display:none}
 #soloBox #start{padding:0;min-height:0;width:auto;max-width:none;margin:0;gap:14px}#soloBox :is(h1,#try){display:none}
 
-#drive.busy :is(#tools,#speed){display:none}
 #goto span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #helpToo,#help{padding-inline:20px;font-size:17px}
 #pilotForm .search{display:flex;gap:10px;margin-top:8px}#pilotForm input{flex:1;min-width:0}#pilotForm button{flex:none}
@@ -568,7 +565,7 @@ html{touch-action:pan-x pan-y}
 #map.day~footer #speed{background:#fff;color:#0d1022;box-shadow:inset 0 0 0 2px #1d3aa8,0 6px 18px #0d102259}#map.day~footer #speed span{color:#3a4266}
 #waitMe[hidden]{display:none}#waitMe .i{color:#6fe3ff}
 #alert button+button{margin-left:8px}#alert button{display:inline-block;min-height:52px;padding:0 18px;font-size:17px}
-@media(orientation:landscape) and (max-height:520px){#turn{grid-template-columns:auto auto 1fr;padding:7px 14px;gap:0 12px}#turnIcon{grid-row:auto}#turnIcon .i{width:42px;height:42px}#turnFar{font-size:30px}#turnName{font-size:16px}#speed{left:calc(100% + 12px);bottom:-56px}#strip{left:calc(100% + 88px);right:auto;width:210px;bottom:-58px}#sos{max-height:calc(100dvh - 24px);overflow-y:auto}:root:has(#sos:not([hidden])) :is(#panel,.pills){display:none}}#accordT:focus{outline:none}.page summary:not(:has(small))::after{margin-left:auto}
+@media(orientation:landscape) and (max-height:520px){#turn{grid-template-columns:auto auto 1fr;padding:7px 14px;gap:0 12px}#turnIcon{grid-row:auto}#turnIcon .i{width:42px;height:42px}#turnFar{font-size:30px}#turnName{font-size:16px}#speed{left:calc(100% + 12px);bottom:-56px}#strip{left:calc(100% + 88px);right:auto;width:210px;bottom:-58px}#sos{max-height:calc(100dvh - 24px);overflow-y:auto}:root:has(#sos:not([hidden])) .pills{display:none}}#accordT:focus{outline:none}.page summary:not(:has(small))::after{margin-left:auto}
 #list .who>span:nth-child(2){min-width:0;overflow-wrap:anywhere}#list .who>b{flex:none}
 #noAccount:not([hidden]){display:grid;gap:8px;justify-items:start}
 
@@ -600,7 +597,7 @@ html{touch-action:pan-x pan-y}
 @media(max-width:350px){#goto{font-size:14px}.grid.four button{font-size:12px}}
 #chatTitle{line-height:1.3}
 #soloBox #start{grid-template-columns:minmax(0,1fr)}#soloBox #start>*{grid-column:1/-1!important}
-@media(orientation:landscape) and (max-height:520px){footer{gap:0}#credit{top:max(4px,env(safe-area-inset-top));bottom:auto;left:auto;right:max(12px,env(safe-area-inset-right));max-width:calc(100% - min(380px,50%) - 24px)}.paged.busy .page,.paged.warned .page{top:0}#strip{width:min(210px,calc(100vw - min(380px,50vw) - 170px))}}
+@media(orientation:landscape) and (max-height:520px){footer{gap:0}#credit{top:max(4px,env(safe-area-inset-top));bottom:auto;left:auto;right:max(12px,env(safe-area-inset-right));max-width:calc(100% - min(380px,50%) - 24px)}.paged.busy .page,.paged.warned .page,.paged:has(#ready:not([hidden])) .page{top:0}#strip{width:min(210px,calc(100vw - min(380px,50vw) - 170px))}}
 /* Barre du bas : rien ne se recouvre quand le texte est agrandi */
 #panel{display:flex;flex-wrap:wrap;gap:8px 4px}.now{flex:1 0 auto;max-width:100%}#eta{grid-template-columns:max-content max-content}#eta b{white-space:nowrap}.acts{margin-left:auto}@media(max-width:380px){.acts{gap:6px}#talk,.acts #partyMic:not([hidden]){padding:0 13px 0 11px}}
 .help-box{display:grid;gap:10px}.help-box textarea{width:100%;font:inherit;color:inherit;background:#0d1022;border:1px solid #5a659a;border-radius:14px;padding:12px 14px;resize:none}.help-box details{border-top:1px solid var(--line);padding-top:10px}.help-box summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.legend{display:grid;gap:12px;margin:0;padding:0;list-style:none}.legend li{display:flex;gap:14px;align-items:center}.legend svg{flex:none;width:26px;height:26px}.legend b{display:block}.legend span{color:var(--soft);font-size:15px}.legend b{color:var(--ink)}
@@ -696,7 +693,7 @@ html{touch-action:pan-x pan-y}
 #paints{display:grid;grid-template-columns:repeat(11,1fr)}#paints button{background:none;border:0;box-shadow:none;padding:0;min-height:48px;min-width:0;display:grid;place-items:center}#paints span{width:min(26px,90%);aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1.500px #ffffff59}#paints [aria-checked=true] span{box-shadow:0 0 0 2.500px #151a36,0 0 0 5px #fff}
 #garageGet:not([hidden]){display:grid;gap:8px}#garageGet small{color:var(--soft);font-size:14px}#garageBar{width:100%;height:10px;border:0;border-radius:9px;overflow:hidden;background:#0c1024;appearance:none;-webkit-appearance:none}#garageBar::-webkit-progress-bar{background:#0c1024}#garageBar::-webkit-progress-value{background:linear-gradient(90deg,#ff5c8d,#ffb63d);border-radius:9px}#garageBar::-moz-progress-bar{background:linear-gradient(90deg,#ff5c8d,#ffb63d)}
 #garage fieldset{display:block;margin:0;flex:none}#garage #colors{display:grid;grid-template-columns:repeat(8,1fr)}@media(min-height:560px){#garageOk:not(:disabled){position:sticky;bottom:0;z-index:2;box-shadow:0 0 0 8px #141a36}}#garageOk:disabled{background:#2b3360;color:#c5cbe6;opacity:1}#garageNote:empty{display:none}#personCar{display:flex;align-items:center;gap:12px;margin:0;font-size:16px}#personCar[hidden]{display:none}#personCar .thumb{width:104px}
-#list .ride{width:64px;flex:none;margin:-6px 0}@media(max-width:380px){#list .ride{width:46px;margin-inline:-12px -8px}}@media(max-width:340px){#list .ride{display:none}#paints{grid-template-columns:repeat(6,1fr)}}
+#list .ride{width:64px;flex:none;margin:-6px 0}@media(max-width:380px){#list .ride{width:46px;margin-inline:-12px -8px}}@media(max-width:340px){#list .ride{display:none}}@media(max-width:520px){#paints{grid-template-columns:repeat(6,1fr)}}
 @media(max-height:520px){#turner{max-height:40vh;width:auto}#garage{max-width:640px}}
 @media(prefers-reduced-motion:no-preference){#garage.won #garageStage{animation:won 1.4s ease-out}@keyframes won{0%{filter:brightness(2.4) saturate(.4)}35%{filter:brightness(1.350)}100%{filter:none}}}
 /* La voiture d'un ami, vue de près : sa photo passe au-dessus. */
@@ -712,3 +709,23 @@ html{touch-action:pan-x pan-y}
 #welcome img{width:min(240px,70%);height:auto;justify-self:center;align-self:center}#welcome h2,#welcome p{text-align:center}
 #howIos svg{display:inline;width:1.35em;height:1.35em;vertical-align:-.3em;fill:none;stroke:#4fe3f2;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#howOut{display:grid;gap:12px}#howOut p{margin:0}#howOut[hidden]{display:none}
 #credit[hidden]{display:none}#sources{text-align:center}#sources:empty{display:none}#sources a{color:inherit;display:inline-block;padding:4px 0}
+/* fait3 : la route reste lisible pendant une question du groupe. Le virage passe sur une ligne, la vitesse, la musique et le son restent. */
+#sos.brief,#vote.brief{padding:9px 12px 10px}:is(#sos,#vote).brief>b{font-size:19px}:is(#sos,#vote).brief>span{font-size:15px;font-weight:500}:is(#sos,#vote).brief>div{margin-top:7px;gap:6px}#sos.brief :is(button,a),#vote.brief button{min-height:44px;font-size:14.5px;padding:0 10px}
+header:has(:is(#sos,#vote,#halt):not([hidden])) #ready{display:none}.paged #ready{padding:10px 14px;gap:8px 12px}.paged #ready ul{display:none}
+.paged #sos:not(.mine){display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px}.paged #sos:not(.mine)>span,.paged #sos:not(.mine)>div>:not(#sosSee,#sosGo){display:none}.paged #sos:not(.mine)>b{flex:1;font-size:17px}.paged #sos:not(.mine)>div{margin:0;gap:6px;flex-wrap:nowrap}.paged #sos:not(.mine) button{min-height:44px;padding:0 12px;font-size:15px}
+@media(max-height:760px) and (orientation:portrait){:root:not(.mini) #drive.busy #turn{grid-template-columns:auto auto 1fr;gap:0 12px;padding:5px 14px;min-height:54px}:root:not(.mini) #drive.busy #turnIcon{grid-row:auto;border-radius:12px}:root:not(.mini) #drive.busy #turnIcon .i{width:42px;height:42px}:root:not(.mini) #drive.busy #turnFar{font-size:30px}:root:not(.mini) #drive.busy #turnName{font-size:15px;-webkit-line-clamp:2;padding-right:0}#drive.busy #turnNext{display:none}
+#drive.busy #tools :is(#waitMe,#view){display:none}#sos>b{font-size:20px}#sos>span{font-size:15.5px}#sos>div{margin-top:7px;gap:6px}#sos :is(button,a){min-height:46px;font-size:15px;padding:0 10px}}
+@media(orientation:portrait){#halt:not([hidden]){width:calc(100% - 62px)}}@media(max-height:860px){#haltList :is(b,span){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(orientation:landscape) and (max-height:520px){
+:root:not(.mini) #drive:not(.paged):is(.busy,:has(#ready:not([hidden]))) #turn{position:fixed;top:max(12px,env(safe-area-inset-top));left:calc(max(12px,env(safe-area-inset-left)) + min(380px,50%) - 6px);right:calc(max(12px,env(safe-area-inset-right)) + 62px);width:auto;max-width:460px}
+:root:not(.mini) #drive:is(.busy,:has(#ready:not([hidden]))) header{max-height:calc(100dvh - var(--foot,130px) - 20px);overflow-y:auto;border-radius:20px;scrollbar-width:none}
+:is(#sos,#vote)>b{font-size:19px}#sos>span{font-size:15px}:is(#sos,#vote)>div{margin-top:7px;gap:6px}#sos :is(button,a),#vote button{min-height:44px;font-size:14.5px;padding:0 10px}
+#drive:is(.busy,:has(#ready:not([hidden]))) #alert{font-size:19px;padding:9px 14px}#drive:is(.busy,:has(#ready:not([hidden]))) #alert small{display:inline;font-size:15px}:is(#sos,#vote,#halt,#ready){order:-1}:is(#sos,#vote).brief{padding:8px 14px}#ready{padding:10px 14px;gap:8px 12px}#ready ul{display:none}#inviteNow{left:max(12px,env(safe-area-inset-left))}}
+/* fait3 : seul, pas de micro (personne n'écoute) ; un bouton dit qu'on peut rouler à plusieurs. Le salon attend qu'il y ait quelqu'un. */
+.solo #talk{display:none!important}#soloBox .trio,#p-convoi.empty #party{display:none}
+@media(max-width:350px){#inviteNow{padding:0 12px;font-size:14px}}
+#partyQuit{width:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:#c9183a}#partyQuit .i{width:22px;height:22px}
+/* fait3 : texte agrandi */
+.hub-top h3{flex:1 0 auto}.trio{grid-template-columns:repeat(auto-fit,minmax(max(4.3em,25% - 8px),1fr))}.grid.four{grid-template-columns:repeat(auto-fit,minmax(max(4.4em,25% - 10px),1fr))}
+#turn.then #turnFar{padding-right:40px}@media(orientation:landscape) and (max-height:520px){#turn.then #turnFar{padding-right:0}}
+#list li{container-type:inline-size}#list .who>span:nth-child(2){overflow-wrap:break-word}#list .who>b{max-width:5.6em;white-space:normal;text-align:right;line-height:1.2}@container (max-width:17em){#list .ride{display:none}}

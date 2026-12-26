@@ -147,7 +147,7 @@ function settle() { // le formulaire « créer ou rejoindre » passe de l'accuei
 function openGroup() {
   const name = $('name').value.trim() || S.me.name; $('err').textContent = '';
   if (!state) return void ($('err').textContent = 'Connexion en cours, réessaie dans un instant.');
-  if (!name) { show('convoi'); $('err').textContent = 'Écris ton prénom pour que tes amis te reconnaissent.'; return void $('name').focus(); }
+  if (!name) { show('convoi'); return void nameless(); }
   $('name').value = name; store('prenom', name); rename(name);
   delete trip.d.park; delete trip.d.mark; solo = link.alone = false; try { localStorage.removeItem('seul'); } catch {} store('ouvert', state.code); settle(); history.replaceState(null, '', '#' + state.code);
   const me = { name, ...mine, skin: S.me.skin }; Object.assign(link.hello, me); link.keep(); link.send({ t: 'face', key: S.key ?? undefined, ...me });
@@ -208,7 +208,12 @@ const WAITING = 'Connexion au serveur…';
 function retry() { if (!$('err').textContent) $('err').textContent = WAITING; setTimeout(() => { if (link && socialized) return; ready = probe().then(() => { if (down) return retry(); if ($('err').textContent === WAITING) $('err').textContent = ''; resumeOnce(); }); }, 2500); }
 
 $('start').addEventListener('submit', e => { e.preventDefault(); if (document.activeElement === $('name') && !$('code').value) return $('name').blur(); enter('join'); });
-$('create').addEventListener('click', () => { unlock(); enter('create'); });
+// Depuis la carte, le groupe s'ouvre dans l'appui même : le téléphone accepte alors d'ouvrir aussitôt sa fenêtre d'envoi. Pas pour une sortie prévue, dont les amis sont déjà prévenus.
+$('create').addEventListener('click', () => { const send = link && solo && !starting && navigator.share; unlock(); enter('create'); if (send && link && !solo) $('invite').click(); });
+// Prénom oublié : la phrase se met juste sous le champ, et part dès qu'on écrit.
+function nameless() { $('start').querySelector('.who-row').after($('err')); $('err').textContent = 'Écris ton prénom pour que tes amis te reconnaissent.'; $('name').focus(); }
+function named() { const row = $('start').querySelector('.join'); if (row.nextElementSibling === $('err')) return; $('err').textContent = ''; row.after($('err')); }
+$('name').addEventListener('input', named);
 $('try').addEventListener('click', () => enter('create', true));
 
 // Le navigateur n'autorise le son et la voix qu'après un appui, y compris après un rechargement en route.
@@ -240,9 +245,9 @@ async function enter(what, simulate) {
   if (down && !simulate) { await (ready = probe()); if (down) { $('err').textContent = 'Le serveur ne répond pas. Vérifie ta connexion et réessaie.'; return; } if (!link) resumeOnce(); }
   if (link && !solo) return;
   const name = $('name').value.trim() || (simulate ? '' : S.me.name ?? ''), code = clean($('code').value);
-  $('err').textContent = ''; if (name) $('name').value = name;
+  named(); $('err').textContent = ''; if (name) $('name').value = name;
   if (solo && link && (!name || code.length !== CODE)) show('convoi');
-  if (!name && !simulate) { $('err').textContent = "Écris ton prénom pour que tes amis te reconnaissent."; return $('name').focus(); }
+  if (!name && !simulate) return nameless();
   if (what === 'join' && code.length !== CODE) { $('err').textContent = 'Le code fait huit caractères.'; return $('code').focus(); }
   // Le code est vérifié avant de quitter la carte et de demander la position. « Fermé » : c'est l'entrée qui tranche, certains y ont droit.
   const mineToo = what === 'join' && tokenOf(code), guest = what === 'join' && invitedNow();
@@ -676,7 +681,7 @@ function paintReady(s) {
 }
 $('readyAsk').addEventListener('click', () => { if (demo) return demoReady(); if (post({ t: 'ready', ask: true })) show('carte'); });
 $('sum').addEventListener('click', () => { const far = state?.members.filter(p => p.id !== state.me && status.get(p.id) === 'far') ?? []; far.length ? find(far[0].id) : show('convoi'); });
-$('inviteNow').addEventListener('click', () => { show('convoi'); $('invite').click(); });
+$('inviteNow').addEventListener('click', () => { show('convoi'); if (!solo) $('invite').click(); });
 $('readyYes').addEventListener('click', () => post({ t: 'ready' }));
 function demoReady() { show('carte'); const l = state.members, r = { ok: [state.me] }; paintReady({ ...state, ready: r }); let i = 1; const go = setInterval(() => { if (!state || i >= l.length) { clearInterval(go); if (state) { $('ready').hidden = true; say('Tout le monde est prêt', 'back', 'bonne route !'); } return; } r.ok.push(l.filter(p => p.id !== state.me)[i++ - 1]?.id); paintReady({ ...state, ready: r }); }, 900); }
 
@@ -754,6 +759,7 @@ $('retakeYes').addEventListener('click', () => { if (backTo) { const f = backTo;
 let goal = null; // longueur au départ, pour que la barre ne recule pas après un nouvel itinéraire
 // Le serveur efface une position au bout de deux minutes : au-delà, plus de lieu, donc plus de « vu il y a ».
 const ago = p => `vu il y a ${p.age < 60_000 ? Math.max(1, Math.floor(p.age / 10_000)) * 10 + ' s' : Math.floor(p.age / 60_000) + ' min'}`;
+let crowd = 0;
 function paint() {
   const s = state, me = s.members.find(p => p.id === s.me), leading = s.me === s.lead, picks = able(s), lead = s.members.find(p => p.id === s.lead);
   const urgent = p => ['far', 'lost'].indexOf(status.get(p.id)) >>> 0;
@@ -794,11 +800,12 @@ function paint() {
     if ($('strip').children[i] !== li) $('strip').insertBefore(li, $('strip').children[i] ?? null);
   });
   for (const li of chips.values()) li.remove();
-  $('waitMe').hidden = !others.length; $('strip').hidden = !others.length; $('inviteNow').hidden = others.length > 0 || demo || solo;
+  $('waitMe').hidden = !others.length; $('strip').hidden = !others.length; $('inviteNow').hidden = others.length > 0 || demo || (solo && (!!s.dest || !slow || undoing)); write($('inviteNow'), solo ? 'Rouler à plusieurs' : 'Inviter mes amis');
+  $('p-convoi').classList.toggle('empty', !others.length && !party); if (others.length && !crowd) showQr(false); crowd = others.length; // le premier ami est là : le code n'est plus le plus utile
 
   const h = paintSos(s, me); paintHalt(s, me, h);
   const v = s.vote;
-  $('vote').hidden = !v || !!h;
+  $('vote').hidden = !v || !!h; $('vote').classList.toggle('brief', !!v && [...v.yes, ...v.no].includes(s.me));
   $('drive').classList.toggle('busy', !!(h || v || halt)); $('drive').classList.toggle('calling', !!h);
   if (v) {
     write($('vote').firstChild, `Arrêt ${STOPS[v.k]} ?`);
@@ -1059,7 +1066,7 @@ function paintParty() {
   const all = state.members.filter(p => p.salon), mic = micOn(), key = JSON.stringify([!!party, mic, [...party?.deaf ?? []], all.map(p => [p.id, p.name, p.skin, p.photo, p.salon, p.muted, isBlocked(p.id), airing(p.id)])]);
   if ($('party').dataset.key === key) return; $('party').dataset.key = key;
   b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé'));
-  $('partyTop').lastChild.replaceChildren(...all.length ? [...all.slice(0, 3).map(p => { const d = dot(p); d.classList.toggle('air', airing(p.id)); return d; }), el('b', '', String(all.length))] : ['Salon']); $('partyQuit').hidden = !party; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `${party ? 'Voir le salon vocal' : 'Écouter le salon vocal'}${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
+  $('partyTop').lastChild.replaceChildren(...all.length ? [...all.slice(0, 3).map(p => { const d = dot(p); d.classList.toggle('air', airing(p.id)); return d; }), el('b', '', String(all.length))] : ['Salon vocal']); $('partyQuit').hidden = !party; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `${party ? 'Voir le salon vocal' : 'Écouter le salon vocal'}${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
   $('partyN').textContent = all.length ? `${all.length} dedans` : '';
   $('partyNote').textContent = party ? mic ? 'Ton micro est ouvert : parle normalement. Le copilote à la voix est en pause.' : 'Tu entends tout le monde, personne ne t’entend. Sur la carte, garde le doigt sur « Coupé » pour dire un mot.' : all.length ? 'Entre pour les entendre.' : 'Sur la carte, touche « Parler » : ton micro reste ouvert. Garde le doigt dessus pour dire juste un mot.';
   $('partyOut').hidden = !!party; $('partyIn').hidden = !party;
@@ -1141,6 +1148,7 @@ function paintSos(s = state, me = myself()) {
   write($('sos').children[0], mine ? text[0] : `${h.name} a besoin d'aide`);
   write($('sos').children[1], mine ? text[1] + (p ? ` ${p.name} a aussi besoin d'aide.` : '') : [where ? (me?.lat != null ? `à ${km(metres(me, where))} de toi` : '') : 'position inconnue', where && aged(where), ...coming, also > 0 && `et ${also} autre${also > 1 ? 's' : ''}`].filter(Boolean).join(', '));
   const late = mine && text[2] === 'late', go = !mine && !!h.sos.got && !lostCalls.has(h.id), onWay = go && h.sos.coming.includes(s.me);
+  $('sos').classList.toggle('mine', mine); $('sos').classList.toggle('brief', onWay); // une fois la réponse donnée, la carte rouge se fait petite
   write($('sosSee'), late ? 'Envoyer' : p ? 'Voir' : 'Ma position'); $('sosSee').hidden = !late && !!p && !where;
   $('sosSee').onclick = () => { if (late) { link.send({ t: 'sos', on: true }); return paintSos(); } if (!p) return urgence(); show('carte'); map.look(where); paintView(); };
   $('sosGo').hidden = !go; $('sosGo').setAttribute('aria-pressed', onWay); write($('sosGo'), onWay ? 'Tu y vas' : 'J’y vais'); $('sosGo').onclick = () => { if (post({ t: 'saw', id: h.id, n: h.sos.n, go: !onWay }) && !demo) { going.set(h.sos.n, !onWay); seen.set(h.sos.n, Date.now()); } };
@@ -1647,7 +1655,7 @@ if (natif) {
   let sureOff = 0; quand('eteindre', () => { if (calling() && Date.now() - sureOff > 15_000) { sureOff = Date.now(); return dire({ t: 'reste', texte: 'Ton appel à l’aide est en cours. Appuie encore sur Éteindre pour l’arrêter.' }); } shutdown(); });
   quand('fond', m => { if (m.on) { if (pressing || latched) endTalk(true); ears.open = 0; ears.halt(); hideEars(); trip?.save(); } else { if (sound && sound.state !== 'running') sound.resume().catch(() => {}); ears.start(); if (state) refresh(); } });
   quand('mini', m => { map?.bare2(m.on); map?.show('me'); paintView(); if (!m.on) return; for (const d of document.querySelectorAll('dialog[open]:not(#urgence)')) d.close(); if (choosing) pick(null); show('carte'); });
-  quand('retour', () => { if (!link) return dire({ t: 'reduire' }); const top = topSheet(); if (top) top.close(); else if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else if (calling()) $('stop').click(); else dire({ t: 'reduire' }); });
+  quand('retour', () => { const top = topSheet(); if (top) return top.close(); if (!link) return dire({ t: 'reduire' }); if (choosing) { slotting = null; pick(null); map.show('me'); paintView(); } else if (tab !== 'carte') show('carte'); else if (calling()) $('stop').click(); else dire({ t: 'reduire' }); });
   // La musique baisse pendant qu'une voix parle.
   let low = false; setInterval(() => { const on = gpsTalks() || talkers.length > 0 || [...heard.keys()].some(id => id !== state?.me && airing(id)); if (on || party) sonne(); if (on !== low) dire({ t: 'baisse', on: low = on }); }, 200);
 }
@@ -1717,7 +1725,7 @@ async function openTrip(t, fresh) {
 }
 let painting = 0;
 async function paintPoster() {
-  const t = shown, n = ++painting, began = performance.now(); picture = null; $('poster').removeAttribute('src'); $('frame').querySelector('svg')?.remove(); if (!shot) $('frame').prepend(sketch(t.pts, 1080, 1920, ROUTE_BOX)); $('share').disabled = true; $('shot').textContent = shot ? 'Enlever la photo' : 'Votre photo';
+  const t = shown, n = ++painting, began = performance.now(); picture = null; $('poster').removeAttribute('src'); $('frame').querySelector('svg')?.remove(); if (!shot) $('frame').prepend(sketch(t.pts, 1080, 1920, ROUTE_BOX)); $('share').disabled = true; $('shot').textContent = shot ? 'Enlever la photo' : 'Ajouter ma photo';
   const blob = await poster(t, shot); if (n !== painting || !blob) return; picture = blob;
   const r = new FileReader(); r.onload = () => { $('frame').style.setProperty('--wait', `${Math.max(0, 1300 - performance.now() + began)}ms`); $('poster').src = r.result; $('share').disabled = false; }; r.readAsDataURL(picture);
 }

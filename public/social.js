@@ -214,6 +214,7 @@ function paintTalks() {
 
 /* Discussion : un ami, ou tout le groupe (qui n'est pas gardé après le trajet) */
 let chat = null, poll; const drafts = new Map();
+const LINES = 'Effacé à la fin du trajet.';
 let calmDown;
 const disarm = () => { clearTimeout(calmDown); $('unfriend').classList.remove('sure'); $('unfriend').textContent = 'Retirer de mes amis'; };
 export function openChat(f) {
@@ -222,7 +223,7 @@ export function openChat(f) {
   disarm(); box.value = drafts.get(f?.code ?? 'groupe') ?? '';
   chat = f ? { code: f.code, last: 0, ids: new Set() } : { group: true };
   $('chatTitle').textContent = f ? f.name : 'Le groupe'; $('chatFace').replaceChildren(...(f ? [avatar(f)] : [])); $('unfriend').hidden = !f || simulated; hooks.chat?.(f);
-  $('older').hidden = true; $('lines').replaceChildren(); note('chatNote', f ? '' : (S.group.length ? '' : 'Personne n’a encore écrit. ') + 'Effacé à la fin du trajet.');
+  $('older').hidden = true; $('lines').replaceChildren(); note('chatNote', f ? '' : (S.group.length ? '' : 'Personne n’a encore écrit. ') + LINES);
   open('chatbox'); clearTimeout(poll);
   if (f) load(); else { S.group.forEach(line); S.groupFresh = 0; badge(); }
 }
@@ -247,8 +248,8 @@ $('older').addEventListener('click', async e => {
   const c = chat, b = e.currentTarget, box = $('lines'), top = +box.firstElementChild?.dataset.at; if (!c?.code || !top || b.disabled) return; b.disabled = true;
   try { const l = await ask(`talk?with=${encodeURIComponent(c.code)}&before=${top + 1}`); if (c !== chat) return; const from = box.scrollHeight - box.scrollTop; for (const n of l) if (!c.ids.has(n.id)) { c.ids.add(n.id); line(n, true); } box.scrollTop = box.scrollHeight - from; b.hidden = l.length < 100; } catch (x) { if (c === chat) note('chatNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
 });
-export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
-export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
+export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) { line(n); note('chatNote', LINES); } else if (!mine) { S.groupFresh++; badge(); } return seen; }
+export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) { fresh.forEach(n => line({ ...n, mine: n.by === me })); note('chatNote', LINES); } else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
 
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 // Le garage de ce compte. Sans réponse du serveur, on garde ce qu'on savait.

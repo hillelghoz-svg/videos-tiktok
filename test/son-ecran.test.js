@@ -20,7 +20,7 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
   const a = await c.newPage(); a.setDefaultTimeout(12_000); a.on('pageerror', e => bad.push(e.message));
   const tap = q => a.locator(q).evaluate(e => e.click()), mic = t => a.waitForFunction(t => document.querySelector('#partyMic').textContent === t, t);
   try {
-    await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await tap('#talk'); await a.getByText('Tu roules seul').waitFor(); assert.equal(await a.evaluate(() => mics.length), 0, 'seul : le micro ne s’ouvre pas'); await shot('seul'); await tap('[data-tab=convoi]'); await tap('#create'); await a.waitForFunction(() => location.hash.length === 9);
+    await a.goto(`http://localhost:${s.port}/`); await a.waitForSelector('#drive:not([hidden])'); await a.waitForFunction(() => document.querySelector('#clock').textContent); assert.equal(await a.isVisible('#talk'), false, 'seul : pas de micro, personne n’écoute'); await tap('#talk'); await a.getByText('Tu roules seul').waitFor({ state: 'attached' }); assert.equal(await a.evaluate(() => mics.length), 0, 'seul : le micro ne s’ouvre pas'); await shot('seul'); await tap('[data-tab=convoi]'); await tap('#create'); await a.waitForFunction(() => location.hash.length === 9);
     await tap('[data-tab=carte]'); const g = [...s.groups.values()].find(g => '#' + g.code === new URL(a.url()).hash), me = () => [...g.members.values()][0];
     // Talkie : le son part encore 0,2 s après le relâchement, puis la parole est rendue
     const box = await a.locator('#talk').boundingBox(); await a.mouse.move(box.x + 20, box.y + 20); await a.mouse.down(); await a.waitForFunction(() => log.filter(x => typeof x[1] === 'number').length > 4);

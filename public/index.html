@@ -38,9 +38,9 @@
     <div id="guest" hidden><h1 id="guestT"></h1><p id="guestN" role="status"></p><p id="guestW">Rallypote, c’est le GPS où tout le groupe se voit sur la carte. Gratuit, rien à installer.</p></div>
     <div id="deadBox" hidden><button id="deadRetry" class="main" type="button">Réessayer</button><button id="deadCode" type="button">Entrer un code</button><button id="deadAlone" type="button">Continuer seul</button></div>
     <label for="name">Ton prénom</label>
-    <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Camille" autocomplete="given-name"></div>
+    <div class="who-row"><button type="button" class="me-face" data-open="profile" aria-label="Mon profil : photo ou personnage"></button><input id="name" maxlength="16" placeholder="Écris ton prénom" autocomplete="given-name"></div>
     <button id="mycar" type="button"><span id="carNow"></span><span>Mon garage<small id="carName"></small></span></button>
-    <button id="create" class="main" type="button">Créer un groupe</button>
+    <button id="create" class="main" type="button">Créer et inviter</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
       <input id="code" maxlength="9" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
@@ -60,7 +60,7 @@
 <section id="drive" hidden>
   <div id="map"></div>
   <header>
-    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><button id="partyQuit" type="button" hidden>Quitter</button><span id="clock"></span></div>
+    <div class="pills"><button id="pill" type="button"><i></i><span id="online"></span><b id="codeTop"></b></button><button id="partyTop" type="button"><i data-i="casque"></i><span></span></button><button id="partyQuit" type="button" aria-label="Sortir du salon vocal" hidden><i data-i="raccrocher"></i></button><span id="clock"></span></div>
     <p id="turnSay" class="sr" role="status"></p>
     <div id="turn" role="button" tabindex="0" hidden><span id="turnIcon"></span><span id="turnDir" class="sr"></span><span class="sr">Toucher pour voir les étapes suivantes. </span><b id="turnFar"></b><span id="turnName"></span><span id="turnNext" aria-hidden="true" hidden></span></div>
     <div id="sos" hidden><b role="alert"></b><span></span><div><a id="call" href="tel:112">Appeler le 112</a><button type="button" id="sosSee">Voir</button><button type="button" id="sosGo">J’y vais</button><button type="button" id="sosNext" hidden></button><button type="button" id="sosEnd">Fin de l'alerte</button></div></div>
@@ -75,7 +75,7 @@
   </header>
   <div id="cross" hidden><svg viewBox="0 0 48 48"><path d="M24 4v14M24 30v14M4 24h14M30 24h14"/></svg></div>
   <div id="tools">
-    <button id="stop" type="button" aria-label="Quitter la course" hidden><i data-i="sortir"></i></button>
+    <button id="stop" type="button" aria-label="Terminer le trajet" hidden><i data-i="sortir"></i></button>
     <button id="waitMe" type="button" aria-label="Attendez-moi" hidden><i data-i="attendez"></i></button>
     <button id="mute" type="button"></button>
     <button id="zin" type="button" aria-label="Zoomer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -135,19 +135,19 @@
     <h2 id="t-convoi" tabindex="-1">Ton groupe</h2>
     <div id="soloBox"><button id="tellEta" type="button" hidden>Dire quand j’arrive</button></div>
     <ul id="list" aria-label="Dans le groupe"></ul>
+    <section id="party" aria-labelledby="partyT">
+      <h3 id="partyT"><i data-i="casque"></i>Salon vocal<small id="partyN"></small></h3>
+      <p id="partyNote" class="note"></p>
+      <ul id="partyList"></ul>
+      <div class="duo-row" id="partyOut"><button id="partyJoin" type="button">Parler et écouter</button><button id="partyHear" type="button">Écouter seulement</button></div>
+      <div class="duo-row" id="partyIn" hidden><button id="partyMe" type="button"></button><button id="partyLeave" type="button">Sortir du salon</button></div>
+    </section>
     <button id="stay" class="main" type="button" hidden>On continue 6 h de plus</button>
     <div id="bigcode"></div>
     <button id="invite" class="main" type="button">Copier le code</button>
     <button id="qrShow" type="button" aria-expanded="false">Montrer le QR code</button>
     <div id="qr" hidden></div>
     <p class="note">20 téléphones au plus par groupe. Un seul par voiture suffit.</p>
-    <section id="party" aria-labelledby="partyT">
-      <h3 id="partyT"><i data-i="casque"></i>Salon vocal<small id="partyN"></small></h3>
-      <p id="partyNote" class="note"></p>
-      <ul id="partyList"></ul>
-      <div class="duo-row" id="partyOut"><button id="partyJoin" type="button">Parler et écouter</button><button id="partyHear" type="button">Écouter seulement</button></div>
-      <div class="duo-row" id="partyIn" hidden><button id="partyMe" type="button"></button><button id="partyLeave" type="button">Quitter</button></div>
-    </section>
     <div class="goal"><span><b>Destination</b><span id="destToo"></span></span><button id="destSet" type="button">Choisir</button></div>
     <div class="goal"><span><b>Regroupement</b><span id="meetText"></span></span><button id="meetSet" type="button">Placer</button><button id="meetOff" type="button" aria-label="Retirer le regroupement"></button></div>
     <div class="duo-row" id="gather"><button id="readyAsk" type="button"><i data-i="ok" class="tile"></i>Tout le monde est prêt ?</button><button id="podiumOpen" type="button"><i data-i="trophee" class="tile"></i>Remercier, podium</button></div>
@@ -180,6 +180,8 @@
     <button id="carMenu" type="button" class="profile-row"><span id="carRow"></span><span>Mon garage<small>Voiture, moto, couleurs</small></span></button>
     <button id="helpToo" type="button">J'ai besoin d'aide</button>
     <button id="urgOpen" type="button">Urgence : 112 et ma position</button>
+    <button id="tripsOpen" type="button">Mes trajets</button>
+    <button id="music2" type="button">Musique : Spotify, Deezer…</button>
     <button id="howTo" type="button">Comment ça marche</button>
     <details><summary>Son<small id="sumSon"></small></summary>
       <fieldset id="voices"><legend>Annonces</legend></fieldset>
@@ -188,7 +190,6 @@
       <fieldset id="timbres"><legend>La voix du GPS</legend></fieldset>
       <fieldset id="micro"><legend>Ton micro ou ton casque</legend><button id="micTry" type="button">Essayer mon micro</button><p id="micNote" class="note" role="status">Trois secondes, à l’arrêt. Tu te réécoutes, rien n’est envoyé.</p><div id="micList" role="group" aria-label="Micro à utiliser" hidden></div></fieldset>
     </details>
-    <button id="music2" type="button">Musique : Spotify, Deezer…</button>
     <details><summary>Carte<small id="sumCarte"></small></summary>
       <fieldset id="colors3"><legend>Couleurs</legend></fieldset>
       <fieldset id="tilt"><legend>Vue</legend></fieldset>
@@ -213,7 +214,6 @@
       <a class="row" href="suppression.html" target="_blank" rel="noopener">Supprimer mon compte</a>
     </details>
     <button id="install2" type="button" hidden>Installer sur mon téléphone</button>
-    <button id="tripsOpen" type="button">Mes trajets</button>
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
     <div id="leaveSolo"><button id="leave" type="button">Terminer le trajet</button></div>
     <button id="off" type="button" hidden>Éteindre Rallypote</button>
@@ -361,7 +361,7 @@
   <p id="recapNote" class="note"></p>
   <button id="share" class="main" type="button">Partager l'affiche</button>
   <input id="shotFile" type="file" accept="image/*" hidden>
-  <div class="duo-row"><button id="shot" type="button">Votre photo</button><button id="again" type="button">On remet ça ?</button></div>
+  <div class="duo-row"><button id="shot" type="button">Ajouter ma photo</button><button id="again" type="button">On remet ça ?</button></div>
   <button id="gpx" type="button">Enregistrer le tracé (GPX)</button>
   <button id="erase" type="button">Supprimer ce trajet</button>
 </dialog>
