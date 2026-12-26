@@ -721,3 +721,11 @@ html{touch-action:pan-x pan-y}
 #lots[hidden]{display:none}#lots{display:grid;gap:10px}#lots h3{margin:0}#lotsKinds{grid-template-columns:repeat(3,minmax(0,1fr))}#lotsKinds button{min-height:92px;font-size:14px}#lotsKinds .ico{width:46px;height:46px}#lotsKinds .ico .i{width:23px;height:23px}#lotsKinds button:first-child .ico{background:#d94fb4}
 #drawnFace{display:grid;place-items:center;min-height:132px}#drawnFace .dot{width:104px;height:104px;font-size:44px}#drawnFace.won .dot{box-shadow:0 0 0 5px var(--sun)}#drawnSay{margin:0;text-align:center;font:700 24px/1.25 var(--num)}
 @media(orientation:landscape) and (max-height:520px){#drawnFace{min-height:84px}#drawnFace .dot{width:72px;height:72px}#drawn{gap:6px}}
+/* fait5 : arrivée sur ordinateur */
+#start.desk:not(.invited)>*:not(h1,#desk,#err){display:none}.invited #desk,#desk[hidden]{display:none}
+#desk{display:grid;gap:12px}.desk-go{display:flex;align-items:center;gap:22px;margin:10px 0 8px;padding:20px;border-radius:26px;background:#141933d9;box-shadow:inset 0 0 0 1px #ffffff24}
+#deskQr{flex:none;width:168px;height:168px;border-radius:16px;overflow:hidden;background:#fff}#deskQr svg{display:block;width:100%;height:100%}#deskQr[hidden]{display:none}
+#start .desk-go p{font-size:16px;line-height:1.45}.desk-go b{display:block;margin-bottom:6px;font-size:20px;line-height:1.2;color:#fff}#deskAt{color:var(--sun);font-weight:600}#desk>p{text-align:center}
+#yearOpen{background:linear-gradient(100deg,#ff4d6d,#ff8f3f);color:#0d1022;font-weight:700}#yearOpen[hidden]{display:none}
+#souvenirPic{display:block;width:auto;max-width:100%;height:min(58vh,620px);margin:auto;border-radius:20px;background:#0d1022;box-shadow:0 18px 44px #000a}#souvenirPic:not([src]){visibility:hidden;aspect-ratio:9/16}#souvenirNote{text-align:center}#souvenirSend:disabled{opacity:.5}
+@media(max-height:760px) and (min-width:900px){#start.desk h1{font-size:34px}.desk-go{padding:14px;gap:16px;margin:2px 0}#deskQr{width:140px;height:140px}#start .desk-go p{font-size:15px}.desk-go b{font-size:18px}}

@@ -12,3 +12,4 @@ button.danger{background:var(--rose);color:#0d1022}button.sure{background:#fff;c
 nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:40px;border-top:1px solid #38416b;padding-top:14px}nav a{display:inline-flex;align-items:center;min-height:44px}
 .acts{display:grid;gap:8px;margin-top:12px}.done{opacity:.6}blockquote{margin:0 0 8px;padding:8px 14px;border-left:3px solid #5a659a;overflow-wrap:anywhere}blockquote.this{border-color:var(--rose)}.face{width:72px;height:72px;border-radius:50%}
 @media(min-width:520px){.acts{grid-template-columns:repeat(3,1fr)}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-bottom:12px;font-size:15.5px}th,td{padding:9px 2px;text-align:right;font-weight:400}th:first-child{text-align:left;white-space:nowrap}thead th{font-size:13px;color:var(--soft)}tbody tr{border-top:1px solid #38416b}

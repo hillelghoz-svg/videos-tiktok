@@ -119,18 +119,23 @@ export function outline(pts, b) {
   return P.map(([a, c]) => [b.x + (a - x0 - w / 2) * s, b.y + (c - y0 - h / 2) * s]);
 }
 
-const TITLES = { copilote: 'Super copilote', guide: 'Meilleur guide', ambiance: 'Roi de l’ambiance', pause: 'As de la pause' };
-export async function poster(t, photo) { // photo : image choisie par la personne, à la place du décor
+// La feuille de toutes nos images à partager : mêmes lettres, mêmes dégradés, même bas de page.
+export async function sheet(W, H) {
   await Promise.all(['800 90px Lexend', '600 40px Lexend'].map(f => document.fonts.load(f, 'Aé').catch(() => {})));
-  const c = document.createElement('canvas'), W = c.width = 1080, H = c.height = 1920, x = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const grad = (y0, y1, ...s) => { const g = x.createLinearGradient(0, y0, 0, y1); s.forEach((v, i) => g.addColorStop(i / (s.length - 1), v)); return g; };
-  const poly = (p, fill) => { x.beginPath(); p.forEach(([a, b]) => x.lineTo(a, b)); x.closePath(); x.fillStyle = fill; x.fill(); };
   const line = (s, y, size, color, font = 'gras', max = W - 160) => {
     x.fillStyle = color;
     do x.font = `${font === 'gras' ? 800 : 600} ${size}px Lexend, sans-serif`; while (x.measureText(s).width > max && (size -= 4) > 24);
     x.fillText(s, 80, y);
   };
   x.fillStyle = '#0d1022'; x.fillRect(0, 0, W, H);
+  return { c, x, grad, line };
+}
+
+const TITLES = { copilote: 'Super copilote', guide: 'Meilleur guide', ambiance: 'Roi de l’ambiance', pause: 'As de la pause' };
+export async function poster(t, photo) { // photo : image choisie par la personne, à la place du décor
+  const W = 1080, H = 1920, { c, x, grad, line } = await sheet(W, H);
   // Case du haut : le tracé sur fond de coucher de soleil
   x.save(); x.beginPath(); [[0, 0], [W, 0], [W, 1010], [0, 1130]].forEach(([a, b]) => x.lineTo(a, b)); x.clip();
   const back = photo ?? new Image(), name = new Image(); if (!photo) back.src = 'img/decor.webp?v=1'; name.src = 'img/nom.webp?v=1'; await Promise.all([back, name].map(i => i.decode().catch(() => {})));

@@ -12,6 +12,7 @@ const SCHEMA = [
   'CREATE UNIQUE INDEX IF NOT EXISTS accounts_photo ON accounts (photo)',
   'CREATE INDEX IF NOT EXISTS accounts_metres ON accounts (metres)',
   'CREATE TABLE IF NOT EXISTS meter (month TEXT PRIMARY KEY, bytes BIGINT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS days (day TEXT NOT NULL, what TEXT NOT NULL, n BIGINT NOT NULL, PRIMARY KEY (day, what))', // totaux par jour, sans personne dedans (compte.js)
   `CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (a, b))`,
   `CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, src TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, dst TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, body TEXT NOT NULL, at BIGINT NOT NULL, seen INTEGER NOT NULL DEFAULT 0)`,
   'CREATE INDEX IF NOT EXISTS friends_b ON friends (b)',
@@ -56,7 +57,7 @@ function picture(v) {
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b.at(-2) === 0xff && b.at(-1) === 0xd9 ? b.toString('base64') : null;
 }
 // Déménagement vers une autre base (NEON_URL) : tout est copié une seule fois, l'ancienne n'est jamais modifiée.
-const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
+const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx', days: 'day, what' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains', 'days']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
 export async function move(from, to) {
   await to.all('CREATE TABLE IF NOT EXISTS moved (at BIGINT NOT NULL)');
   if ((await to.all('SELECT at FROM moved')).length) return null;
@@ -319,7 +320,9 @@ export async function openStore(url, db, from) {
     async fresh(id) { const trips = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('invited', 'ask') AND o.cancelled = 0 AND o.at > $2", [id, Date.now()])).n); const off = Number((await one("SELECT COUNT(*) AS n FROM comers c JOIN outings o ON o.id = c.outing WHERE c.account = $1 AND c.answer IN ('yes', 'maybe', 'ask') AND o.owner <> $1 AND o.cancelled = 1 AND o.at > $2", [id, Date.now()])).n); const pals = Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'ok'", [id])).n); return { ...(trips && { trips }), ...(off && { off }), ...(pals && { pals }), notes: Number((await one('SELECT COUNT(*) AS n FROM notes n JOIN friends f ON f.a = n.dst AND f.b = n.src WHERE n.dst = $1 AND n.seen = 0 AND n.at >= f.at AND f.state = \'ok\'', [id])).n), asks: Number((await one("SELECT COUNT(*) AS n FROM friends WHERE a = $1 AND state = 'asked'", [id])).n) }; },
     // Octets envoyés depuis le début du mois (toutes personnes confondues).
     async meter(n) { const m = new Date().toISOString().slice(0, 7); if (n) await db.all('INSERT INTO meter (month, bytes) VALUES ($1, $2) ON CONFLICT (month) DO UPDATE SET bytes = meter.bytes + excluded.bytes', [m, Math.round(n)]); return Number((await one('SELECT bytes FROM meter WHERE month = $1', [m]))?.bytes ?? 0); },
-    async sweep() { await store.tidy(); await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM billets WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers) AND id NOT IN (SELECT account FROM gains)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
+    async count(day, what, n, most) { await db.all(`INSERT INTO days (day, what, n) VALUES ($1, $2, $3) ON CONFLICT (day, what) DO UPDATE SET n = ${most ? 'CASE WHEN excluded.n > days.n THEN excluded.n ELSE days.n END' : 'days.n + excluded.n'}`, [day, what, n]); },
+    async days(since) { const by = {}; for (const r of await db.all('SELECT day, what, n FROM days WHERE day >= $1 ORDER BY day DESC', [since])) (by[r.day] ??= {})[r.what] = Number(r.n); return Object.entries(by).map(([day, l]) => ({ day, ...l })); },
+    async sweep() { await store.tidy(); await db.all('DELETE FROM days WHERE day < $1', [new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10)]); await db.all('DELETE FROM outings WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM notes WHERE at < $1', [Date.now() - KEEP]); await db.all('DELETE FROM billets WHERE at < $1', [Date.now() - 2 * DAY]); await db.all('DELETE FROM accounts WHERE metres < 1000 AND seen < $1 AND id NOT IN (SELECT a FROM friends) AND id NOT IN (SELECT account FROM comers) AND id NOT IN (SELECT account FROM gains)', [Date.now() - 30 * DAY]); await db.all('DELETE FROM accounts WHERE seen < $1', [Date.now() - 365 * DAY]); },
     close: () => db.close(),
   };
   return store;
