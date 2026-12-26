@@ -1,5 +1,5 @@
 // Guidage : ma position suivie sur place, tracés gardés, et ceux qui prennent une autre route. Calculs purs, sans affichage.
-import { abreast, against, along, live, metres, remaining, spot, track } from './logic.js';
+import { abreast, against, along, live, metres, remaining, spot, track, turned } from './logic.js';
 
 // Dernier état du serveur + ma position du téléphone, plus fraîche. Sans nouvelles du serveur, les positions des autres vieillissent.
 export function fresher(base, here, now) {
@@ -29,16 +29,17 @@ export function blind(road, here, now) {
 }
 
 // Faut-il un nouvel itinéraire ? Rend 'off' (hors du tracé), 'back' (à contresens) ou ''. Arrêté : jamais.
-// Seul et GPS net, 60 m suffisent ; en groupe, ou près du but (on cherche une place), on attend 250 m : le tracé change pour tout le monde.
+// Pour soi et GPS net : dès 35 m si on roule dans une autre direction, sinon 60 m. Le chef d'un groupe attend 100 m : le tracé change pour tout le monde.
+// Près du but (on cherche une place), 250 m.
 // Les relances s'espacent, et repartent de zéro après 20 s sur la route. `more` : patience en plus, pour un suiveur.
-const PACE = [30, 45, 90, 180, 300];
+const PACE = [15, 30, 60, 180, 300], QUICK = [8, 12, 20, 60, 180, 300]; // secondes
 export class Stray {
   constructor(more = 0) { this.more = more; this.clear(); }
   clear() { this.n = this.last = this.good = 0; this.from = []; }
   step(ways, p, now, { goal = Infinity, alone = false } = {}) {
     if (!(p.speed > 4) || p.age > 3000) return '';
-    const off = Math.min(...ways.map(w => along(w, p, now).off)), sure = p.acc != null && p.acc <= 25 && goal > 300;
-    const rules = [[off > 250, 'off', 12_000, 0], [sure && off > 120, 'off', 30_000, 150], [sure && alone && off > 60, 'off', 6000, 40],
+    const off = Math.min(...ways.map(w => along(w, p, now).off)), sure = p.acc != null && p.acc <= 25 && goal > 300, pace = alone ? QUICK : PACE;
+    const rules = [[off > 250, 'off', 8000, 0], [sure && off > 100, 'off', 10_000, 100], [sure && alone && off > 60, 'off', 4000, 40], [sure && alone && off > 35 && !ways.some(w => p.heading != null && turned(p.heading, spot(w, along(w, p, now).at).heading) < 35), 'off', 2500, 25],
       [sure && p.speed > 5 && off < 60 && ways.every(w => against(w, p)), 'back', alone ? 8000 : 20_000, alone ? 100 : 300]];
     let kind = '', any = false;
     rules.forEach(([on, k, ms, m], i) => {
@@ -48,7 +49,7 @@ export class Stray {
     });
     if (!any) { if (off < 40) { this.good ||= now; if (now - this.good > 20_000) this.n = 0; } return ''; }
     this.good = 0;
-    if (!kind || now - this.last < PACE[Math.min(4, this.n)] * 1000) return '';
+    if (!kind || now - this.last < pace[Math.min(pace.length - 1, this.n)] * 1000) return '';
     this.was = this.last; this.last = now; this.n++; return kind;
   }
   undo() { this.n--; this.last = this.was; } // rien n'est parti (pas de réseau) : on redemandera

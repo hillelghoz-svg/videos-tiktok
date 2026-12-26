@@ -20,6 +20,10 @@ test('aller-retour et lacets : ma place suit mon sens et ma place d’avant', ()
   const b = track(line([0, 0], [0, 500], [300, 500], [300, 200], [5, 200], [5, 900])); along(b, me(0, 150), 0); assert.ok(along(b, me(4, 210), 1000).at < 260); assert.ok(remaining(b, me(4, 210)).at > 260);
   const s = track(line([0, 0], [0, 2000])); for (const p of [me(3, 0), me(3, 700, { heading: null }), me(40, 2100), me(300, 900)]) assert.deepEqual(along(s, p, 0), remaining(s, p), 'route simple : rien ne change');
 });
+test('recalcul : une rue voisine ou un GPS qui saute ne déclenche rien, un second écart repart vite', () => {
+  assert.deepEqual(ride(L, i => me(45, i * 14), 120, solo), [], 'contre-allée, même sens'); assert.deepEqual(ride(L, i => me(i % 6 ? 4 : 70, i * 14), 120, solo), [], 'saut du GPS');
+  const l = ride(L, i => me(i * 12, 1000, { speed: 12, heading: 90 }), 40, solo).map(x => x[0]); assert.ok(l[0] <= 6 && l[1] - l[0] <= 13, String(l));
+});
 test('à contresens : jamais sur un aller-retour ni la chaussée d’en face', () => {
   const t = track(line(...L)); assert.ok(against(t, me(3, 900, { heading: 180 }))); assert.ok(!against(t, me(3, 900)) && !against(t, me(3, 900, { heading: 90 })) && !against(t, me(3, 900, { heading: null })) && !against(t, me(50, 900, { heading: 180 })));
   assert.ok(!against(track(line([0, 0], [0, 900], [25, 900], [25, 0])), me(0, 300, { heading: 180 })));
@@ -28,13 +32,13 @@ test('à contresens : jamais sur un aller-retour ni la chaussée d’en face', (
 test('nouvel itinéraire : vite quand on est seul, patient en groupe, jamais à l’arrêt', () => {
   assert.deepEqual(ride(L, i => me(0, i * 14), 300, solo), []);
   const miss = i => me(i * 10, 1000, { speed: 10, heading: 90 }); // quitte la route à t = 0
-  assert.ok(ride(L, miss, 60, solo)[0][0] <= 14); const g = ride(L, miss, 60, { goal: 5000 })[0]; assert.ok(g[0] > 30 && g[0] < 45);
+  assert.ok(ride(L, miss, 60, solo)[0][0] <= 7); const g = ride(L, miss, 60, { goal: 5000 })[0]; assert.ok(g[0] > 15 && g[0] < 25);
   assert.ok(ride(L, miss, 60, { goal: 5000, more: 8000 })[0][0] > g[0], 'le suiveur laisse passer le chef');
   assert.ok(ride(L, i => miss(i).lon && { ...miss(i), acc: 60 }, 60, solo)[0][0] > 30, 'GPS imprécis : on attend'); assert.ok(ride(L, i => ({ ...miss(i), acc: null }), 60, solo)[0][0] > 30);
   assert.deepEqual(ride(L, () => me(300, 900, { speed: 0, heading: null }), 1200, solo), [], 'garé loin du tracé');
   assert.deepEqual(ride(L, i => me(150, 900 + i % 9), 600, { alone: true, goal: 200 }), [], 'cherche une place');
-  assert.deepEqual(ride(L, i => me(200, i * 5.2), 900, { goal: 5000 }).map(x => x[0]), [30, 75, 165, 345, 645], 'route parallèle : relances de plus en plus espacées');
-  assert.deepEqual(ride(L, i => me(0, 4000 - i * 14, { heading: 180 }), 30, solo), [[8, 'back']]); assert.equal(ride(L, i => me(0, 4000 - i * 14, { heading: 180 }), 60, { goal: 4000 })[0][0], 22);
+  assert.deepEqual(ride(L, i => me(200, i * 5.2), 900, { goal: 5000 }).map(x => x[0]), [20, 50, 110, 290, 590, 890], 'route parallèle : relances de plus en plus espacées');
+  assert.deepEqual(ride(L, i => me(0, 4000 - i * 14, { heading: 180 }), 20, solo), [[8, 'back']]); assert.equal(ride(L, i => me(0, 4000 - i * 14, { heading: 180 }), 60, { goal: 4000 })[0][0], 22);
   const s = new Stray(); assert.equal(ride(L, miss, 15, solo, s).length, 1); s.undo(); assert.equal(s.n, 0, 'rien n’est parti : on redemandera');
   assert.equal(fresher({ me: 'a', got: 0, members: [{ id: 'a' }] }, { lat: 1, lon: 1, acc: 7, at: 0 }, 1).members[0].acc, 7);
 });

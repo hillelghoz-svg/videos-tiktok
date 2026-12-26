@@ -589,14 +589,18 @@ function newPath(r) {
   if (own?.goal && (!before || remaining(path, me ?? own.pts[0]).off < 60)) own = null; // autre destination, ou déjà sur le nouveau tracé
   if (!own && !demo && before && state?.lead !== state?.me && keeps(before, path, me)) { own = before; own.goal = true; }
   map.route((own ?? path)?.line); if (state) { paint(); cars(state); }
+  if (path && before && !demo && (Date.now() - fixing < 60_000 || (!own && state && state.lead !== state.me))) recalculated(); fixing = 0;
 }
+// Le nouveau tracé est là : un petit son à lui, même quand la voix ne garde que l'important.
+let fixing = 0;
+function recalculated(spoken = '') { tune = 'recalcul'; say('Itinéraire recalculé', 'back', '', spoken); }
 // Suiveur sorti de tous les tracés : son propre itinéraire vers la même destination, sans rien demander au chef.
 function goalRoute(r) {
   if (!r || (own && !own.goal) || !path || !state?.dest || there || metres(state.dest, { lon: r.line.at(-1)[0], lat: r.line.at(-1)[1] }) > 3000) return;
   const me = myself(); if (me?.lat != null && [path, own].some(w => w && remaining(w, me).off < 60 && !against(w, me))) return; // revenu entre-temps
-  own = way(r); own.goal = true; map.route(own.line); say('Nouvel itinéraire', 'info', '', PHRASES.detour);
+  own = way(r); own.goal = true; map.route(own.line); recalculated(drift.n < 2 ? PHRASES.detour : '');
 }
-const drift = new Stray(8000); // un peu plus patient que le chef : s'il a pris la même route, son nouveau tracé suffit
+const drift = new Stray(3000); // un peu plus patient que le chef : s'il a pris la même route, son nouveau tracé suffit
 let joins = null; // endroit où ma route à moi a commencé à se confondre avec celle du groupe
 const goalGap = me => Math.min(state.dest ? metres(me, state.dest) : Infinity, metres(me, path.pts.at(-1)));
 function roam(me) {
@@ -607,7 +611,7 @@ function roam(me) {
     else if (!on || (me.speed > 3 && !abreast(path, me))) joins = null;
     else if (me.speed > 3) { joins ??= { lat: me.lat, lon: me.lon }; if (metres(joins, me) > 200) letGo(); }
   }
-  if (Date.now() > queued && drift.step([path, own].filter(Boolean), me, Date.now(), { goal: goalGap(me) }) && !link.send({ t: 'rejoin', to: 'dest' })) drift.undo();
+  if (Date.now() > queued && drift.step([path, own].filter(Boolean), me, Date.now(), { goal: goalGap(me), alone: true }) && !link.send({ t: 'rejoin', to: 'dest' })) drift.undo();
 }
 // Sans réseau et loin du tracé, aucun virage à donner : on dit où est la route, sans donner d'ordre.
 let offRoad = '', cutAt = 0;
@@ -727,7 +731,7 @@ function detour(me) {
   if (demo || there || !path || me?.lat == null || !live(me) || state.lead !== me.id || Date.now() < queued) return;
   const why = stray.step([path], me, Date.now(), { goal: goalGap(me), alone: state.members.length === 1 }); if (!why) return;
   if (!link.send({ t: 'reroute' })) stray.undo();
-  else if (stray.n === 1) say('Nouvel itinéraire', 'info', '', why === 'back' ? PHRASES.calcul : PHRASES.detour);
+  else { fixing = Date.now(); if (stray.n === 1) speech(why === 'back' ? PHRASES.calcul : PHRASES.detour); }
 }
 // Avatar changé : on ne remplace que la pastille.
 function fresh(li, p) { const look = `${p.photo ?? ''}|${p.skin}|${p.color}`; if (li.dataset.look && li.dataset.look !== look) li.querySelector('.dot').replaceWith(dot(p)); li.dataset.look = look; }
@@ -855,9 +859,14 @@ function say(text, type, more, spoken, still) {
   if (IMPORTANT.includes(type)) { try { navigator.vibrate?.([200, 100, 200]); } catch {} if (fond) dire({ t: 'alerte', titre: text, texte: more ?? '' }); }
   chime(type);
 }
+let tune = '';
 function chime(type) {
-  if (sound?.state !== 'running' || (['muet', 'alertes'].includes(load('voix', 'tout')) && !IMPORTANT.includes(type))) return;
-  sonne(); ({ back: [660, 880], info: [780] }[type] ?? [740, 520, 740]).forEach((f, i) => {
+  const own = tune, how = load('voix', 'tout'); tune = ''; if (sound?.state !== 'running' || (own ? how === 'muet' : ['muet', 'alertes'].includes(how) && !IMPORTANT.includes(type))) return;
+  sonne(); if (own) return void [523, 659, 988].forEach((f, i) => { // recalcul : trois notes claires qui montent
+    const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .11, end = i === 2 ? .5 : .2;
+    o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + end); o.connect(g).connect(sound.destination); o.start(t); o.stop(t + end + .02);
+  });
+  ({ back: [660, 880], info: [780] }[type] ?? [740, 520, 740]).forEach((f, i) => {
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .17;
     o.frequency.value = f; g.gain.setValueAtTime(IMPORTANT.includes(type) ? .2 : .08, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
     o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .17);

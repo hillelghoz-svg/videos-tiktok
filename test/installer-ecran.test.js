@@ -22,8 +22,11 @@ test('installer : proposé en arrivant, jamais à un invité, sans insister', { 
       })(),
       (async () => { // iPhone : la proposition, puis la marche à suivre
         const p = await open(IPHONE); await p.waitForSelector('#welcome[open]', { timeout: 15_000 }); await shot(p, 'installer-iphone');
-        await p.click('#welcome .main'); await p.waitForSelector('#how[open] #howIos'); await shot(p, 'installer-iphone-aide'); assert.equal(await p.locator('#welcome').count(), 0);
+        await p.click('#welcome .main'); await p.waitForSelector('#how[open] #howIos'); await shot(p, 'installer-iphone-aide'); assert.equal(await p.locator('#welcome').count(), 0); assert.equal(await p.locator('#howOut').isVisible(), false);
         await p.reload(); await none(p); // déjà proposé : pas avant trois jours
+      })(),
+      (async () => { // iPhone, page ouverte dans TikTok : il faut d'abord passer par Safari
+        const p = await open(IPHONE.replace(/Version.*/, 'Mobile/15E148 musical_ly_35.0 BytedanceWebview')); await p.click('#welcome .main', { timeout: 15_000 }); await p.waitForSelector('#how[open] #howOut:not([hidden])'); await p.click('#howCopy'); await shot(p, 'installer-tiktok');
       })(),
       (async () => { // Android : la fenêtre du téléphone s'ouvre au premier appui
         const p = await open(ANDROID, '', { accord: '1' }, { width: 360, height: 640 }); await p.waitForSelector('#welcome[open]', { timeout: 15_000 }); await shot(p, 'installer-android');

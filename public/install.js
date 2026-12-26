@@ -3,6 +3,8 @@ import { moved } from './arrive.js';
 const $ = id => document.getElementById(id);
 const alone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Sur iPhone, les navigateurs cachés dans TikTok, Instagram, Snapchat… n'ont pas « Sur l'écran d'accueil ».
+const inside = ios && (/tiktok|musical_ly|bytedance|instagram|fban|fbav|snapchat|twitter|linkedin|pinterest/i.test(navigator.userAgent) || (/iphone|ipad|ipod/i.test(navigator.userAgent) && !/safari\//i.test(navigator.userAgent)));
 let ask = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; paint(); });
 addEventListener('appinstalled', () => { ask = null; keep({ n: 9 }); $('welcome')?.close(); for (const b of ['install', 'install2']) $(b).hidden = true; });
@@ -38,6 +40,10 @@ function welcome(title, text, later = 'Plus tard') {
 async function start() {
   if (!ask && phone && !ios) await new Promise(r => { addEventListener('beforeinstallprompt', r, { once: true }); setTimeout(r, 1200); }); // Chrome l'annonce parfois un peu tard
   if (ask) { const a = ask; ask = null; await a.prompt(); return; }
-  $('howIos').hidden = !ios; $('howOther').hidden = ios; $('how').showModal();
+  $('howIos').hidden = !ios; $('howOther').hidden = ios; $('howOut').hidden = !inside; $('how').showModal();
 }
+$('howCopy').addEventListener('click', async e => {
+  const url = location.origin + '/', b = e.currentTarget; let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch {}
+  b.textContent = ok ? 'Adresse copiée' : url.replace(/^https?:\/\/|\/$/g, ''); setTimeout(() => { b.textContent = 'Copier l’adresse'; }, 6000);
+});
 for (const b of ['install', 'install2']) $(b).addEventListener('click', start);

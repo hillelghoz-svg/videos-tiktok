@@ -529,7 +529,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     if (p.id === g.lead) return;
     if (!p.pos || !to || (goal && dest?.libre)) return send({ t: 'mine', route: null, ...kind });
     if (p.seeking) { if (p.seeking !== (goal ? 'dest' : 'lead')) p.then = goal; return; } // la réponse arrive
-    const had = p.back; if (had && had.goal === !!goal && had.dest === dest && Date.now() - had.at < 20_000) return send({ t: 'mine', route: had.r, ...kind });
+    const had = p.back; if (had && had.goal === !!goal && had.dest === dest && Date.now() - had.at < 20_000 && (!goal || !had.r || remaining(had.way ??= track(had.r.line), p.pos).off < 60)) return send({ t: 'mine', route: had.r, ...kind });
     p.seeking = goal ? 'dest' : 'lead'; p.then = undefined; let r = null;
     try {
       // Plusieurs suiveurs partis par la même route : un seul calcul.
@@ -548,7 +548,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   const bound = p => (p?.pos && Date.now() - p.seen > 10_000 ? { ...p.pos, heading: null } : p?.pos); // un vieux cap ne compte plus
   async function plan(g) {
     const again = g.again, from = bound(front(g)), to = g.dest;
-    if (!to || to.libre || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !from || Date.now() - (g.planned ?? 0) < (g.route ? 30_000 : 5000)) return;
+    if (!to || to.libre || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !from || Date.now() - (g.planned ?? 0) < (!g.route ? 5000 : g.fails ? 30_000 : g.members.size < 2 ? 7000 : 14_000)) return;
     g.planning = true; g.planned = Date.now();
     try {
       const r = await geo.route(from, to, { solo: g.members.size < 2, still: () => g.dest === to && groups.get(g.code) === g, wait: patience(m => tell(g, m)) });
