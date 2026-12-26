@@ -1,6 +1,6 @@
 """Enregistre les voix de l'application avec VoxCPM2 (OpenBMB, licence Apache-2.0), sur processeur.
 pip install voxcpm faster-whisper num2words ; python tools/voix.py dire MODELE EXTRAITS CLIPS f1 m1 m2     (long : environ 1 h 30 par voix, reprend où il s'est arrêté)
-puis                 python tools/voix.py ranger CLIPS public/voix f1 m1 m2
+puis                 python tools/voix.py ranger CLIPS DOSSIER f1 m1 m2, et node tools/voix-paquets.mjs DOSSIER public/voix f1 m1 m2
 EXTRAITS contient un court exemple de chaque voix (f1.wav...). Un mp3 par morceau, mis bout à bout, et un index [début, taille]."""
 import difflib, hashlib, json, re, subprocess, sys, time, unicodedata
 from pathlib import Path

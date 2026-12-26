@@ -49,9 +49,14 @@ for (const k of ['reste', 'et', 'arrivee', 'heure']) delete PHRASES[k];
 export const turning = (m, key) => { const a = near(FAR, Math.max(10, m)); return PHRASES[`a${a}${key}`] ? [`a${a}${key}`] : ['a' + a, key]; };
 
 export const NAMES = `Aaron Abdel Abel Adam Adèle Adrien Agathe Ahmed Aïcha Alain Alban Albert Alex Alexandra Alexandre Alexis Ali Alice Alicia Aline Alix Amandine Amélie Amina Amine Amir Ana Anaïs Anas André Andréa Angèle Anis Anna Annabelle Anne Annie Anthony Antoine Antonin Ariane Ariel Armand Arnaud Arthur Assia Astrid Aubin Audrey Augustin Aurélie Aurélien Aurore Avi Ava Axel Aya Ayoub Baptiste Barbara Bastien Béatrice Ben Benjamin Benoît Bernard Bertrand Bilal Boris Brahim Brice Brigitte Bruno Bryan Camille Capucine Carine Carla Carole Caroline Cassandra Catherine Cécile Cédric Céline Chaïma Chantal Charles Charlie Charline Charlotte Chloé Christelle Christian Christine Christophe Claire Clara Clarisse Claude Claudia Clément Clémence Coline Constance Corentin Corinne Cyril Damien Dan Daniel Daniela David Déborah Delphine Denis Diane Didier Diego Dimitri Dominique Dorian Dylan Eden Édouard Éléa Élena Éléonore Éli Éliana Élias Élie Eliott Élina Élisa Élisabeth Élise Ella Élodie Éloïse Elsa Elyes Émeline Émile Émilie Émilien Emma Emmanuel Emmanuelle Enzo Éric Erwan Esteban Estelle Esther Éthan Étienne Eva Évan Ève Fabien Fabienne Fabrice Fanny Farid Farah Fatima Fatou Félix Fiona Flavie Flavien Florence Florent Florian France Francis Franck François Françoise Frédéric Gabin Gabriel Gabrielle Gaël Gaëtan Gaspard Gauthier Geoffrey Georges Gérard Ghislain Gilles Grégoire Grégory Guillaume Gustave Guy Hakim Hamza Hanna Hannah Hassan Hector Hélène Henri Hervé Hicham Hillel Hugo Ibrahim Ilan Ilyes Imane Inès Ingrid Irène Iris Isaac Isabelle Ismaël Issa Ivan Jack Jacob Jacques Jade Jason Jean Jeanne Jennifer Jérémie Jérémy Jérôme Jessica Joachim Joanna Joël Johan Johanna Jonas Jonathan Jordan Joseph Joshua Jules Julia Julie Julien Juliette Justin Justine Kader Karim Karine Katia Kelly Kenza Kévin Khadija Khalid Kylian Laetitia Laura Laure Laurence Laurent Laurie Léa Léana Leïla Léna Lenny Léo Léon Léonie Léonard Leslie Liam Lila Lilian Lily Lina Linda Lisa Livia Loan Loïc Loïs Lola Lorenzo Lou Louane Louis Louise Louna Luc Lucas Lucie Lucien Ludivine Ludovic Luna Lydia Maëlle Maël Maëlys Magali Malik Malo Manon Manu Manuel Marc Marcel Margaux Margot Maria Marianne Marie Marin Marina Marine Marion Marius Martin Martine Maryam Mathéo Mathias Mathieu Mathilde Mathis Mattéo Matthieu Maud Max Maxence Maxime Maya Mehdi Mélanie Mélina Mélissa Mia Michaël Michel Michèle Mickaël Mila Milan Milo Mina Mohamed Moïse Monique Morgan Morgane Moussa Myriam Nabil Nadia Nadine Naïm Naël Naomi Nassim Nathalie Nathan Nathanaël Nicolas Nicole Nina Ninon Nino Noa Noah Noam Noé Noémie Nolan Nora Norbert Nour Océane Olivia Olivier Omar Oriane Oscar Pascal Patricia Patrick Paul Paula Pauline Perrine Philippe Pierre Quentin Rachel Rachid Raphaël Raphaëlle Rayan Rébecca Régis Rémi Renaud René Ricardo Richard Robert Robin Rodolphe Roger Romain Romane Roméo Romy Rosalie Rose Roxane Ruben Ryan Sabine Sabrina Sacha Safia Salim Salomé Sam Samia Samir Samuel Samy Sandra Sandrine Sara Sarah Sébastien Selma Serge Séverine Shana Shirel Simon Simone Sofia Sofiane Solène Sonia Sophia Sophie Stanislas Stella Stéphane Stéphanie Steven Suzanne Sylvain Sylvie Talia Tanguy Tarek Téo Théo Théodore Thibault Thierry Thomas Tiago Tom Tony Tristan Valentin Valentine Valérie Vanessa Véronique Victor Victoire Victoria Vincent Virginie Walid William Xavier Yacine Yael Yanis Yann Yasmine Yassine Yoann Yohan Youssef Yves Yvan Zacharie Zakaria Zoé`.split(' ');
+// Trois paquets, pour ne pas envoyer 11 Mo à chaque nouveau conducteur. « noyau » : tout ce que dit un guidage. « groupe » : ce qui s'entend dès qu'on est deux.
+// « reste » (prénoms, distances entre amis, réponses du copilote) ne part jamais d'un bloc : chaque morceau est demandé quand il sert.
+const NOYAU = 'arrive destination prudence ici detour calcul reseau gps danger-prudence danger-accident danger-objet danger-bouchon danger-travaux danger-glisse'.split(' ');
+const GROUPE = 'ami rejoint decroche perdu retour chef aide derriere derrieretoi tuderriere tufermes tudecroche turattrape tuchef regroupement auregroupement quitte ecrit recu vient pret fin ont2'.split(' ');
+export const paquet = k => /^(a\d+)?v-|^a(\d{2,3}|1000|1500|2000|2500)$/.test(k) || NOYAU.includes(k) ? 'noyau' : GROUPE.includes(k) ? 'groupe' : 'reste';
 export const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const known = new Set(NAMES.map(slug));
-const who = n => n && known.has(slug(n)) ? '@' + slug(n) : 'ami';
+export const who = n => n && known.has(slug(n)) ? '@' + slug(n) : 'ami';
 const inMetres = t => { const m = /(\d+(?:,\d+)?) (m|km)\b/.exec(t ?? ''); return m && Math.max(1, parseFloat(m[1].replace(',', '.')) * (m[2] === 'km' ? 1000 : 1)); };
 // Aucun morceau enregistré assez proche du vrai chiffre : null, et la voix du téléphone le dira juste.
 const off = m => { const n = near(FAR, m); return m >= 1000 && Math.max(n / m, m / n) > 1.24; };
@@ -90,19 +95,38 @@ export function script(text) {
 
 export class Voice {
   constructor(ctx) { this.ctx = ctx; this.now = new Set(); this.until = 0; this.turn = 0; this.cut = new Map(); this.out = ctx.createGain(); this.out.gain.value = 1; this.out.connect(ctx.destination); }
-  load(id) {
-    if (this.id === id && !this.failed) return this.loading;
-    this.id = id; this.failed = this.ready = false; this.cut.clear();
-    return this.loading = Promise.all([fetch(`voix/${id}.json?v=2`).then(r => r.ok ? r.json() : Promise.reject(r.status)), fetch(`voix/${id}.mp3?v=2`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))])
-      .then(([index, data]) => { if (this.id === id) { this.index = index; this.data = data; this.ready = true; } }).catch(e => { console.warn('voix', e); this.failed = true; });
+  // Change de voix : rien n'est chargé tant que personne ne demande.
+  pick(id) { if (this.id === id) return; this.id = id; this.cut.clear(); this.packs = {}; this.bits = new Map(); this.coming = new Map(); this.shut = 0; }
+  // Le réseau manque, ou le serveur garde ses octets pour l'essentiel (503) : la voix du téléphone parle, on réessaiera.
+  async get(path, kind) {
+    try { const r = await fetch(`voix/${this.id}/${path}?v=3`); if (!r.ok) throw r.status; return await r[kind](); }
+    catch (e) { this.shut = performance.now() + (e === 503 ? 600_000 : 60_000); throw e; }
   }
-  // Phrase pas encore enregistrée : la voix du téléphone la dit en entier, plutôt qu'une annonce à trous.
-  has(keys) { return !!this.ready && keys.every(k => this.index[k]); }
+  get open() { return !!this.id && performance.now() >= this.shut; }
+  // Un paquet entier : « noyau » ou « groupe ».
+  load(name = 'noyau') {
+    const { packs } = this; if (packs[name] || !this.open) return packs[name]?.wait;
+    const p = packs[name] = {};
+    return p.wait = Promise.all([this.get(name + '.json', 'json'), this.get(name + '.mp3', 'arrayBuffer')]).then(([index, data]) => Object.assign(p, { index, data }), e => { console.warn('voix', e); delete packs[name]; });
+  }
+  // Déjà sur ce téléphone, d'un trajet d'avant : le charger ne coûte rien.
+  async kept(name = 'noyau') { try { return !!await caches.match(`voix/${this.id}/${name}.mp3?v=3`); } catch { return false; } }
+  // Des morceaux seuls. Rend vrai s'ils sont tous là avant `ms` ; les retardataires serviront la prochaine fois.
+  want(keys, ms = 8000) {
+    const { bits, coming } = this, one = k => {
+      if (this.bytes(k)) return; const p = this.packs[paquet(k)]; if (p) return p.wait.then(() => this.bytes(k) ? 0 : one(k)); // son paquet arrive
+      if (!this.open) return; if (!coming.has(k)) coming.set(k, this.get(k + '.mp3', 'arrayBuffer').then(b => { bits.set(k, b); }, () => {}).finally(() => coming.delete(k)));
+      return coming.get(k);
+    };
+    return Promise.race([Promise.all(keys.map(one)), new Promise(r => setTimeout(r, ms))]).then(() => this.has(keys));
+  }
+  bytes(k) { const b = this.bits?.get(k); if (b) return b; const p = this.packs?.[paquet(k)], at = p?.data && p.index[k]; return at ? p.data.slice(at[0], at[0] + at[1]) : null; }
+  // Phrase pas encore enregistrée ou pas encore arrivée : la voix du téléphone la dit en entier, plutôt qu'une annonce à trous.
+  has(keys) { return keys.every(k => this.cut.has(k) || this.bits?.has(k) || !!this.packs?.[paquet(k)]?.index?.[k]); }
   get busy() { return this.now.size > 0 || this.ctx.currentTime < this.until; }
   async clip(k) {
-    const at = this.index[k]; if (!at) return null;
-    if (!this.cut.has(k)) this.cut.set(k, await this.ctx.decodeAudioData(this.data.slice(at[0], at[0] + at[1])));
-    return this.cut.get(k);
+    const { cut } = this; if (!cut.has(k)) { const b = this.bytes(k); if (!b) return null; cut.set(k, await this.ctx.decodeAudioData(b.slice(0))); }
+    return cut.get(k);
   }
   // `first` : passe devant ce qui est en train d'être dit.
   async play(keys, first) {

@@ -26,7 +26,7 @@ import { look, openInvite, closeInvite, deadInvite, isDead, deadText, invitedNow
 import { micHelp, placeHelp, placeAnswer } from './position.js';
 import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './outing.js';
 import { Announcements } from './annonces.js';
-import { Voice, TIMBRES, PHRASES, turning, script, slug, phoneVoice } from './voice.js';
+import { Voice, TIMBRES, PHRASES, turning, script, slug, who as naming, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, invitePal, saveCar, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub, refresh as refreshMe } from './social.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, answer, rebaptize, fitName } from './assistant.js';
@@ -222,13 +222,16 @@ function unlock() {
   try { const u = new SpeechSynthesisUtterance('ok'); u.volume = 0; u.lang = 'fr-FR'; u.onstart = () => { voiced = true; }; speechSynthesis.speak(u); } catch {}
 }
 for (const ev of ['pointerup', 'keyup']) addEventListener(ev, unlock);
-// La voix pèse 11 Mo, gardés un an par le téléphone : seulement en groupe ou avec une destination. Après un échec, un essai par minute.
+// Une voix entière pèse 11 Mo, et l'hébergement gratuit en donne 5 000 par mois à tout le monde. Le paquet du guidage (2,5 Mo) n'est donc chargé que
+// quand on roule vers une destination, ou s'il est déjà sur ce téléphone ; celui du groupe et les prénoms (0,3 Mo), dès qu'on est deux. Le reste, morceau par morceau.
 // La première carte passe avant : la voix attend qu'elle soit dessinée, huit secondes au plus (d'ici là, celle du téléphone).
-let voiceAt = -1e9, roomy = false;
+let roomy = false;
 function mapFirst(m) { const go = () => { if (!roomy) { roomy = true; loadVoice(); } }; m.once('idle', go); setTimeout(go, 8000); }
 function loadVoice() {
-  if (!aloud || !link || !roomy || load('voix', 'tout') === 'muet' || (solo && !state?.dest) || (aloud.failed && performance.now() - voiceAt < 60_000)) return;
-  voiceAt = performance.now(); aloud.load(timbre());
+  const v = load('voix', 'tout'); if (!aloud) return; aloud.pick(timbre()); if (!link || !roomy || v === 'muet' || !aloud.open) return;
+  if (!solo && state?.members.length > 1) { aloud.load('groupe'); const n = state.members.filter(p => p.id !== state.me).map(p => naming(p.name)); if (!aloud.has(n)) aloud.want(n); }
+  if (v === 'alertes' || !state?.dest || there || aloud.packs.noyau) return; // sans les virages, les alertes se demandent une par une
+  if (here?.speed > 2) aloud.load(); else { const a = aloud, id = a.id; if (a.looked !== id) { a.looked = id; a.kept().then(ok => { if (ok && a.id === id) a.load(); }); } }
 }
 let grain = 0; const lighter = b => { const p = pack(unfold(b), grain); grain = p.i; return p.bytes; }; // talkie : moitié moins de données
 // Sans cela, le bouton silencieux de l'iPhone coupe aussi le talkie et les alertes.
@@ -878,15 +881,20 @@ const timbre = () => { const t = load('timbre', 'f1'); return t === 'm3' ? 'm2' 
 const sheets = []; { const show = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { const i = sheets.indexOf(this); if (i >= 0) sheets.splice(i, 1); sheets.push(this); return show.call(this); }; }
 const topSheet = () => sheets.findLast(d => d.open) ?? [...document.querySelectorAll('dialog[open]')].at(-1);
 let voice, voiceTimer, queuedVoice; // garder l'annonce en mémoire évite que certains navigateurs la coupent
-function speech(text, important, parts) {
+let hushes = 0, lagging = null; // phrases en attente de leurs morceaux : dites dans l'ordre, oubliées si on coupe la voix
+function speech(text, important, parts, late) {
   try {
-    if (text == null) { clearTimeout(queuedVoice); aloud?.stop(); return speechSynthesis.cancel(); }
+    if (text == null) { hushes++; lagging = null; clearTimeout(queuedVoice); aloud?.stop(); return speechSynthesis.cancel(); }
     const v = load('voix', 'tout');
     if (pending && !important) return; // rien ne couvre la réponse à la question d'aide
     if (!text || v === 'muet' || (v !== 'tout' && !important) || (v === 'alertes' && important === 'turn')) return;
     if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
+    // Morceaux pas encore sur le téléphone : une seconde pour arriver, sinon la voix du téléphone dit la phrase entière. Un virage, lui, n'attend jamais.
+    if (keys && !late && important !== 'turn' && sound?.state === 'running' && (lagging || (aloud?.open && !aloud.has(keys)))) {
+      const n = hushes, mine = lagging = Promise.all([lagging, aloud.want(keys, 1100)]).then(() => { if (lagging === mine) lagging = null; if (n === hushes) speech(text, important, parts, true); }); return;
+    }
     const phone = speechSynthesis.speaking || speechSynthesis.pending; clearTimeout(queuedVoice);
     if (keys && aloud?.has(keys) && sound.state === 'running') {
       if (phone) { if (!important) return; speechSynthesis.cancel(); } // jamais deux voix à la fois
@@ -1586,7 +1594,7 @@ function sums() {
 }
 const spoken = k => { if (k === 'muet') speech(null); else loadVoice(); };
 const voices = choice('voices', 'voix', VOICES, 'tout', spoken);
-choice('volume', 'volume', VOLUMES, 'fort', async () => { mix(); if (!aloud || load('voix', 'tout') === 'muet') return; aloud.stop(); await aloud.load(timbre()); if (aloud.ready) aloud.play(['test'], true); });
+choice('volume', 'volume', VOLUMES, 'fort', async () => { mix(); if (!aloud || load('voix', 'tout') === 'muet') return; aloud.pick(timbre()); aloud.stop(); if (await aloud.want(['test'])) aloud.play(['test'], true); });
 ownMic(); tryMic({ ctx: () => { unlock(); return sound; }, mode: audioMode, quiet: q => (q ? (speech(null), ears?.pause(true)) : hush()), busy: () => party || pressing ? 'Quitte d’abord le salon vocal.' : myself()?.speed > 2 ? 'À faire à l’arrêt.' : '' });
 choice('colors3', 'couleurs', COLORS_OF, 'auto', daylight);
 choice('tilt', 'vue', { '3d': 'En relief', '2d': 'À plat' }, '3d', remap);
@@ -1609,9 +1617,9 @@ let slept = 0; // dit une seule fois par ouverture
 addEventListener('veille', () => setTimeout(() => { if (link && !slept && performance.now() > red) slept = 1, say('Garde l’écran allumé', 'info', navigator.wakeLock ? 'Ton téléphone refuse de le faire seul, souvent à cause de l’économie de batterie' : 'Ton téléphone ne peut pas le faire seul', ''); }, 3000));
 $('timbres').append(...Object.entries(TIMBRES).map(([k, l]) => { const b = button(l, async () => {
   store('timbre', k); tones(); if (!aloud) return;
-  b.classList.add('wait'); aloud.stop(); await aloud.load(k); b.classList.remove('wait');
+  b.classList.add('wait'); aloud.stop(); aloud.pick(k); aloud.shut = 0; const ok = await aloud.want(['test']); b.classList.remove('wait'); loadVoice();
   if (timbre() !== k) return;
-  if (aloud.failed) return say('Cette voix ne se charge pas', 'info', 'Vérifie ta connexion', '');
+  if (!ok) return say('Cette voix ne se charge pas', 'info', 'La voix de ton téléphone la remplace', '');
   aloud.play(['test'], true);
 }); b.value = k; return b; }));
 function tones() { for (const b of $('timbres').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value === timbre()); }

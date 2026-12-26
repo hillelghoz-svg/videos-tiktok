@@ -21,6 +21,7 @@ import { inFrance } from './public/france.js';
 import { unpack, shut } from './public/salon.js';
 import { shell } from './coquille.js';
 import { pub } from './pub.js';
+import { clips } from './voix.js';
 import { model, owned, PAINTS } from './public/voitures.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
@@ -59,13 +60,15 @@ export function assetlinks(pack = process.env.ANDROID_PAQUET, prints = process.e
   if (!/^[a-z]\w*(\.[a-z]\w*)+$/i.test(name) || !keys.length) return null;
   return JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: name, sha256_cert_fingerprints: keys } }]);
 }
-const gzip = promisify(zlib.gzip);
-export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim(), ads: adOptions } = {}) {
+const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
+// L'hébergeur gratuit donne 5 Go par mois, puis coupe tout le site. Passé 70 %, les voix et l'application Android ne partent plus : la voix du téléphone prend le relais, le GPS continue.
+const QUOTA = (Number(process.env.QUOTA_GO) || 5) * 1e9, HEAVY = .7;
+export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 * 60_000, tickMs = 1000, joinsPerMinute = 60, createsPerMinute = 40, socketsPerIp = 60, helloMs = 10_000, apartMs = 60_000, posMs = POS_MS, groupMs = GROUP_MS, moreMs = MORE_MS, mostMs = MOST_MS, warnMs = 15 * 60_000, maxGroups = MAX_GROUPS, restMs = 20_000, voteMs = 45_000, readyMs = 120_000, talkMs = 60_000, byeMs = 90_000, finishMs = 120_000, saveMs = 15 * 60_000, topSpeed = 45, geo = maps, base = NEON || process.env.DATABASE_URL, from = NEON && process.env.DATABASE_URL, db, quota = QUOTA, secret = base, ia = copilot(), contact = CONTACT, modKey = process.env.CLE_MODERATION?.trim(), ads: adOptions } = {}) {
   const groups = new Map(); // code -> { code, lead, limit, members: Map }
   const former = new Map(); // ancien code -> groupe : sert seulement à ceux qui ont déjà un jeton
   const dead = new Map(); // code d'un groupe terminé -> jusqu'à quand on refuse ses billets
   const asleep = new Map(); // groupe vide effacé faute de place -> jusqu'à quand ses billets le recréent
-  const slips = tickets(secret), prints = new Map(), kept = shell(PUBLIC); // empreintes des fichiers, copie gardée par les téléphones
+  const slips = tickets(secret), prints = new Map(), kept = shell(PUBLIC), clip = clips(PUBLIC); // empreintes des fichiers, copie gardée par les téléphones
   const tries = new Map(); // adresse -> { n, until } : freine ceux qui devinent les codes
   const sockets = new Map(); // adresse -> connexions ouvertes
 
@@ -151,10 +154,12 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       }
       if (await ads.serve(req, res, url, network(address(req)))) return; // avant le contrôle d'origine : c'est Google qui appelle
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
+      if (/^\/voix\/|\.apk$/.test(path) && await spent() > quota * HEAVY) return res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('Téléchargement en pause jusqu’au mois prochain.');
+      const bit = await clip(path); if (bit) return res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': bit.length, 'cache-control': 'public, max-age=31536000, immutable' }).end(bit);
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation)$/.test(path) ? path + '.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       // Empreinte du contenu : un fichier inchangé n'est pas renvoyé.
-      const zip = /\.(js|css|html|json|svg|webmanifest)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''); if (zip) res.setHeader('vary', 'accept-encoding');
+      const zip = /\.(js|css|html|json|svg|webmanifest)$/.test(file) && ['br', 'gzip'].find(k => (req.headers['accept-encoding'] ?? '').includes(k)); if (zip) res.setHeader('vary', 'accept-encoding');
       const at = await stat(file), key = `${at.mtimeMs}|${at.size}`; let body, tag = prints.get(file);
       if (tag?.key !== key) { body = await readFile(file); prints.set(file, tag = { key, v: `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }); }
       // La page porte le numéro de la version entière ; sw.js reçoit la liste des fichiers à garder.
@@ -165,7 +170,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // Gros fichier (application Android, voix) : par morceaux, sinon quarante téléchargements lents rempliraient la mémoire.
       if (!zip && !whole && at.size > 256e3) { body = null; res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': at.size }); return req.method === 'HEAD' ? res.end() : pipeline(createReadStream(file), res, () => {}); }
       body ??= await readFile(file);
-      if (zip) { const p = prints.get(file); body = p.zip && !whole ? p.zip : await gzip(body); if (!whole) p.zip = body; res.setHeader('content-encoding', 'gzip'); }
+      // Brotli : un cinquième de moins que gzip. MapLibre, le plus lourd, est compressé d'avance (maplibre-gl.js.br) : au niveau maximal, l'hébergement gratuit y passerait dix secondes.
+      if (zip) { const p = prints.get(file); body = !whole && p[zip] || (zip === 'gzip' ? await gzip(body) : await readFile(file + '.br').catch(() => brotli(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: whole ? 5 : 9 } }))); if (!whole) p[zip] = body; res.setHeader('content-encoding', zip); }
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
     } catch {
       res.writeHead(404).end();
@@ -173,10 +179,18 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   });
 
   // Octets envoyés ce mois-ci : l'hébergement gratuit a un plafond. Rangé en base avec les kilomètres, jamais par un réveil à part.
-  const lines = new Set(); let sent = 0;
+  const lines = new Set(); let sent = 0, known = null, month = ''; // known : ce que la base a déjà compté ce mois-ci, relu au démarrage
   const weigh = c => { sent += c.bytesWritten - (c.told ?? 0); c.told = c.bytesWritten; };
   http.on('connection', c => { lines.add(c); c.on('close', () => { weigh(c); lines.delete(c); }); });
-  const meter = async () => { for (const c of lines) weigh(c); if (sent < 1e6) return; const n = sent; sent = 0; try { const s = await store(); if (!s) throw 0; const all = await s.meter(n), was = all - n; for (const x of [2.5e9, 4e9]) if (was < x && all >= x) console.warn(`trafic : ${(all / 1e9).toFixed(1)} Go ce mois-ci`); } catch { sent += n; } };
+  const meter = async last => { for (const c of lines) weigh(c); if (sent < (last ? 1 : 1e6)) return; const n = sent; sent = 0; onway += n; try { const s = await store(); if (!s) throw 0; const all = await s.meter(n), was = all - n; known = all; for (const x of [.5, HEAVY, .85]) if (was < x * quota && all >= x * quota) console.warn(`trafic : ${(all / 1e9).toFixed(1)} Go ce mois-ci`); } catch { sent += n; } onway -= n; };
+  let onway = 0;
+  // Total du mois, même juste après un redémarrage. Sans base, on ne compte que depuis le démarrage.
+  const spent = async () => {
+    const m = new Date().toISOString().slice(0, 7); if (m !== month) { month = m; known = null; }
+    for (const c of lines) weigh(c);
+    if (known == null) { const read = async () => { const s = await store(); if (s) try { const n = await s.meter(0); known ??= n; } catch {} }; await Promise.race([read(), new Promise(r => setTimeout(r, 2000))]); } // base endormie : on n'attend pas
+    return (known ?? 0) + sent + onway;
+  };
 
   const wss = new WebSocketServer({ server: http, path: '/live', maxPayload: 4096,
     // Positions et états, très répétitifs : trois fois moins d'octets. La voix, elle, ne se compresse pas (voir `binary`).
@@ -716,7 +730,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   return new Promise(ok => http.listen(port, () => ok({
     port: http.address().port, groups,
     // Render prévient avant d'arrêter : on range les kilomètres en cours.
-    flush: async () => { meter(); for (const p of driving.values()) save(p); for (const c of wss.clients) c.close(1012, 'redémarrage'); await new Promise(r => setTimeout(r, 800)); },
+    flush: async () => { meter(true); for (const p of driving.values()) save(p); for (const c of wss.clients) c.close(1012, 'redémarrage'); await new Promise(r => setTimeout(r, 800)); },
     close: () => { clearInterval(tick); if (!db) opened?.then(s => s?.close()); for (const c of wss.clients) c.terminate(); wss.close(); http.close(); },
   })));
 }

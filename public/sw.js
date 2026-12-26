@@ -1,7 +1,7 @@
-// Ouvre l'application même sans réseau. Le serveur répond : c'est sa version. Il se tait deux secondes : la copie gardée, complète et vérifiée. Jamais un mélange des deux.
+// Ouvre l'application même sans réseau. Le serveur répond : c'est sa version. Il se tait une seconde : la copie gardée, complète et vérifiée. Jamais un mélange des deux.
 // VERSION, FILES et PICS sont remplis par le serveur (coquille.js) : rien à changer ici à la main.
 const { version: VERSION, files: FILES, pics: PICS } = /*COQUILLE*/{ version: '', files: [], pics: [] };
-const NAME = 'version-' + VERSION, KEEP = 'fixe', PATIENCE = 2000, PRINTS = new Map(FILES);
+const NAME = 'version-' + VERSION, KEEP = 'fixe', PATIENCE = 900, PRINTS = new Map(FILES);
 const home = new URL('./', location.href).href, short = u => (u.origin + u.pathname === home ? './' : (u.origin + u.pathname).slice(home.length));
 const print = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
 // Tout ou rien : un fichier manquant, ou d'une autre version (mise en ligne en cours), et cette copie n'existe pas ; on réessaiera.
@@ -20,7 +20,7 @@ self.addEventListener('install', e => e.waitUntil(install()));
 // La page prévient quand elle a fini de charger : changer de copie avant lui donnerait des fichiers de deux versions.
 self.addEventListener('message', e => { if (e.data === 'prêt') self.skipWaiting(); });
 // Une image a changé de numéro : l'ancienne s'en va.
-async function tidy() { const k = await caches.open(KEEP), path = u => u.split('?')[0]; for (const q of await k.keys()) { const u = q.url.slice(home.length); if (!PICS.includes(u) && PICS.some(x => path(x) === path(u))) await k.delete(q); } }
+async function tidy() { const k = await caches.open(KEEP), path = u => u.split('?')[0]; for (const q of await k.keys()) { const u = q.url.slice(home.length); if ((!PICS.includes(u) && PICS.some(x => path(x) === path(u))) || /^voix\/\w+\.(mp3|json)\?/.test(u)) await k.delete(q); } } // les anciennes voix, 11 Mo d'un bloc, ne servent plus
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAME && n !== KEEP).map(n => caches.delete(n)))).then(tidy).then(() => self.clients.claim())));
 
 const pages = new Map(); let latest; // page -> vrai si elle vit de la copie, faux si elle vit du réseau
@@ -30,6 +30,7 @@ async function open(e) {
   net.catch(() => {});
   if (!app) { mode(false); return net; } // règles, confidentialité, suppression : la vraie page ou rien
   try { r = await Promise.race([net, new Promise(ok => setTimeout(ok, PATIENCE, slow))]); } catch { r = null; }
+  if (new URL(e.request.url).searchParams.has('copie')) { const kept = await copy(); if (kept) { mode(true); return kept; } } // vieux.js : la page d'avant n'a pas pu se charger en entier
   if (r && r !== slow && r.status < 400) { mode(app && r.headers.get('x-version') === VERSION); return r; } // même version que la copie : la suite vient du téléphone, sans attendre
   const kept = await copy(); if (kept) { mode(true); return kept; }
   mode(false); return r && r !== slow ? r : net;
