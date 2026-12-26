@@ -29,7 +29,7 @@ test('application Android : pont, musique, croix, carte réduite, éteindre', { 
     assert.equal(await a.isHidden('#stop'), true, 'seul et sans destination : rien à quitter'); assert.equal(await a.isHidden('#install2'), true, 'déjà installée');
 
     // Musique : rien à l'écran tant que rien ne joue ; la fiche suit le lecteur du téléphone et le commande.
-    await tell(a, { e: 'musique', apps: ['spotify'], n: 0 }); assert.equal(await a.isHidden('#music'), true, 'rien ne joue : rien à l’écran');
+    await tell(a, { e: 'musique', apps: ['spotify'], n: 0 }); assert.equal(await a.isVisible('#music'), true, 'toujours sous la main, même quand rien ne joue');
     await tell(a, { e: 'musique', n: 1 }); await shown(a, '#music'); await a.click('#music'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Pause');
     await tell(a, { e: 'musique', n: 1, joue: true, titre: 'L’aventurier', artiste: 'Indochine' }); assert.match(await a.textContent('#musique .about'), /L’aventurier.*Indochine/);
     await a.click('#musique .play'); assert.equal((await said(a, 'musique')).filter(m => m.fait !== 'etat').at(-1).fait, 'pause', 'un ordre franc'); assert.equal(await a.getAttribute('#musique .play', 'aria-label'), 'Lecture');

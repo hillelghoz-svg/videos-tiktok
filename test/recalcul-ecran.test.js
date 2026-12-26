@@ -30,10 +30,10 @@ test('recalcul : seul puis dans un groupe, vite, avec un son, et le tracé part 
       (async () => { // seul
         const p = await phone('Ana'); await p.waitForFunction(() => document.getElementById('codeTop').textContent.length === 8, null, { timeout: 20_000 }); await p.mouse.click(195, 300);
         const g = [...s.groups.values()].find(g => [...g.members.values()][0].name === 'Ana'); g.members.get(g.lead).ws.emit('message', dest, false); await p.waitForFunction(() => /km|min/.test(document.body.innerText) && window.voix.length >= 0); await nap(1500);
-        await drive(p, 0, 300, 0, 1, 4); assert.equal(await heard(p), false, 'sur la route : rien');
+        await drive(p, 0, 300, 0, 1, 4); assert.equal(await p.locator('#credit').isVisible(), false, 'rien sur la carte'); assert.match(await p.textContent('#sources'), /OpenStreetMap/); assert.equal(await heard(p), false, 'sur la route : rien');
         const t = await drive(p, 0, 356, 1, 0, 14, () => heard(p)); console.log('seul :', t, 's après avoir quitté la route'); assert.ok(t <= 9, `trop long : ${t} s`);
         assert.ok(Math.abs(g.route.line[0][0] - pt(t * 14, 0)[0]) < .0006, 'il part de ma position'); assert.ok((await p.evaluate(() => window.voix)).some(v => /quitté la route/.test(v)));
-        if (SHOTS) await p.screenshot({ path: SHOTS + '/recalcul.png' });
+        if (SHOTS) { await p.screenshot({ path: SHOTS + '/recalcul.png' }); await p.evaluate(() => { document.querySelector('[data-tab=menu]')?.click(); }); await nap(500); await p.evaluate(() => document.getElementById('sources').scrollIntoView({ block: 'end' })); await nap(300); await p.screenshot({ path: SHOTS + '/menu.png' }); }
         const n = asked.length; const again = await drive(p, t * 14, 356, 1, 0, 25, () => asked.length > n); console.log('second écart :', again, 's'); assert.ok(again <= 16);
       })(),
       (async () => { // suiveur d'un groupe : son tracé à lui, celui du chef ne bouge pas

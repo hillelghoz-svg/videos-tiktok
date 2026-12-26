@@ -22,7 +22,7 @@ test('installer : proposé en arrivant, jamais à un invité, sans insister', { 
       })(),
       (async () => { // iPhone : la proposition, puis la marche à suivre
         const p = await open(IPHONE); await p.waitForSelector('#welcome[open]', { timeout: 15_000 }); await shot(p, 'installer-iphone');
-        await p.click('#welcome .main'); await p.waitForSelector('#how[open] #howIos'); await shot(p, 'installer-iphone-aide'); assert.equal(await p.locator('#welcome').count(), 0); assert.equal(await p.locator('#howOut').isVisible(), false);
+        await p.click('#welcome .main'); await p.waitForSelector('#how[open] #howIos'); await shot(p, 'installer-iphone-aide'); await p.waitForSelector('#welcome', { state: 'detached', timeout: 3000 }); assert.equal(await p.locator('#howOut').isVisible(), false);
         await p.reload(); await none(p); // déjà proposé : pas avant trois jours
       })(),
       (async () => { // iPhone, page ouverte dans TikTok : il faut d'abord passer par Safari

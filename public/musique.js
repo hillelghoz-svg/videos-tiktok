@@ -29,7 +29,7 @@ const hint = el('details', 'note'); hint.append(el('summary', '', 'Afficher le n
 box.append(...(natif ? [card, apps, hint] : [apps, how])); write(how, 'Les boutons pour commander la musique n’existent que dans l’application Android de Rallypote.');
 apps.append(...APPS.map(([k, l, url]) => { const b = natif ? button(l, () => { used = Date.now(); dire({ t: 'musique', fait: 'ouvre', app: k }); }) : Object.assign(el('a', '', l), { href: url, target: '_blank', rel: 'noopener' }); b.dataset.app = k; return b; }));
 function paint() {
-  const b = $('music'); b.hidden = !natif || !(old || plays || Date.now() - used < 600_000); b.classList.toggle('on', plays && !old); b.setAttribute('aria-label', plays ? `Musique en cours${name ? ` : ${name}` : ''}` : 'Musique');
+  const b = $('music'); b.classList.toggle('on', plays && !old); b.setAttribute('aria-label', plays ? `Musique en cours${name ? ` : ${name}` : ''}` : 'Musique');
   play.classList.toggle('on', plays && !old); play.classList.toggle('both', old); play.setAttribute('aria-label', old ? 'Lecture ou pause' : plays ? 'Pause' : 'Lecture');
   write(title, name || (old ? 'Ta musique' : plays ? 'Musique en cours' : 'Musique en pause')); write(who, name ? by : ''); hint.hidden = !!name || !got.includes('spotify');
   for (const a of apps.children) { a.classList.toggle('here', got.includes(a.dataset.app)); a.hidden = natif && got.length > 0 && !got.includes(a.dataset.app); }

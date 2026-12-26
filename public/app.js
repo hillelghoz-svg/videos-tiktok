@@ -274,6 +274,7 @@ async function go(what, code, who, token, simulate = false) {
   paintView();
   $('drop').hidden = !demo; label();
   $('credit').innerHTML = (demo ? `Démo accélérée ×${SPEEDUP}. ` : '') + '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + (demo ? ', <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>' : ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, OSRM, <a href="https://geoservices.ign.fr" target="_blank" rel="noopener">IGN</a>, BAN');
+  $('sources').innerHTML = 'Cartes ' + $('credit').innerHTML.replace(/^Démo[^.]*\. /, ''); setTimeout(() => { $('credit').hidden = true; }, 1000); // la licence des cartes veut leur nom visible : un instant à l'ouverture, puis dans le menu
   settle(); asked = what; const l = link; setTimeout(() => { if (link === l && !state) warn('net', 'Connexion au serveur…'); }, 4000);
   what === 'create' ? link.create(who) : link.join(code, who, token);
 }
