@@ -375,7 +375,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         group.route = null; if (group.fails) group.planned = Date.now(); group.fails = 0; group.again = false;
         tell(group, { t: 'route', route: null }); broadcast(group); plan(group);
       } else if (m.t === 'reroute' && me.id === group.lead && group.route) {
-        if (!group.again || group.fails >= 3) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
+        group.asks = (group.asks ?? 0) + 1; if (!group.again || group.fails >= 3) { group.again = true; group.fails = 0; } plan(group); // le chef a quitté la route : l'ancien tracé reste affiché en attendant le nouveau
       } else if (m.t === 'hazard' && Object.hasOwn(HAZARDS, m.k) && Date.now() - (me.warned ?? 0) > 3000) {
         if (!me.pos || Date.now() - me.seen > 20_000) return noted({ no: 'pos' }); // le danger serait posé à un ancien endroit
         me.warned = Date.now();
@@ -525,37 +525,51 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   // Une réponse part toujours ; redemander trop vite renvoie le dernier calcul.
   async function rejoin(p, g, goal) {
     const send = m => p.ws?.readyState === 1 && p.ws.send(JSON.stringify(m)); // sa connexion du moment : elle a pu changer pendant le calcul
-    const lead = g.members.get(g.lead), to = (!goal && lead !== p && front(g)?.pos) || g.dest, kind = goal && { to: 'dest' }, dest = g.dest;
+    const ahead = () => (!goal && g.members.get(g.lead) !== p && front(g)?.pos) || g.dest, kind = goal && { to: 'dest' }, dest = g.dest, k = goal ? 'dest' : 'lead';
     if (p.id === g.lead) return;
-    if (!p.pos || !to || (goal && dest?.libre)) return send({ t: 'mine', route: null, ...kind });
-    if (p.seeking) { if (p.seeking !== (goal ? 'dest' : 'lead')) p.then = goal; return; } // la réponse arrive
-    const had = p.back; if (had && had.goal === !!goal && had.dest === dest && Date.now() - had.at < 20_000 && (!goal || !had.r || remaining(had.way ??= track(had.r.line), p.pos).off < 60)) return send({ t: 'mine', route: had.r, ...kind });
-    p.seeking = goal ? 'dest' : 'lead'; p.then = undefined; let r = null;
+    if (!p.pos || !ahead() || (goal && dest?.libre)) return send({ t: 'mine', route: null, ...kind });
+    if (p.seeking) { if (p.seeking !== k) p.then = goal; return; } // la réponse arrive
+    const had = p.back?.[k]; if (had && had.dest === dest && Date.now() - had.at < (had.r ? 20_000 : 8000) && (!goal || !had.r || remaining(had.way ??= track(had.r.line), p.pos).off < 60)) return send({ t: 'mine', route: had.r, ...kind });
+    p.seeking = k; p.then = undefined; let r = null;
+    const keep = r => { (p.back ??= {})[k] = { r, dest, at: Date.now() }; };
     try {
       // Plusieurs suiveurs partis par la même route : un seul calcul.
-      const near = goal && (g.tours ??= []).find(x => x.dest === dest && Date.now() - x.at < 300_000 && remaining(x.way, p.pos).off < 60 && !against(x.way, p.pos));
-      r = near?.r ?? await geo.route(bound(p), to, { still: () => g.members.has(p.id), wait: patience(send) });
-      if (goal && !near) g.tours = [...g.tours.slice(-4), { r, dest, at: Date.now(), way: track(r.line) }];
-      p.back = { r, dest, goal: !!goal, at: Date.now() };
-    } catch (e) { if (!e.dropped) console.error('retour', e.message); p.back = { r, dest, goal: !!goal, at: Date.now() }; }
+      const near = goal && (g.tours ??= []).find(x => x.dest === dest && Date.now() - x.at < (x.r.secours ? 45_000 : 300_000) && remaining(x.way, p.pos).off < 60 && !against(x.way, p.pos));
+      if (!near) { // deux vrais calculs de suite, puis un toutes les sept secondes : alterner « vers le chef » et « vers l'arrivée » ne prend pas la place des autres
+        const [a, b] = p.calls ?? [0, 0], rest = a + 14_000 - Date.now(); if (rest > 0) await new Promise(r => setTimeout(r, rest).unref());
+        if (p.then === undefined) p.calls = [b, Date.now()];
+      }
+      if (near || p.then === undefined) r = near?.r ?? await geo.route(bound(p), ahead(), { from: () => bound(p), to: ahead, key: g.code, still: () => g.members.has(p.id) && reached(p) && (!goal || g.dest === dest), wait: patience(send) });
+      if (goal && r && !near) g.tours = [...g.tours.slice(-4), { r, dest, at: Date.now(), way: track(r.line) }];
+      if (r) keep(r);
+    } catch (e) { if (!e.dropped) { console.error('retour', e.message); keep(null); } }
     p.seeking = null;
     if (!g.members.has(p.id)) return;
     if (p.then !== undefined) return rejoin(p, g, p.then); // elle a changé d'avis entre-temps
     if (goal && g.dest !== dest) r = null;
     send({ t: 'mine', route: r, ...kind });
   }
+  // Téléphone relié, ou coupé depuis un instant (un tunnel, un changement d'antenne) : on ne calcule pas pour ceux qui sont partis.
+  const reached = p => !!p.ws || Date.now() - p.left < 10_000;
   // Un seul itinéraire pour tout le groupe, calculé depuis le chef de file.
   const bound = p => (p?.pos && Date.now() - p.seen > 10_000 ? { ...p.pos, heading: null } : p?.pos); // un vieux cap ne compte plus
   async function plan(g) {
-    const again = g.again, from = bound(front(g)), to = g.dest;
-    if (!to || to.libre || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !from || Date.now() - (g.planned ?? 0) < (!g.route ? 5000 : g.fails ? 30_000 : g.members.size < 2 ? 7000 : 14_000)) return;
-    g.planning = true; g.planned = Date.now();
+    // Tracé de secours, sans virages : dès qu'OSRM répond de nouveau, le vrai le remplace.
+    const spare = !!g.route?.secours && !g.again && Date.now() - g.planned > 45_000;
+    const again = g.again || spare, to = g.dest;
+    if (!to || to.libre || (g.route && !again) || (g.route && g.fails >= 3) || g.planning || !front(g) || Date.now() - (g.planned ?? 0) < (!g.route ? 5000 : g.fails ? (g.fails < 3 ? 8000 : 30_000) : g.members.size < 2 ? 7000 : 14_000)) return;
+    g.planning = true; g.planned = Date.now(); let asks = g.asks;
     try {
-      const r = await geo.route(from, to, { solo: g.members.size < 2, still: () => g.dest === to && groups.get(g.code) === g, wait: patience(m => tell(g, m)) });
-      if (g.dest === to && groups.get(g.code) === g) { g.route = r; g.again = false; g.fails = 0; tell(g, { t: 'route', route: r }); }
-    } catch (e) { if (e.busy) g.planned = Date.now() + 10_000; if (e.busy || e.dropped) return; // file pleine ou destination changée : pas un échec
+      const r = await geo.route(bound(front(g)), to, { from: () => { asks = g.asks; return bound(front(g)); }, solo: g.members.size < 2, key: g.code, ...(spare && { secours: false }), still: () => g.dest === to && groups.get(g.code) === g && [...g.members.values()].some(reached), wait: spare ? null : patience(m => tell(g, m)) });
+      if (g.dest === to && groups.get(g.code) === g) {
+        // Une demande arrivée pendant le calcul : le chef a pu quitter aussi cette route-là. S'il est dessus, c'est réglé.
+        const at = g.asks !== asks && front(g)?.pos, way = at && track(r.line); g.again = !!at && (remaining(way, at).off > 60 || against(way, at));
+        g.route = r; g.fails = 0; tell(g, { t: 'route', route: r });
+      }
+    } catch (e) { if (e.busy) g.planned = Date.now() + 10_000; if (e.busy || e.dropped || spare) return; // file pleine ou destination changée : pas un échec
       console.error('itinéraire', e.message); g.fails = (g.fails ?? 0) + 1;
-      g.planned = Date.now() - 5000 + (g.fails < 3 || g.route ? 30_000 : Math.min(8, 2 ** (g.fails - 2)) * 60_000); } // sans aucun tracé : 2, 4 puis 8 minutes, sans jamais abandonner
+      // On quitte la route : chaque seconde compte, deux essais rapprochés. Sans aucun tracé : 8 s, 30 s, puis 2, 4 et 8 minutes, sans jamais abandonner.
+      g.planned = g.route ? Date.now() : Date.now() - 5000 + (g.fails < 2 ? 8000 : g.fails < 3 ? 30_000 : Math.min(8, 2 ** (g.fails - 2)) * 60_000); }
     finally { g.planning = false; }
   }
   function save(p) {
@@ -691,7 +705,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       // Les absents gardent leur place jusqu'à la fin du groupe (pause déjeuner, téléphones verrouillés), sans position.
       const folk = [...g.members.values()], empty = folk.every(p => !p.ws);
       // Itinéraires personnels, lourds : rendus dès qu'ils ne peuvent plus resservir.
-      if (g.tours?.length) g.tours = g.tours.filter(x => now - x.at < 300_000); for (const p of folk) if (p.back && now - p.back.at > 20_000) p.back = null;
+      if (g.tours?.length) g.tours = g.tours.filter(x => now - x.at < 300_000); for (const p of folk) for (const k in p.back) if (now - p.back[k].at > 20_000) delete p.back[k];
       if (empty) { for (const p of folk) if (p.pos && now - p.seen > posMs) p.pos = p.anchor = null; if (folk.every(p => lapsed(p, now))) g.route = null; continue; } // personne à prévenir ; le tracé, lourd, sera recalculé
       const lead = g.members.get(g.lead), next = heir(g);
       if (lead && !lead.ws && now - lead.left > handoverMs && next) { crown(g, next.id, g.deputy ?? lead.id); g.dirty = true; } // chef injoignable
@@ -701,7 +715,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       parted(g, now);
       if (g.vote && now >= g.vote.until) count(g);
       if (g.ready && now >= g.ready.until) gather(g);
-      if (g.dest && (!g.route || g.again)) plan(g);
+      if (g.dest && (!g.route || g.again || g.route.secours)) plan(g);
       // Un envoi régulier même sans mouvement : l'âge des positions doit continuer à avancer.
       if (!groups.has(g.code)) continue;
       if (g.dirty || n % 30 === 0) broadcast(g); else if (g.moved || all) positions(g, all || g.members.size <= SMALL || n % 2 === 0);

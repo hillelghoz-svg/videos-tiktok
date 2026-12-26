@@ -9,8 +9,8 @@ export function fresher(base, here, now) {
 }
 // Itinéraire reçu -> tracé suivi. `at` : mètres depuis le départ, à l'échelle du tracé.
 export function way(r) {
-  const w = { ...track(r.line), seconds: r.seconds, line: r.line };
-  w.steps = (r.steps ?? []).map(([k, at, name, ring]) => ({ k, name, at: at * w.len / (r.metres || w.len), told: 0, ...(ring && { ring }) })); // ring : longueur dans le rond-point, où l'on montre encore la sortie
+  const w = { ...track(r.line), seconds: r.seconds, line: r.line, ...(r.secours && { secours: true }) };
+  w.steps = (r.steps ?? []).map(([k, at, name, ring, lanes]) => ({ k, name, at: at * w.len / (r.metres || w.len), told: 0, ...(ring && { ring }), ...(lanes && { lanes }) })); // ring : longueur dans le rond-point, où l'on montre encore la sortie
   if (r.pace?.length) w.pace = r.pace.map(([at, s]) => [at * w.len / (r.metres || w.len), s]);
   return w;
 }
@@ -31,27 +31,31 @@ export function blind(road, here, now) {
 // Faut-il un nouvel itinéraire ? Rend 'off' (hors du tracé), 'back' (à contresens) ou ''. Arrêté : jamais.
 // Pour soi et GPS net : dès 35 m si on roule dans une autre direction, sinon 60 m. Le chef d'un groupe attend 100 m : le tracé change pour tout le monde.
 // Près du but (on cherche une place), 250 m.
+// Au pas (bouchon, vieille ville) : seulement avec un bon GPS et après 80 m, pour ne pas confondre avec un parking.
 // Les relances s'espacent, et repartent de zéro après 20 s sur la route. `more` : patience en plus, pour un suiveur.
 const PACE = [15, 30, 60, 180, 300], QUICK = [8, 12, 20, 60, 180, 300]; // secondes
 export class Stray {
   constructor(more = 0) { this.more = more; this.clear(); }
   clear() { this.n = this.last = this.good = 0; this.from = []; }
   step(ways, p, now, { goal = Infinity, alone = false } = {}) {
-    if (!(p.speed > 4) || p.age > 3000) return '';
+    if (!(p.speed > (p.acc != null && p.acc <= 15 && goal > 300 ? 1.8 : 4)) || p.age > 3000) return '';
+    const least = p.speed > 4 ? 0 : 80;
     const off = Math.min(...ways.map(w => along(w, p, now).off)), sure = p.acc != null && p.acc <= 25 && goal > 300, pace = alone ? QUICK : PACE;
-    const rules = [[off > 250, 'off', 8000, 0], [sure && off > 100, 'off', 10_000, 100], [sure && alone && off > 60, 'off', 4000, 40], [sure && alone && off > 35 && !ways.some(w => p.heading != null && turned(p.heading, spot(w, along(w, p, now).at).heading) < 35), 'off', 2500, 25],
-      [sure && p.speed > 5 && off < 60 && ways.every(w => against(w, p)), 'back', alone ? 8000 : 20_000, alone ? 100 : 300]];
+    const rules = [[off > 250, 'off', 8000, 0], [sure && off > 100, 'off', 10_000, 100], [sure && off > 70, 'off', 20_000, 200], [sure && alone && off > 60, 'off', 4000, 40], [sure && alone && off > 35 && !ways.some(w => p.heading != null && turned(p.heading, spot(w, along(w, p, now).at).heading) < 35), 'off', 2500, 25],
+      [sure && p.speed > 3 && off < 60 && ways.every(w => against(w, p)), 'back', alone ? 8000 : 20_000, alone ? 100 : 300]];
     let kind = '', any = false;
     rules.forEach(([on, k, ms, m], i) => {
       if (!on) return void (this.from[i] = null);
       any = true; const f = this.from[i] ??= { lat: p.lat, lon: p.lon, at: now };
-      if (now - f.at >= ms + this.more && metres(f, p) >= m) kind ||= k;
+      if (now - f.at >= ms + this.more && metres(f, p) >= Math.max(m, least)) kind ||= k;
     });
     if (!any) { if (off < 40) { this.good ||= now; if (now - this.good > 20_000) this.n = 0; } return ''; }
     this.good = 0;
     if (!kind || now - this.last < pace[Math.min(pace.length - 1, this.n)] * 1000) return '';
     this.was = this.last; this.last = now; this.n++; return kind;
   }
+  // Un nouveau tracé est arrivé et je suis dessus : la prochaine erreur n'attendra pas des minutes. Sans réponse, les relances restent espacées.
+  served(alone) { this.n = Math.min(this.n, alone ? 2 : 1); }
   undo() { this.n--; this.last = this.was; } // rien n'est parti (pas de réseau) : on redemandera
 }
 

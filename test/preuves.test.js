@@ -53,7 +53,7 @@ test('photo à jour dans les groupes, retour après une coupure, emojis entiers,
     B.send({ t: 'pos', lat: 43, lon: 7 }); C.send({ t: 'pos', lat: 43.2, lon: 7 }); C.send({ t: 'rejoin' }); await zz(100); C.ws.terminate(); await zz(50);
     const D = await phone({ t: 'join', code: B.me.code, token: C.me.token }); D.send({ t: 'rejoin' }); assert.ok((await until(() => D.got.find(m => m.t === 'mine'))).route);
     B.send({ t: 'chat', text: 'famille 👨‍👩‍👧\nici' }); assert.equal((await until(() => D.got.find(m => m.t === 'chat'))).text, 'famille 👨‍👩‍👧 ici');
-    const g = [...o.s.groups.values()][0]; for (const p of g.members.values()) if (p.back) p.back.at -= 21_000; g.tours = [{ at: Date.now() - 301_000 }]; await zz(150);
-    assert.equal(g.tours.length, 0); assert.ok([...g.members.values()].every(p => !p.back));
+    const g = [...o.s.groups.values()][0]; for (const p of g.members.values()) for (const k in p.back) p.back[k].at -= 21_000; g.tours = [{ at: Date.now() - 301_000 }]; await zz(150);
+    assert.equal(g.tours.length, 0); assert.ok([...g.members.values()].every(p => !Object.keys(p.back ?? {}).length));
   } finally { o.s.close(); }
 });

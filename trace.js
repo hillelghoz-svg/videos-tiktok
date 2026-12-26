@@ -27,22 +27,29 @@ export function shape(pts, places, metres, most = 2500) {
 
 // Une demande à la fois, espacées de `gap` ms. Les groupes passent avant ceux qui roulent seuls, qui gardent un tour sur quatre.
 export function queue(max, gap, each = gap + 400) {
-  const wait = []; let busy = false, n = 0;
+  const wait = [], served = new Map(); let busy = false, running = false, held = 0, n = 0;
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  const sweep = () => { for (let i = wait.length; i--;) if (wait[i].still && !wait[i].still()) wait.splice(i, 1)[0].no(Object.assign(new Error('demande abandonnée'), { dropped: true })); };
   const next = async () => {
     if (busy) return; busy = true;
     while (wait.length) {
-      for (let i = wait.length; i--;) if (wait[i].still && !wait[i].still()) wait.splice(i, 1)[0].no(Object.assign(new Error('demande abandonnée'), { dropped: true }));
-      if (!wait.length) break;
-      const alone = ++n % 4 === 0, i = Math.max(0, wait.findIndex(x => !!x.solo === alone)), x = wait.splice(i, 1)[0];
-      try { x.ok(await x.f()); } catch (e) { x.no(e); }
-      await new Promise(r => setTimeout(r, gap));
+      sweep(); if (!wait.length) break;
+      const rest = held - Date.now(); if (rest > 0) { await nap(Math.min(rest, 1000)); continue; } // le service demande une pause
+      const alone = ++n % 4 === 0, some = wait.some(x => !!x.solo === alone), line = some ? wait.filter(x => !!x.solo === alone) : wait;
+      // Parmi eux, le groupe servi il y a le plus longtemps : vingt égarés du même groupe ne font pas attendre tous les autres.
+      const last = x => served.get(x.key) ?? 0, x = line.reduce((a, b) => (last(b) < last(a) ? b : a)); wait.splice(wait.indexOf(x), 1);
+      if (x.key != null) served.set(x.key, n); for (const k of served.keys()) if (k !== x.key && !wait.some(y => y.key === k)) served.delete(k);
+      running = true; try { x.ok(await x.f()); } catch (e) { x.no(e); } running = false;
+      await nap(gap);
     }
     busy = false;
   };
-  // `solo` : passe après les groupes ; `still` : la demande sert-elle encore ? ; `wait` : reçoit l'attente estimée, en secondes.
-  return (f, { solo, still, wait: tell } = {}) => new Promise((ok, no) => {
+  // `solo` : passe après les groupes ; `key` : son groupe ; `still` : la demande sert-elle encore ? ; `wait` : reçoit l'attente estimée, en secondes.
+  const ask = (f, { solo, key, still, wait: tell } = {}) => new Promise((ok, no) => {
     if (wait.length >= max) return no(Object.assign(new Error('trop de demandes en attente'), { busy: true }));
-    const groups = wait.filter(x => !x.solo).length, before = solo ? Math.min(wait.length, (wait.length - groups + 1) * 4) : Math.ceil(groups * 4 / 3);
-    wait.push({ f, solo, still, ok, no }); tell?.(Math.round(before * each / 1000)); next();
+    const groups = wait.filter(x => !x.solo).length, before = (solo ? Math.min(wait.length, (wait.length - groups + 1) * 4) : Math.ceil(groups * 4 / 3)) + running;
+    wait.push({ f, solo, key, still, ok, no }); tell?.(Math.round((before * each + Math.max(0, held - Date.now())) / 1000)); next();
   });
+  // Pause de toute la file, demandée par le service.
+  return Object.assign(ask, { hold: ms => { held = Math.max(held, Date.now() + ms); }, held: () => held > Date.now() });
 }

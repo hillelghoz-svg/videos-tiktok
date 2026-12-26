@@ -10,7 +10,7 @@ const PHOTON = process.env.PHOTON_URL ?? 'https://photon.komoot.io';
 const GEOPF = process.env.GEOPF_URL ?? 'https://data.geopf.fr/geocodage';
 const get = async (url, ms = 8000) => {
   const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'user-agent': 'Rallypote/1.0 (+https://rallypote.com)' } });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) { r.body?.cancel().catch(() => {}); throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, after: +r.headers.get('retry-after') || 0 }); }
   // Réponse limitée à 3 Mo, pour ne pas saturer la mémoire du serveur.
   const parts = []; let n = 0;
   for await (const c of r.body) { if ((n += c.length) > 3e6) throw new Error('réponse trop grande'); parts.push(c); }
@@ -144,12 +144,23 @@ const sign = (s, type) => {
   const [a, b] = /^(fork|off ramp|on ramp)$/.test(type) && s.destinations ? String(s.destinations).split(': ') : [], to = (b ?? a)?.split(', ').slice(0, 2).join(', ');
   return [type === 'off ramp' && s.exits && `Sortie ${String(s.exits).split(';')[0]}`, b && a, to || s.name || s.ref].filter(Boolean).join(', ').slice(0, 60);
 };
+// Les voies peintes au sol avant un virage : [flèche, bonne ou pas], de gauche à droite. Gardées seulement si tout concorde :
+// les bonnes se touchent, vont jusqu'au bord du côté où l'on tourne, et une au moins est mauvaise. Dans le doute, rien.
+const ARROWS = { left: 'g', 'sharp left': 'g', 'slight left': 'lg', right: 'd', 'sharp right': 'd', 'slight right': 'ld' };
+export function lanes(list, k) {
+  if (!/^l?[dg]$/.test(k) || !Array.isArray(list) || list.length < 2 || list.length > 7) return null;
+  const right = /d$/.test(k), l = list.map(x => { const all = (Array.isArray(x?.indications) ? x.indications : []).map(i => ARROWS[i] ?? (i === 'uturn' ? 'u' : 's')), ok = x?.valid === true, mine = all.find(a => a.endsWith(k.at(-1))); return [(ok ? mine : all.find(a => a !== mine)) ?? all[0] ?? 's', ok ? 1 : 0]; });
+  const good = l.filter(x => x[1]), side = right ? [...l].reverse() : l, run = side.findIndex(x => !x[1]);
+  if (run < 1 || run !== good.length) return null; // aucune mauvaise, trou au milieu, ou pas du bon côté
+  return good.every(([a]) => a.endsWith(k.at(-1)) || (k[0] === 'l' && a === 's')) ? l : null;
+}
 export function turns(legs, places) {
   const out = []; let at = 0;
   for (const s of legs?.[0]?.steps ?? []) {
     const { type, modifier: m = '', exit } = s.maneuver ?? {}, side = /right/.test(m) ? 'd' : /left/.test(m) ? 'g' : '';
     const k = /^(roundabout|rotary)$/.test(type) ? 'r' + Math.max(1, Math.min(8, exit || 1)) : type === 'arrive' ? 'fin' : m === 'uturn' ? 'u' : !side || /^(depart|exit|merge|new name|notification)/.test(type ?? '') ? null : /^(fork|off ramp|on ramp)$/.test(type) || /slight/.test(m) ? 'l' + side : side;
-    if (k) { out.push([k, Math.round(at), sign(s, type), ...(k[0] === 'r' && s.distance > 0 ? [Math.round(s.distance)] : [])]); places?.push(s.maneuver.location); }
+    const ring = k?.[0] === 'r' && s.distance > 0 ? Math.round(s.distance) : 0, ways = k && lanes(s.intersections?.[0]?.lanes, k);
+    if (k) { out.push([k, Math.round(at), sign(s, type), ...(ring || ways ? [ring] : []), ...(ways ? [ways] : [])]); places?.push(s.maneuver.location); }
     at += s.distance || 0;
   }
   return out.slice(0, 400);
@@ -160,14 +171,48 @@ export function pace(legs, len) {
   for (const s of legs?.[0]?.steps ?? []) { at += s.distance || 0; t += s.duration || 0; if (at - (out.at(-1)?.[0] ?? 0) >= gap && len - at > 100) out.push([Math.round(at), Math.round(t)]); }
   return out;
 }
-// `opts` : voir `queue` (trace.js).
-export async function route(a, b, opts) {
+// OSRM muet ou qui refuse : toute la file s'arrête un moment au lieu d'insister (30 s, 60 s, puis 2 min, ou ce qu'il demande).
+let sick = 0, misses = 0;
+const hurt = e => {
+  if (/trop grande/.test(e.message)) return;
+  if (e.status === 429 || e.status === 503) misses = 3; else if (e.status && e.status < 500) return; // il a répondu : la demande était mauvaise, pas le service
+  else if (++misses < 3) return;
+  queued.hold(Math.max(5, Math.min(300, e.after || 30 * 2 ** Math.min(sick, 2))) * 1000); sick++;
+};
+const SPARE = process.env.SECOURS_URL ?? 'https://data.geopf.fr/navigation/itineraire', spare = queue(60, 1100);
+// Secours, en France seulement : le service public de l'IGN. Il ne connaît pas les ronds-points et se trompe de consigne à cet endroit :
+// on n'en garde que le tracé, la durée et l'arrivée. Un tracé sans virages vaut mieux que rien, ou que des virages faux.
+async function rescue(from, to, opts) {
+  let p; const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
+  const j = await spare(() => { p = now(from); return get(`${SPARE}?${new URLSearchParams({ resource: 'bdtopo-osrm', profile: 'car', optimization: 'fastest', start: pt(p), end: pt(now(to)), crs: 'EPSG:4326', geometryFormat: 'geojson', getSteps: 'true', getBbox: 'false', timeUnit: 'second', distanceUnit: 'meter' })}`, 7000); }, { ...opts, wait: null });
+  const l = j?.geometry?.coordinates, steps = j?.portions?.[0]?.steps, near = ([lon, lat], q) => apart({ lat, lon }, q);
+  if (!Array.isArray(l) || l.length < 2 || !(j.distance > 0) || !(j.duration > 0)) throw new Error('secours : réponse illisible');
+  // Hors de ses routes, il part de la plus proche qu'il connaît, parfois à des kilomètres.
+  if (near(l[0], p) > .5 || near(l.at(-1), now(to)) > 1.5) throw new Error('secours : trop loin de ses routes');
+  // Il ne reçoit pas mon sens : sur voie rapide, un tracé parti sur la chaussée d'en face est pire que l'ancien.
+  if (p.speed > 17 && p.heading != null) { const q = l.find(c => near(c, p) > .1) ?? l.at(-1), g = Math.atan2((q[0] - p.lon) * Math.cos(p.lat * Math.PI / 180), q[1] - p.lat) * 180 / Math.PI; if (Math.abs((g - p.heading + 540) % 360 - 180) > 100) throw new Error('secours : dans l’autre sens'); }
+  const { line } = shape(l, [], j.distance);
+  return { line, metres: j.distance, seconds: j.duration, pace: pace([{ steps: Array.isArray(steps) ? steps : [] }], j.distance), steps: [['fin', Math.round(j.distance), '']], secours: true };
+}
+const now = f => { const p = f(); if (!p) throw Object.assign(new Error('demande abandonnée'), { dropped: true }); return p; };
+// `opts` : voir `queue` (trace.js). `secours: false` : OSRM ou rien. `from` et `to` relisent les deux bouts au moment où la demande
+// part : la voiture roule pendant l'attente, un tracé parti de l'ancien endroit serait déjà faux.
+export async function route(start, end, { secours = true, from = () => start, to = () => end, ...opts } = {}) {
   const pt = p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
   // En roulant, on donne le cap : sinon le trajet peut partir dans mon dos. Sans rayon, un cap faux ferait partir d'une autre route.
-  const way = a.speed > 5 && a.heading != null ? `&bearings=${Math.round(a.heading) % 360},45;&radiuses=60;unlimited` : '';
-  const load = (view, o, way = '') => queued(() => get(`${OSRM}/route/v1/driving/${pt(a)};${pt(b)}?overview=${view}&geometries=geojson&steps=true${way}`, 15_000), o);
-  // Le service public a parfois un raté : un second essai suffit le plus souvent. Réponse énorme (milliers de km) : tracé simplifié.
-  let j; try { j = await load('full', opts, way); } catch (e) { if (e.busy || e.dropped) throw e; await new Promise(r => setTimeout(r, 1200)); j = await load(/trop grande/.test(e.message) ? 'simplified' : 'full', { ...opts, solo: false, wait: null }); }
-  const r = j.routes[0], places = [], steps = turns(r.legs, places), { line, at } = shape(r.geometry.coordinates, places, r.distance);
-  return { line, metres: r.distance, seconds: r.duration, pace: pace(r.legs, r.distance), steps: steps.map(([k, d, name, ring], i) => [k, Math.round(at[i] ?? d), name, ...(ring ? [ring] : [])]) };
+  const load = (view, o, aim) => queued(async () => {
+    const p = now(from), way = aim && p.speed > 5 && p.heading != null ? `&bearings=${Math.round(p.heading) % 360},45;&radiuses=60;unlimited` : '';
+    try { const j = await get(`${OSRM}/route/v1/driving/${pt(p)};${pt(now(to))}?overview=${view}&geometries=geojson&steps=true${way}`, 8000); sick = misses = 0; return j; } catch (e) { if (!e.dropped) hurt(e); throw e; }
+  }, o);
+  const help = secours && SPARE && inFrance(start) && inFrance(end), aid = () => rescue(from, to, opts).catch(e => { if (e.dropped) throw e; console.error('itinéraire', e.message); return null; });
+  let r = help && queued.held() && await aid(); if (r) return r;
+  let j; try { j = await load('full', opts, true); } catch (e) {
+    if (e.busy || e.dropped) throw e;
+    // Un raté du service : le secours d'abord, puis un second essai (inutile s'il vient de demander une pause). Réponse énorme (milliers de km) : tracé simplifié.
+    const big = /trop grande/.test(e.message), refused = e.status >= 400 && e.status < 500 && e.status !== 429;
+    r = help && !big && !refused && await aid(); if (r) return r; if (queued.held()) throw e;
+    if (!help || big || refused) await new Promise(r => setTimeout(r, 1200)); j = await load(big ? 'simplified' : 'full', { ...opts, solo: false, wait: null });
+  }
+  const best = j.routes[0], places = [], steps = turns(best.legs, places), { line, at } = shape(best.geometry.coordinates, places, best.distance);
+  return { line, metres: best.distance, seconds: best.duration, pace: pace(best.legs, best.distance), steps: steps.map(([k, d, name, ring, lanes], i) => [k, Math.round(at[i] ?? d), name, ...(ring || lanes ? [ring || 0] : []), ...(lanes ? [lanes] : [])]) };
 }

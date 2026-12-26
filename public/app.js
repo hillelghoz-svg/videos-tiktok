@@ -274,7 +274,7 @@ async function go(what, code, who, token, simulate = false) {
   paintView();
   $('drop').hidden = !demo; label();
   $('credit').innerHTML = (demo ? `Démo accélérée ×${SPEEDUP}. ` : '') + '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + (demo ? ', <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>' : ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, OSRM, <a href="https://geoservices.ign.fr" target="_blank" rel="noopener">IGN</a>, BAN');
-  $('sources').innerHTML = 'Cartes ' + $('credit').innerHTML.replace(/^Démo[^.]*\. /, ''); setTimeout(() => { $('credit').hidden = true; }, 1000); // la licence des cartes veut leur nom visible : un instant à l'ouverture, puis dans le menu
+  $('sources').innerHTML = 'Cartes ' + $('credit').innerHTML.replace(/^Démo[^.]*\. /, '') + '. Itinéraires : OSRM ; en secours, IGN (BD TOPO)'; setTimeout(() => { $('credit').hidden = true; }, 1000); // la licence des cartes veut leur nom visible : un instant à l'ouverture, puis dans le menu
   settle(); asked = what; const l = link; setTimeout(() => { if (link === l && !state) warn('net', 'Connexion au serveur…'); }, 4000);
   what === 'create' ? link.create(who) : link.join(code, who, token);
 }
@@ -421,8 +421,9 @@ function onState(s, local) {
     const gap = s.dest && !demo ? metres(me, s.dest) : null, way = own?.goal ? own : path, road = gap != null && path ? along(way, me) : null;
     // Plage, parc, lac : la route s'arrête avant le but. On est arrivé au bout du tracé, une fois arrêté.
     const end = road ? metres(me, way.pts.at(-1)) : Infinity, near = Math.min(gap ?? Infinity, end), foot = road && me.speed < 1.5 && end < 150 && road.left - road.off < 40;
-    if (there && near > 300) there = false;
-    if (gap != null && !there && (foot || (gap < 150 && ((!road && s.noRoute && (!s.dest.libre || gap < 60 || (me.speed ?? 0) < 1.5)) || (gap < 40 && (!road || road.off > 60 || (me.speed ?? 0) < 1.5 || me.age > 6000 || road.left - road.off < 150)) /* longer le but sur la voie rapide n'est pas y être */ || (road?.off < 60 && road.left - road.off < 60))))) { there = true; if (solo) trip.arrive(s.dest); say('Tu es arrivé', 'back', gap > 150 ? `${s.dest.name}, à ${km(gap)} d’ici` : s.dest.name); if (s.members.length > 1) act('Remercier mes amis', openPodium); }
+    // En groupe, resté là trois minutes puis reparti : le but reste pour les autres, mais plus question d'y ramener celui qui s'en va.
+    if (there && near > 300 && !(departed && !solo)) { if (!solo && Date.now() - parkedAt > 180_000) moveOn(s); else there = false; }
+    if (gap != null && !there && (foot || (gap < 150 && ((!road && s.noRoute && (!s.dest.libre || gap < 60 || (me.speed ?? 0) < 1.5)) || (gap < 40 && (!road || road.off > 60 || (me.speed ?? 0) < 1.5 || me.age > 6000 || road.left - road.off < 150)) /* longer le but sur la voie rapide n'est pas y être */ || (road?.off < 60 && road.left - road.off < 60))))) { there = true; departed = false; parkedAt = Date.now(); if (solo) trip.arrive(s.dest); say('Tu es arrivé', 'back', gap > 150 ? `${s.dest.name}, à ${km(gap)} d’ici` : s.dest.name); if (s.members.length > 1) act('Remercier mes amis', openPodium); }
     // Seul et arrivé depuis trois minutes (ou reparti ailleurs) : le trajet est rangé et la destination retirée.
     const k = solo && !demo && trip.d.mark, still = k && s.dest?.lat === k.lat && s.dest.lon === k.lon;
     if (k && still && near > 300 && Date.now() - k.at < 180_000) delete trip.d.mark; // passé tout près, sans s'arrêter
@@ -512,7 +513,7 @@ const free = on => state?.dest && post({ t: 'libre', on });
 function compass(me) {
   corner = null; bend = Infinity; if (map) { map.near = false; map.bendAt = undefined; } if ($('etapes').open) $('etapes').close();
   const d = state.dest, on = !there && me?.lat != null && live(me); $('turn').hidden = !on; if (!on) return;
-  $('turnNext').hidden = true; $('turn').classList.remove('soon', 'then');
+  $('turnNext').hidden = true; paintLanes(null); $('turn').classList.remove('soon', 'then');
   if ($('turnIcon').dataset.k !== 'libre') { $('turnIcon').dataset.k = 'libre'; $('turnIcon').replaceChildren(line('v-libre')); }
   const a = Math.atan2((d.lon - me.lon) * Math.cos(me.lat * Math.PI / 180), d.lat - me.lat) * 180 / Math.PI;
   $('turnIcon').firstChild.style.transform = `rotate(${Math.round(a - map.map.getBearing())}deg)`;
@@ -537,11 +538,17 @@ function guide(me) {
   const next = d < 500 && road.steps[road.steps.indexOf(s) + 1], then = next && next.k !== 'fin' && next.at - s.at < 150 ? next.k : '';
   $('turnNext').hidden = !then; $('turn').classList.toggle('then', !!then);
   if (then && $('turnNext').dataset.k !== then) { $('turnNext').dataset.k = then; $('turnNext').replaceChildren(icon(then[0] === 'r' ? 'v-r' : 'v-' + then)); }
+  paintLanes(d < (v > 24 ? 2000 : 800) ? s.lanes : null);
   if (v < 1.5 || meet || (s.top && d > s.top - 30)) return;
   if (seated()) return;
   if (d < soon && s.told < 2) { s.told = 2; speech(PHRASES[key], 'turn'); }
-  else if (v > 24 && d < 2200 && d > 1700 && d > early && s.told < .5 && /^l[dg]$/.test(s.k)) { s.told = .5; speech(...turnWords(2000, key)); } // sur l'autoroute : le temps de se rabattre
-  else if (d < early && d > soon * 1.8 && s.told < 1) { s.told = 1; speech(...turnWords(d, key)); }
+  else if (v > 24 && d < 2200 && d > 1700 && d > early && s.told < .5 && /^l[dg]$/.test(s.k)) { if (speech(...turnWords(2000, key)) !== false) s.told = .5; } // sur l'autoroute : le temps de se rabattre
+  else if (d < early && d > soon * 1.8 && s.told < 1) { if (speech(...turnWords(d, key)) !== false) s.told = 1; } // voix occupée : redit à la position suivante, avec la bonne distance
+}
+// Quelle voie prendre : les bonnes en couleur, les autres effacées. Rien quand le service n'est pas sûr.
+function paintLanes(l) {
+  const e = $('lanes'), key = l ? l.join('|') : ''; e.hidden = !l; if (e.dataset.k === key) return; e.dataset.k = key;
+  e.replaceChildren(...(l ?? []).map(([a, ok]) => { const i = line(a === 's' ? 'v-libre' : 'v-' + a); if (ok) i.classList.add('ok'); return i; }));
 }
 const homing = s => s.k === 'fin' && !!own && !own.goal; // « Me ramener au groupe » : le bout du tracé est un ami, pas la destination
 const turnWords = (d, key, how = 'turn') => [`Dans ${km(d)}, ${PHRASES[key][0].toLowerCase()}${PHRASES[key].slice(1)}`, how, turning(d, key)];
@@ -583,14 +590,22 @@ function paintSteps() {
 let bend = Infinity; // secondes avant le prochain virage
 // Vrai si un son en plus gênerait : virage proche, voix du GPS, alerte rouge ou danger, appel à l'aide.
 function roadBusy() { return bend < 15 || performance.now() < red || IMPORTANT.includes(alerts.now?.type) || !!state?.members.some(p => p.sos) || speechSynthesis.speaking || aloud?.until > sound?.currentTime; }
+let departed = false, parkedAt = 0; // reparti du but ; heure d'arrivée
+function moveOn(s) {
+  departed = true; const next = onward?.code === s.code && able(s) && onward.dest;
+  say('Trajet terminé', 'info', s.dest.name, '');
+  if (next) act(`Repartir vers ${next.name}`, () => $('onward').click()); else if (able(s)) act('Retirer pour tous', () => post({ t: 'dest' }));
+  act('Y retourner', () => { there = departed = false; stray.clear(); drift.clear(); });
+}
 // Nouveau tracé du groupe. L'ancien sert encore à ceux qui sont derrière le chef, et à ne pas les croire perdus.
 function newPath(r) {
-  const old = path, me = myself(); path = r ? way(r) : null; drift.clear(); joins = null; queued = 0;
+  const old = path, me = myself(); path = r ? way(r) : null; if (path && departed) there = departed = false; /* la même destination choisie à nouveau */ drift.clear(); joins = null; queued = 0; if (path && me?.lat != null && remaining(path, me).off < 60) stray.served(state?.members.length === 1);
   before = path && old && metres(old.pts.at(-1), path.pts.at(-1)) < 400 ? old : null;
   if (own?.goal && (!before || remaining(path, me ?? own.pts[0]).off < 60)) own = null; // autre destination, ou déjà sur le nouveau tracé
   if (!own && !demo && before && state?.lead !== state?.me && keeps(before, path, me)) { own = before; own.goal = true; }
   map.route((own ?? path)?.line); if (state) { paint(); cars(state); }
   if (path && before && !demo && (Date.now() - fixing < 60_000 || (!own && state && state.lead !== state.me))) recalculated(); fixing = 0;
+  if (path?.secours && !old?.secours) say('Itinéraire de secours', 'info', 'suis la ligne sur la carte, les virages reviennent bientôt', 'Itinéraire de secours. Suis la ligne sur la carte.');
 }
 // Le nouveau tracé est là : un petit son à lui, même quand la voix ne garde que l'important.
 let fixing = 0;
@@ -598,8 +613,8 @@ function recalculated(spoken = '') { tune = 'recalcul'; say('Itinéraire recalcu
 // Suiveur sorti de tous les tracés : son propre itinéraire vers la même destination, sans rien demander au chef.
 function goalRoute(r) {
   if (!r || (own && !own.goal) || !path || !state?.dest || there || metres(state.dest, { lon: r.line.at(-1)[0], lat: r.line.at(-1)[1] }) > 3000) return;
-  const me = myself(); if (me?.lat != null && [path, own].some(w => w && remaining(w, me).off < 60 && !against(w, me))) return; // revenu entre-temps
-  own = way(r); own.goal = true; map.route(own.line); recalculated(drift.n < 2 ? PHRASES.detour : '');
+  const me = myself(); if (me?.lat != null && [path, own?.secours && !r.secours ? null : own].some(w => w && remaining(w, me).off < 60 && !against(w, me))) return; // revenu entre-temps
+  const same = own?.secours && !r.secours; own = way(r); own.goal = true; own.since = Date.now(); if (me?.lat != null && remaining(own, me).off < 60) drift.served(true); map.route(own.line); if (!same) recalculated(drift.n < 2 ? PHRASES.detour : '');
 }
 const drift = new Stray(3000); // un peu plus patient que le chef : s'il a pris la même route, son nouveau tracé suffit
 let joins = null; // endroit où ma route à moi a commencé à se confondre avec celle du groupe
@@ -612,6 +627,7 @@ function roam(me) {
     else if (!on || (me.speed > 3 && !abreast(path, me))) joins = null;
     else if (me.speed > 3) { joins ??= { lat: me.lat, lon: me.lon }; if (metres(joins, me) > 200) letGo(); }
   }
+  if (own?.secours && Date.now() - own.since > 60_000) { own.since = Date.now(); link.send({ t: 'rejoin', to: 'dest' }); } // tracé sans virages : on redemande le vrai
   if (Date.now() > queued && drift.step([path, own].filter(Boolean), me, Date.now(), { goal: goalGap(me), alone: true }) && !link.send({ t: 'rejoin', to: 'dest' })) drift.undo();
 }
 // Sans réseau et loin du tracé, aucun virage à donner : on dit où est la route, sans donner d'ordre.
@@ -884,7 +900,7 @@ function speech(text, important, parts) {
     const v = load('voix', 'tout');
     if (pending && !important) return; // rien ne couvre la réponse à la question d'aide
     if (!text || v === 'muet' || (v !== 'tout' && !important) || (v === 'alertes' && important === 'turn')) return;
-    if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return; } // un rappel lointain peut attendre, pas le virage lui-même
+    if (important === 'turn' && (talkers.length || (aloud && sound && aloud.until - sound.currentTime > 2.5))) { if (parts) return false; } // un rappel lointain peut attendre, pas le virage lui-même
     const first = important && performance.now() - lastWord > 5000; // jamais par-dessus un appel à l'aide
     const keys = parts ?? (Object.values(PHRASES).includes(text) ? [Object.keys(PHRASES).find(k => PHRASES[k] === text)] : script(text));
     const phone = speechSynthesis.speaking || speechSynthesis.pending; clearTimeout(queuedVoice);
@@ -1270,7 +1286,7 @@ let earsTimer, pending = null, chosen = -1e9; // chosen : destination déjà ann
 const hideEars = () => { clearTimeout(earsTimer); $('ears').hidden = true; };
 function showEars(title, text, ms) { write($('ears').firstChild, title); write($('ears').children[1], text); $('ears').hidden = false; clearTimeout(earsTimer); if (ms) earsTimer = setTimeout(hideEars, ms); }
 /* Arrêt voté : le chef choisit parmi trois endroits. La destination d'avant attend, et revient d'un appui. */
-let halt = null, onward = kept('suite'); // halt : { k, list } affiché ; onward : { code, stop, dest }
+let halt = null, onward = kept('suite'), onwardAt = -1e9; // onwardAt : choix à l'instant, le serveur n'a pas encore répondu. halt : { k, list } affiché ; onward : { code, stop, dest }
 async function offer(k) {
   const mine = halt = { k, list: null }; refresh();
   const end = () => { if (halt === mine) { halt = null; refresh(); } }; setTimeout(end, 90_000);
@@ -1283,12 +1299,13 @@ function paintHalt(s, me, hidden) {
   if (on && $('halt').of !== halt.list) { $('halt').of = halt.list;
     write($('halt').firstElementChild, `Arrêt ${STOPS[halt.k]} : où ?`); write($('halt').children[1], halt.list ? '' : 'Je cherche sur ta route…');
     $('haltList').replaceChildren(...(halt.list ?? []).map(a => { const b = button([el('b', '', a.name), el('span', '', [haltLabel(a), a.where].filter(Boolean).join(' · '))], () => {
-      const was = s.dest && !s.dest.libre && state?.dest; halt = null; if (!travel({ name: a.name, where: a.where, lat: a.lat, lon: a.lon })) return refresh();
-      onward = was ? { code: state.code, stop: { lat: a.lat, lon: a.lon }, dest: { name: was.name, lat: was.lat, lon: was.lon } } : null; store('suite', JSON.stringify(onward));
+      // Deux arrêts de suite : le but d'avant est déjà un arrêt, la vraie destination est celle qui attend.
+      const was = onward?.code === state?.code && state?.dest && metres(state.dest, onward.stop) < 30 ? onward.dest : s.dest && !s.dest.libre && state?.dest; halt = null; if (!travel({ name: a.name, where: a.where, lat: a.lat, lon: a.lon })) return refresh();
+      onward = was ? { code: state.code, stop: { lat: a.lat, lon: a.lon }, dest: { name: was.name, lat: was.lat, lon: was.lon } } : null; onwardAt = performance.now(); store('suite', JSON.stringify(onward));
     }, 'place-go'); return b; }));
   }
   // Une autre destination choisie entre-temps : il n'y a plus rien à reprendre.
-  if (onward && (onward.code !== s.code || (s.dest && metres(s.dest, onward.stop) > 30 && metres(s.dest, onward.dest) > 30))) { onward = null; store('suite', ''); }
+  if (onward && performance.now() - onwardAt > 6000 && (onward.code !== s.code || (s.dest && metres(s.dest, onward.stop) > 30 && metres(s.dest, onward.dest) > 30))) { onward = null; store('suite', ''); }
   const go = onward && able(s) && (!s.dest || metres(s.dest, onward.stop) < 30) && ((there && s.dest) || (me?.lat != null && metres(me, onward.stop) < 300)); $('onward').hidden = !go;
   if (go) write($('onward').lastElementChild, `Repartir vers ${onward.dest.name}`);
 }

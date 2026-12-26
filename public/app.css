@@ -712,3 +712,8 @@ html{touch-action:pan-x pan-y}
 #welcome img{width:min(240px,70%);height:auto;justify-self:center;align-self:center}#welcome h2,#welcome p{text-align:center}
 #howIos svg{display:inline;width:1.35em;height:1.35em;vertical-align:-.3em;fill:none;stroke:#4fe3f2;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#howOut{display:grid;gap:12px}#howOut p{margin:0}#howOut[hidden]{display:none}
 #credit[hidden]{display:none}#sources{text-align:center}#sources:empty{display:none}#sources a{color:inherit;display:inline-block;padding:4px 0}
+/* fait1 : quelle voie prendre, sous le virage */
+#lanes{grid-column:1/-1;display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid #ffffff2e}#lanes[hidden],.mini #lanes{display:none}
+#lanes .i{width:26px;height:26px;stroke-width:2.4;opacity:.38;color:inherit}#lanes .i.ok{opacity:1;color:#ffc94d;stroke-width:3.4}
+#map.day~header #lanes{border-color:#0d102226}#map.day~header #lanes .i.ok{color:#1d3aa8}
+@media(orientation:landscape) and (max-height:520px){#lanes{margin-top:3px;padding-top:3px}#lanes .i{width:22px;height:22px}}
