@@ -30,6 +30,9 @@ test('carte au repos : aucune image à l’arrêt, et la caméra repart quand il
     const n = await p.evaluate(() => { window.move(2.00002, 48.00002, .4); return window.n; }); await p.waitForTimeout(1300); assert.equal(await p.evaluate(() => window.n), n, 'tremblement');
     const me = [...[...s.groups.values()][0].members.values()][0]; assert.equal(me.pos.lat, 48.00002);
     await rouses('départ', () => window.move(2.001, 48.001, 6, 90)); await near(2.001, 48.001); assert.ok(Math.abs((await pan()).r - 90) < 1);
+    // Au-dessus de 70 km/h les immeubles s'effacent ; ils ne reviennent que sous 60, pour ne pas clignoter.
+    for (const [v, seen] of [[14, 'visible'], [22, 'none'], [18, 'none'], [16, 'visible']]) { await p.evaluate(v => window.move(2.001, 48.001, v, 90), v); await p.waitForFunction(seen => window.m.map.getLayoutProperty('blocks', 'visibility') === seen, seen, { timeout: 5000 }).catch(() => assert.fail(`immeubles à ${v} m/s`)); }
+    await p.evaluate(() => window.move(2.001, 48.001, 0)); await calm('après la vitesse');
     await rouses('petit pas de plus de 5 m', () => window.move(2.0011, 48.001, 1)); await near(2.0011, 48.001);
     await rouses('zoom', () => document.getElementById('zin').click()); const z = (await pan()).z; assert.ok(z > 15.5);
     await rouses('à plat', () => { window.m.tune({ ...window.m.prefs, flat: true }); }); assert.equal((await pan()).pitch, 0);

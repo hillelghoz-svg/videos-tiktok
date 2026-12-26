@@ -7,7 +7,7 @@ import { qr } from './qr.js';
 import { Live, kept, pledge, since } from './live.js';
 import { mine as myCall, spotOf, aged, lasting, openUrgence, OLD } from './urgence.js';
 import { Demo, SPEEDUP } from './demo.js';
-import { CarMap, sun, light } from './map.js';
+import { CarMap, sun, light, lib } from './map.js';
 import { Talk } from './talk.js';
 import { chosen as ownMic, tryMic } from './micro.js';
 import { Gate, pack, open as unfold } from './salon.js';
@@ -86,7 +86,9 @@ garage({
   save() { store('modele', mine.model); store('peinture', mine.paint ?? ''); store('vehicule', mine.car); if (link) { const { car, model, paint } = mine; Object.assign(link.hello, { car, model, paint }); link.keep(); link.send({ t: 'face', key: S.key ?? undefined, car, model, paint }); if (state) refresh(); } },
 });
 const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE);
-$('code').addEventListener('input', () => { $('code').value = clean($('code').value); });
+// Lien entier collé, ou message avec le lien dedans : on n'en garde que le code.
+const codeIn = t => /#([a-z0-9]{8})(?![a-z0-9])/i.exec(t)?.[1] ?? (/[/:]/.test(t) ? '' : t);
+$('code').addEventListener('input', () => { const t = $('code').value; $('code').value = clean(codeIn(t)); if (t.length > 20) $('err').textContent = $('code').value ? '' : 'Je ne trouve pas de code dans ce que tu as collé.'; });
 // Lien d'ami (#a=CODE) : il n'interrompt rien. La demande attend que l'application soit prête, et rien ne part sans un appui.
 let palWait = 0;
 function takePal() {
@@ -262,9 +264,11 @@ async function enter(what, simulate) {
   solo = false; $('rejoin').hidden = true; if (!simulate && server) attach();
   go(what, code, { name: name || 'Toi', ...mine, skin: S.me.skin, ...(!simulate && S.key && { key: S.key }) }, what === 'join' ? tokenOf(code) : null, simulate || !server); // même groupe : on reprend sa place au lieu d'y entrer en double
 }
+let opening = null;
 async function go(what, code, who, token, simulate = false) {
   if (link) return;
   if (!simulate && !agreed()) { if (!await consent()) { if (!link) { solo = false; starting = null; $('home').classList.remove('boot'); settle(); } return; } if (link) return; }
+  if (!window.maplibregl) { const mine = opening = {}; try { await lib(); } catch { if (opening === mine && !link) { solo = false; starting = null; $('home').classList.remove('boot'); settle(); $('err').textContent = 'La carte ne s’est pas chargée. Vérifie ta connexion et réessaie.'; } return; } if (link || opening !== mine) return; } // deux demandes pendant l'attente : la dernière gagne
   demo = simulate;
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
   const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { roll(p); here = { ...p, at: Date.now() }; if (state) refresh(); else map?.update([{ id: 'moi', name: 'Toi', mine: true, ...mine, color: COLORS[mine.color], ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); if (ok) offRoad = ''; warn('net', ok ? '' : offRoad ? offRoad : !here || !state ? 'Connexion perdue. Nouvel essai en cours…' : netText()); if (!ok) { if (hail) hail.lost = true; endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, no, rough, off) => { if (guessing && !no && !off && !(here && Date.now() - here.at < 4000)) return; if (ok) unseen = false; denied = !ok && !!no; placeAnswer(ok); warn('gps', ok || (no && unseen) ? '' : off ? 'La localisation du téléphone est éteinte. Allume-la dans ses réglages.' : no ? (solo ? 'Position refusée' : 'Le groupe ne te voit pas') : rough > 1000 ? 'Position trop vague. Active la position exacte.' : rough ? 'Signal GPS trop faible pour te situer.' : 'Signal GPS introuvable pour le moment.'); } };
@@ -1762,3 +1766,4 @@ $('share').addEventListener('click', async () => {
   const a = el('a'); a.href = $('poster').src; a.download = posterName(); a.click(); done('Enregistrée');
 });
 twice($('erase'), 'Appuie encore pour supprimer', () => { forget(shown.id); $('recap').close(); countTrips(); if ($('trips').open) listTrips(); });
+dispatchEvent(new Event('parti')); // toujours en dernier : vieux.js sait que tout a démarré

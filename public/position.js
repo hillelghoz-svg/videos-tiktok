@@ -1,4 +1,5 @@
 import { natif, dire } from './natif.js';
+import { inside, outside } from './install.js';
 // Position refusée : dire où l'autoriser, selon le téléphone, et permettre de rester sans être vu (passager).
 const $ = id => document.getElementById(id);
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -15,13 +16,14 @@ const TITLE = $('placeT').textContent, ALONE = $('place').querySelector('p.note:
 export function micHelp(retry) {
   placeHelp({ retry: () => { $('place').close(); retry(); }, skip: () => {} }); mic = true;
   $('placeT').textContent = 'Autoriser le micro'; $('placeSkip').hidden = ALONE.hidden = true;
-  const steps = ios ? ['Ouvre les <b>Réglages</b> de l’iPhone, puis ton navigateur (<b>Apps</b>, <b>Safari</b>).', 'Touche <b>Microphone</b>, puis <b>Autoriser</b> ou <b>Demander</b>.', 'Reviens ici et touche <b>Réessayer</b>.'] : (natif ? ['Touche <b>Ouvrir les réglages</b>, puis <b>Autorisations</b>.', 'Touche <b>Micro</b>, puis <b>Autoriser</b>.', 'Reviens ici et touche <b>Réessayer</b>.'] : STEPS[app() ? 'app' : 'web']).filter(t => !/localisation/.test(t)).map(t => t.replace('<b>Position</b>', '<b>Microphone</b>'));
+  if (inside) return; const steps = ios ? ['Ouvre les <b>Réglages</b> de l’iPhone, puis ton navigateur (<b>Apps</b>, <b>Safari</b>).', 'Touche <b>Microphone</b>, puis <b>Autoriser</b> ou <b>Demander</b>.', 'Reviens ici et touche <b>Réessayer</b>.'] : (natif ? ['Touche <b>Ouvrir les réglages</b>, puis <b>Autorisations</b>.', 'Touche <b>Micro</b>, puis <b>Autoriser</b>.', 'Reviens ici et touche <b>Réessayer</b>.'] : STEPS[app() ? 'app' : 'web']).filter(t => !/localisation/.test(t)).map(t => t.replace('<b>Position</b>', '<b>Microphone</b>'));
   $('placeSteps').replaceChildren(...steps.map(item));
 }
 const item = t => { const li = document.createElement('li'); li.innerHTML = t; return li; };
 export function placeHelp(h) {
   mic = false; $('placeT').textContent = TITLE; $('placeSkip').hidden = ALONE.hidden = false;
   hooks = h; $('placeSteps').replaceChildren(...STEPS[natif ? 'natif' : ios ? 'ios' : app() ? 'app' : 'web'].map(item));
+  if (inside) { $('placeSteps').replaceChildren(); outside($('place')); $('placeSteps').after($('ailleurs')); } // TikTok, Instagram… : ces réglages n'y existent pas
   $('placeNote').textContent = ''; if (!$('place').open) $('place').showModal();
 }
 // Réponse du téléphone après « Réessayer ».

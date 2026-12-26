@@ -43,7 +43,7 @@
     <button id="create" class="main" type="button">Créer un groupe</button>
     <div class="join">
       <label for="code" class="sr">Code du groupe</label>
-      <input id="code" maxlength="9" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
+      <input id="code" maxlength="400" placeholder="Code reçu" autocapitalize="characters" spellcheck="false">
       <button id="join" type="submit">Rejoindre</button>
     </div>
     <p id="err" role="alert"></p>
@@ -316,6 +316,7 @@
 <dialog id="how" aria-labelledby="howT">
   <div class="top"><h2 id="howT">Installer l'application</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="howOut" hidden><p>Cette page est ouverte dans une autre application, qui ne sait pas installer. Copie l’adresse, ouvre <b>Safari</b> et colle-la.</p><button id="howCopy" class="main" type="button">Copier l’adresse</button><p>Ensuite, dans Safari :</p></div>
+  <div id="howKey" hidden><p>Tu as déjà un compte ici, et l’appli de l’écran d’accueil ne le verra pas. Copie d’abord ta clé secrète. Dans l’appli, colle-la dans <b>Menu</b>, <b>Mon profil</b>, <b>Changer de téléphone</b>.</p><button id="howKeyCopy" type="button">Copier ma clé secrète</button></div>
   <ol id="howIos"><li><span>Touche <b>Partager</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H6v12h12V9h-2M12 15V3M8.5 6.5 12 3l3.5 3.5"/></svg> Tu ne le vois pas ? Touche d’abord les <b>trois points</b>, en bas à droite.</span></li><li><span>Fais défiler et choisis <b>Sur l’écran d’accueil</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg></span></li><li><span>Touche <b>Ajouter</b>, puis ouvre Rallypote avec sa <b>nouvelle icône</b>.</span></li></ol>
   <ol id="howOther"><li>Si tu vois une <b>croix</b> en haut à gauche, touche les <b>trois points</b>, puis <b>Ouvrir dans le navigateur</b> (ou <b>dans Chrome</b>).</li><li>Touche ensuite le menu du navigateur : <b>trois points</b> ou <b>trois traits</b>.</li><li>Choisis <b>Ajouter à l'écran d'accueil</b>, puis <b>Installer</b>.</li></ol>
   <p class="note">Une icône apparaît avec tes autres applications. Elle s'ouvre en plein écran.</p>
@@ -443,7 +444,6 @@
 </dialog>
 
 <script src="vieux.js"></script>
-<script src="vendor/maplibre-gl.js" defer></script>
-<script src="app.js" type="module"></script>
+<script id="app" src="app.js" type="module"></script>
 </body>
 </html>

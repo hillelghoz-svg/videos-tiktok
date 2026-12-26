@@ -13,7 +13,7 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `public/outing.js` : sorties prévues (table `outings`). Le lien `#s=…` vaut invitation ; prénoms visibles après avoir répondu, code du convoi donné aux participants à partir de trois heures avant. Tout est effacé deux jours après.
 - `public/faces.js`, `public/icons.js`, `public/img/` : personnages, véhicules et décor en 3D, images originales fabriquées par `tools/images.py` avec FLUX.2 klein 4B (Black Forest Labs, Apache 2.0). Aucun vrai visage, aucune marque. Pictogrammes : Lucide (ISC). Si une image change, augmenter son `?v=`. `public/social.js` : profil, amis, messages, classement.
 - `geo.js` : recherche d'adresses (Géoplateforme de l'IGN pour la France et les propositions pendant la frappe, Photon pour les magasins et enseignes, Nominatim pour le reste du monde, seulement après « Chercher » ; `enseignes.js` comprend « noroto » ou « macdo ») et itinéraire (OSRM). Ce sont des serveurs publics : pour beaucoup d'utilisateurs, régler `GEOPF_URL`, `PHOTON_URL`, `NOMINATIM_URL` et `OSRM_URL` vers d'autres.
-- `public/voice.js`, `public/voix/` : voix de synthèse enregistrées à l'avance avec VoxCPM2 (OpenBMB, licence Apache-2.0) par `tools/voix.py`, à relancer si `PHRASES` ou `NAMES` changent (et augmenter le `?v=`).
+- `public/voice.js`, `public/voix/` : voix de synthèse enregistrées à l'avance avec VoxCPM2 (OpenBMB, licence Apache-2.0) par `tools/voix.py`, à relancer si `PHRASES` ou `NAMES` changent (et augmenter le `?v=`). Trois paquets par voix, rangés par `tools/voix-paquets.mjs` : « noyau » (guidage, 2,5 Mo, chargé en roulant vers une destination), « groupe » (0,3 Mo, dès qu'on est deux), « reste » (jamais d'un bloc : `voix.js` en sert un morceau à la fois).
 - `public/assistant.js` : copilote vocal. Il écoute dès l'ouverture d'un convoi et ne réagit qu'au mot « copilote » (réglable dans le Menu). Le navigateur transforme la voix en texte, puis une liste de règles reconnaît la demande.
 - `ia.js` : ce que la liste ne connaît pas part vers une IA, si `IA_CLE` est réglée. Une clé « gsk_… » utilise Groq (offre gratuite), une autre Mistral (payant à l’usage) (`IA_URL`, `IA_MODELE` pour un autre service compatible « chat/completions »). Envoyé : la question, les trois derniers échanges, l'heure, la destination, la distance restante et la taille du groupe. Jamais la position exacte ni les prénoms du groupe. Les réponses passent par un filtre : seules des actions connues sont exécutées.
 - `billet.js` : billet signé gardé par chaque téléphone, pour retrouver son groupe quand le serveur redémarre.
@@ -51,6 +51,8 @@ Les kilomètres sont comptés par le serveur : au plus 162 km/h et 500 km par jo
 `render.yaml` crée aussi la base Postgres gratuite. Render l'efface 30 jours après sa création si elle n'est pas passée en formule payante.
 
 ## Mise en ligne et retour en arrière
+
+L'offre gratuite donne 5 Go de trafic sortant par mois, puis tout le site est coupé jusqu'au mois suivant. Le serveur compte ses octets (table `meter`, relue au démarrage) : passé 70 %, il refuse les voix et l'application Android, et la voix du téléphone prend le relais. `QUOTA_GO` change le plafond si la formule change. `/moderation` montre le total. MapLibre est compressé d'avance (`public/vendor/maplibre-gl.js.br`) : à refaire si on change `maplibre-gl.js`, un essai le vérifie.
 
 Rien ne part tout seul : `autoDeployTrigger: off`. Lancer `npm test`, pousser, puis déployer à la main depuis Render.
 

@@ -4,6 +4,10 @@ import { icon } from './icons.js';
 import { onMap } from './garage.js';
 import { metres } from './logic.js';
 // Carte : fond, voitures, caméra.
+// MapLibre (225 Ko) n'est demandé qu'au moment d'ouvrir une carte : l'accueil n'attend plus, et qui ne fait que passer ne le télécharge pas. Trois essais.
+const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; s.src = src; document.head.append(s); });
+let got = null;
+export const lib = () => got ??= (async () => { for (let i = 0; !window.maplibregl; i++) try { await script('vendor/maplibre-gl.js'); } catch (e) { if (i > 1) { got = null; throw e; } await new Promise(r => setTimeout(r, 1500)); } dispatchEvent(new Event('carte')); })();
 const ROAD = { 3: ['#e8a552', 3], 2: ['#6f7ba8', 2.4], 1: ['#515c86', 1.7], 0: ['#3b4468', 1.1] };
 const width = (w, k = 1) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, w * .5 * k, 14, w * 1.7 * k, 17, w * 7 * k];
 const PLACES = [['Nice', 7.2684, 43.7009], ['Villefranche-sur-Mer', 7.3085, 43.7062], ['Saint-Jean-Cap-Ferrat', 7.3327, 43.69], ['Beaulieu-sur-Mer', 7.3315, 43.7098], ['Èze', 7.3621, 43.7289], ['La Turbie', 7.4011, 43.7453], ["Cap-d'Ail", 7.3969, 43.7255], ['Monaco', 7.4246, 43.7385], ['La Trinité', 7.3134, 43.7431]];
@@ -89,7 +93,7 @@ export class CarMap {
     // Adresse des tuiles demandée une seule fois par MapLibre : un raté au départ laissait le fond vide pour tout le trajet.
     if (!demo) this.wake = setInterval(() => { const o = this.map.getSource('o'); this.bare = !!o && !o.tiles; if (o?.tiles) clearInterval(this.wake); else o?.setUrl('https://tiles.openfreemap.org/planet'); }, 10_000);
     if (demo) for (const [n, x, y] of PLACES) { const el = document.createElement('div'); el.className = 'place'; el.textContent = n; new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(this.map); el.setAttribute('aria-hidden', 'true'); }
-    this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); if (mini) this.bare2(true); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
+    this.map.on('style.load', () => { this.ready = true; this.paint(); this.relief(); if (this.fast) this.blocks(); if (mini) this.bare2(true); for (const k in this.data) this.map.getSource(k).setData(this.data[k]); });
     // Dès que l'utilisateur bouge la carte, on arrête de la recentrer.
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) this.map.on(ev, e => { if (e.originalEvent) { this.mode = 'free'; onFree(); } });
     // La caméra se pose un instant dès qu'on touche la carte, sinon elle annule le geste.
@@ -108,6 +112,9 @@ export class CarMap {
   pitch() { return this.prefs.flat ? 0 : 54; }
   relief() { if (this.map.getLayer('blocks')) this.map.setPaintProperty('blocks', 'fill-extrusion-height', this.prefs.flat ? 0 : TALL); }
   tune(prefs) { this.prefs = prefs; this.relief(); this.show('me'); }
+  // Les immeubles en relief coûtent presque la moitié du dessin. Au-dessus de 70 km/h, ils défilent sans aider : on les retire, et ils reviennent sous 60.
+  rush(speed) { const fast = speed > (this.fast ? 16.7 : 19.5); if (fast !== !!this.fast) { this.fast = fast; this.blocks(); } }
+  blocks() { if (this.map.getLayer('blocks')) this.map.setLayoutProperty('blocks', 'visibility', this.fast || this.little ? 'none' : 'visible'); }
   theme(l) { if (l !== this.light) { this.light = l; this.paint(); } }
   paint() {
     const L = LIGHTS[this.light], [sky, horizon, fog] = L.sky, set = (id, k, c) => { if (this.map.getLayer(id)) this.map.setPaintProperty(id, k, c); };
@@ -221,7 +228,7 @@ export class CarMap {
       c.lat += (to.lat - c.lat) * (jump ? 1 : k); c.lon += (to.lon - c.lon) * (jump ? 1 : k);
       if (c.to.heading != null) c.h += turn(c.h, c.to.heading) * k * .6;
       if (Math.abs(c.lat - (c.at?.[1] ?? 99)) + Math.abs(c.lon - (c.at?.[0] ?? 999)) > 1e-7) c.m.setLngLat(c.at = [c.lon, c.lat]);
-      if (c.mine) { this.pose(c); me = c; } else this.mate(c);
+      if (c.mine) { this.pose(c); me = c; this.rush(c.to.speed ?? 0); } else this.mate(c);
     }
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
@@ -251,7 +258,7 @@ export class CarMap {
     this.shoot({ center: [me.lon, me.lat], zoom: this.tiny, bearing: this.prefs.north ? 0 : me.h, pitch: 0, padding: { top: Math.max(0, h - 2 * low), bottom: 0, left: 0, right: 0 } });
   }
   // Petite carte : ni immeubles ni noms de rue, illisibles à cette taille.
-  bare2(on) { for (const id of ['blocks', 'names', 'places']) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'); if (this.map.getLayer('blocks')) this.relief(); this.tiny = undefined; }
+  bare2(on) { this.little = on; this.blocks(); for (const id of ['names', 'places']) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'); if (this.map.getLayer('blocks')) this.relief(); this.tiny = undefined; }
   show(mode) {
     this.mode = mode; this.zoom = null; this.next = 0; this.framed = null; this.hold = 0; this.map.stop();
   }

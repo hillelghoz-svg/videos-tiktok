@@ -19,4 +19,4 @@ for i,n in enumerate(ORDRE):
     f=f'g/{n}-b14-{p}.png'
     if not os.path.exists(f): print('manque',f); continue
     im=Image.open(f).crop((59, 27, 786, 486)).convert('RGBa').resize((168,106),Image.LANCZOS).convert('RGBA'); o.paste(im,(i*168,q*106))
-if '-' not in ORDRE: o.save(D+'vignettes.webp',quality=82,alpha_quality=80,method=6); print('vignettes',os.path.getsize(D+'vignettes.webp')//1024)
+if '-' not in ORDRE: o.save(D+'vignettes.webp',quality=82,alpha_quality=80,method=6); [o.crop((i*168,0,i*168+168,212)).save(D+m+'-p.webp',quality=82,alpha_quality=80,method=6) for i,m in enumerate(ORDRE)]; print('vignettes',os.path.getsize(D+'vignettes.webp')//1024)
