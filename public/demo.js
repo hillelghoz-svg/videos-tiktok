@@ -90,6 +90,7 @@ export class Demo {
     else if (m.t === 'clear') this.hazards = this.hazards.filter(h => h.id !== m.id);
     else if (m.t === 'vote') this.poll('moi', m.k);
     else if (m.t === 'ballot' && this.vote) { for (const k of ['yes', 'no']) this.vote[k] = this.vote[k].filter(i => i !== me.id); this.vote[m.yes ? 'yes' : 'no'].push(me.id); this.count(); }
+    else if (m.t === 'tirage') { const l = this.cars.filter(c => c.from <= this.t); this.on.event({ t: 'tirage', k: m.k, id: l[Math.random() * l.length | 0].id, by: 'moi' }); }
     else if (m.t === 'talk') { this.on.event({ t: 'talk', on: m.on ? [['moi', 0]] : [] }); if (!m.on) this.soon(1.200, () => this.on.event({ t: 'demoReply', id: 'lea' })); }
     return true;
   }

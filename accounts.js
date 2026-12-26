@@ -23,7 +23,7 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
       }
       if (tooMany('@' + who, 240)) return json(429, { why: 'slow' });
       if (m !== 'GET' || path === '/api/talk') { stale(); res.on('finish', stale); }
-      if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 10) || tooMany('=j' + who, 100, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
+      if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 30) || tooMany('=j' + who, 400, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
       // Une invitation se lit avec son seul lien, sans créer de compte.
       const key = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
       if (path === '/api/outing' && m === 'GET') { const me = key && (await s.who(key))?.id, o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), me); return o ? json(200, view(o, me)) : json(404, { why: 'sortie' }); }

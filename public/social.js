@@ -248,8 +248,20 @@ $('older').addEventListener('click', async e => {
   try { const l = await ask(`talk?with=${encodeURIComponent(c.code)}&before=${top + 1}`); if (c !== chat) return; const from = box.scrollHeight - box.scrollTop; for (const n of l) if (!c.ids.has(n.id)) { c.ids.add(n.id); line(n, true); } box.scrollTop = box.scrollHeight - from; b.hidden = l.length < 100; } catch (x) { if (c === chat) note('chatNote', FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
 });
 export function groupLine(m, mine) { const n = { ...m, mine }; S.group = [...S.group.slice(-49), n]; const seen = $('chatbox').open && chat?.group; if (seen) line(n); else if (!mine) { S.groupFresh++; badge(); } return seen; }
-export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
+export function groupReset(list = [], me) { const had = new Set(S.group.map(n => n.id)), fresh = list.filter(n => !had.has(n.id)); S.group = list.map(n => ({ ...n, mine: n.by === me })); if (!list.length) { unsure.clear(); drafts.delete('groupe'); } for (const n of fresh) if (n.by === me) for (const [k, t] of unsure) if (t === n.text) sentToGroup(k); if (!list.length) S.groupFresh = 0; if ($('chatbox').open && chat?.group) { if (list.length) fresh.forEach(n => line({ ...n, mine: n.by === me })); else $('chatbox').close(); } else S.groupFresh += list.length ? fresh.filter(n => n.by !== me).length : 0; badge(); }
 
+// Un message du groupe n'est parti que si le serveur l'a dit. Sinon le texte revient dans le champ ; renvoyé tel quel, il garde son numéro et n'arrive pas deux fois.
+const unsure = new Map(); // numéro -> texte
+function toGroup(t) {
+  const n = [...unsure].find(([, x]) => x === t)?.[0] ?? crypto.randomUUID().slice(0, 18); unsure.set(n, t); note('chatNote');
+  if (hooks.group(t, n, a => { if (a && !a.no) return sentToGroup(n); if (unsure.has(n)) giveBack(t, a ? 'Pas parti : douze messages par minute au plus.' : 'Pas confirmé. Appuie encore sur Envoyer.'); })) return;
+  unsure.delete(n); giveBack(t, 'Pas de réseau, rien n’est parti.');
+}
+function giveBack(t, why) {
+  const box = $('text'); if (!chat?.group) { if (!drafts.get('groupe')) drafts.set('groupe', t); return void hooks.unsent?.(); }
+  if (!box.value.trim() || box.value.trim() === t) { box.value = t; note('chatNote', why); } else note('chatNote', `${why.split(/[.:]/)[0].trim()} : « ${t.length > 60 ? t.slice(0, 60) + '…' : t} »`); // elle écrit déjà autre chose
+}
+function sentToGroup(n) { const t = unsure.get(n); if (t == null) return; unsure.delete(n); if (drafts.get('groupe') === t) drafts.delete('groupe'); if (chat?.group && $('text').value.trim() === t) { $('text').value = ''; note('chatNote'); } }
 export function groupForget(ids) { S.group = S.group.filter(n => !ids.has(n.by)); if (chat?.group) for (const li of [...$('lines').children]) if (ids.has(li.dataset.by)) li.remove(); }
 // Le garage de ce compte. Sans réponse du serveur, on garde ce qu'on savait.
 export async function saveCar(car) { if (simulated || !S.key) return; await ensure(); S.account = (await call('me', { car })).me; }
@@ -305,8 +317,8 @@ $('unfriend').addEventListener('click', async e => {
 });
 $('write').addEventListener('submit', async e => {
   e.preventDefault(); const t = $('text').value.trim(), c = chat; if (!t) return;
-  $('text').value = '';
-  if (c.group) { if (!hooks.group(t)) { $('text').value = t; note('chatNote', 'Pas de réseau, rien n’est parti.'); } return; }
+  $('text').value = ''; drafts.delete(c.code ?? 'groupe');
+  if (c.group) return toGroup(t);
   try { const n = await ask('talk', { with: c.code, text: t }); if (c === chat && !c.ids.has(n.id)) { c.ids.add(n.id); line(n); note('chatNote', ''); } } catch (x) { if (c === chat) { $('text').value = t; note('chatNote', x.why === 'friend' ? 'Vous n’êtes plus amis.' : FAIL[x.why] ?? 'Pas parti. Vérifie ta connexion.'); } }
 });
 $('chatbox').addEventListener('close', () => { chat = null; clearTimeout(poll); if ($('friends').open) paintFriends(); else refresh(); hub(true); });

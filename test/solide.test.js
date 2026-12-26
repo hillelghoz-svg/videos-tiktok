@@ -35,12 +35,12 @@ test('redémarrage : chef changé, réglages les plus récents, vieux billets sa
   await back(n, b, await slip(b)); await until(() => lead(c2) === 'Bob' && c2.full.limit === 5000);
   a2.send({ t: 'limit', limit: 500 }); c2.send({ t: 'ready' }); await new Promise(r => setTimeout(r, 60)); assert.equal(c2.full.limit, 5000);
 }));
-test('redémarrage : l’exclu ne retrouve que l’ancien code, seul', () => two(async (s, restart) => {
+test('redémarrage : l’exclu rouvre l’ancien code seul, et en ressort quand les autres reviennent', () => two(async (s, restart) => {
   const a = await phone(s, { t: 'create', name: 'Ana' }), b = await phone(s, { t: 'join', code: a.me.code, name: 'Bob' }), e = await phone(s, { t: 'join', code: a.me.code, name: 'Eve' }), te = await slip(e), code = a.me.code;
   a.send({ t: 'kick', id: e.me.id }); await until(() => e.closed === 4001); await until(() => b.full.code !== code && b.last('ticket').ticket && JSON.parse(Buffer.from(b.last('ticket').ticket.split('.')[0], 'base64url')).code === b.full.code);
   assert.equal((await phone(s, { t: 'join', code, token: e.me.token, ticket: te })).me.why, 'removed'); // sans redémarrage : refusé
   const n = await restart(), e2 = await phone(n, { t: 'join', code, token: e.me.token, ticket: te }), b2 = await back(n, b, await slip(b)); await until(() => e2.full && b2.full);
-  assert.equal(e2.full.members.length, 1); assert.deepEqual(b2.full.members.map(p => p.name), ['Bob']);
+  assert.equal(e2.full.members.length, 1); assert.deepEqual(b2.full.members.map(p => p.name), ['Bob']); await until(() => e2.closed === 4001); assert.equal(n.groups.size, 1);
 }));
 test('exclu après le redémarrage : ni son billet ni un faux jeton ne le ramènent ; les autres retardataires, si', () => two(async (s, restart) => {
   const a = await phone(s, { t: 'create', name: 'Ana' }), e = await phone(s, { t: 'join', code: a.me.code, name: 'Eve' }), z = await phone(s, { t: 'join', code: a.me.code, name: 'Zoé' }), ta = await slip(a), te = await slip(e), tz = await slip(z);
@@ -136,9 +136,9 @@ test('groupe plein : un nouveau prend la plus vieille absence, jamais un SOS', a
 test('trop de groupes : le plus ancien groupe vide laisse la place, et ses billets le recréent', async () => {
   const s = await startServer({ ...quiet, absentMs: 50, maxGroups: 2 });
   try {
-    const a = await phone(s, { t: 'create', name: 'Ana' }), a1 = await phone(s, { t: 'join', code: a.me.code, name: 'Max' }), b = await phone(s, { t: 'create', name: 'Bob' }), ta = await slip(a), t1 = await slip(a1); assert.equal((await phone(s, { t: 'create', name: 'C' })).me.why, 'full');
+    const a = await phone(s, { t: 'create', name: 'Ana' }), a1 = await phone(s, { t: 'join', code: a.me.code, name: 'Max' }), b = await phone(s, { t: 'create', name: 'Bob' }), ta = await slip(a), t1 = await slip(a1); assert.equal((await phone(s, { t: 'create', name: 'C' })).me.why, 'foule');
     a.ws.terminate(); a1.ws.terminate(); await new Promise(r => setTimeout(r, 100)); const c = await phone(s, { t: 'create', name: 'C' }); assert.equal(c.me.t, 'in'); assert.ok(!s.groups.has(a.me.code) && s.groups.has(b.me.code));
-    assert.equal((await phone(s, { t: 'join', code: a.me.code, token: a.me.token, ticket: ta })).me.why, 'code'); // aucun groupe vide
+    assert.equal((await phone(s, { t: 'join', code: a.me.code, token: a.me.token, ticket: ta })).me.why, 'foule'); // aucun groupe vide : sa place n’est pas perdue, il réessaie
     c.send({ t: 'leave' }); await until(() => s.groups.size === 1); const m = await back(s, a1, t1), a2 = await back(s, a, ta); assert.equal(a2.me.id, a.me.id); await until(() => lead(m) === 'Ana' && m.full.members.length === 2);
     a2.send({ t: 'leave' }); m.send({ t: 'leave' }); await until(() => s.groups.size === 1); assert.equal((await back(s, a, ta)).me.why, 'code'); // terminé pour de bon
   } finally { s.close(); }

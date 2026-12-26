@@ -717,3 +717,7 @@ html{touch-action:pan-x pan-y}
 #lanes .i{width:26px;height:26px;stroke-width:2.4;opacity:.38;color:inherit}#lanes .i.ok{opacity:1;color:#ffc94d;stroke-width:3.4}
 #map.day~header #lanes{border-color:#0d102226}#map.day~header #lanes .i.ok{color:#1d3aa8}
 @media(orientation:landscape) and (max-height:520px){#lanes{margin-top:3px;padding-top:3px}#lanes .i{width:22px;height:22px}}
+/* fait2 : tirage au sort */
+#lots[hidden]{display:none}#lots{display:grid;gap:10px}#lots h3{margin:0}#lotsKinds{grid-template-columns:repeat(3,minmax(0,1fr))}#lotsKinds button{min-height:92px;font-size:14px}#lotsKinds .ico{width:46px;height:46px}#lotsKinds .ico .i{width:23px;height:23px}#lotsKinds button:first-child .ico{background:#d94fb4}
+#drawnFace{display:grid;place-items:center;min-height:132px}#drawnFace .dot{width:104px;height:104px;font-size:44px}#drawnFace.won .dot{box-shadow:0 0 0 5px var(--sun)}#drawnSay{margin:0;text-align:center;font:700 24px/1.25 var(--num)}
+@media(orientation:landscape) and (max-height:520px){#drawnFace{min-height:84px}#drawnFace .dot{width:72px;height:72px}#drawn{gap:6px}}

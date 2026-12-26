@@ -22,7 +22,8 @@ run('départ volontaire annoncé aux autres, appel à l’aide compris', {}, asy
 });
 run('consignes : chef et bras droit seulement ; l’envoi est confirmé à son auteur', {}, async (s, join, a) => {
   const b = await join(a, 'Tom'); b.send({ t: 'say', k: 'arret' }); await calm(); assert.ok(!a.got.some(m => m.t === 'said'));
-  a.send({ t: 'say', k: 'arret' }); assert.equal((await b.has('said')).k, 'arret'); await a.has('sent', m => m.k === 'arret'); a.send({ t: 'say', k: 'repart' }); await calm(); assert.equal(b.got.filter(m => m.t === 'said').length, 1, 'une consigne par cinq secondes');
+  a.send({ t: 'say', k: 'arret' }); assert.equal((await b.has('said')).k, 'arret'); await a.has('sent', m => m.k === 'arret'); a.send({ t: 'say', k: 'arret', r: 1 }); assert.equal((await a.has('noted', m => m.r === 1)).no, 'vite'); assert.equal(b.got.filter(m => m.t === 'said').length, 1, 'la même consigne, une fois par cinq secondes');
+  a.send({ t: 'say', k: 'repart', r: 2 }); assert.ok(!(await a.has('noted', m => m.r === 2)).no); await b.has('said', m => m.k === 'repart');
   b.send({ t: 'say', k: 'attendez' }); await b.has('sent', m => m.k === 'attendez'); await a.has('said', m => m.k === 'attendez');
 });
 run('terminer pour tous : deux minutes, chacun peut refuser, puis tout s’arrête', { finishMs: 400 }, async (s, join, a) => {
