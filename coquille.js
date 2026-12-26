@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-const LINKS = { '.html': /<(?:script|link)\b[^>]*?(?:src|href)="([^":#]+\.(?:js|css))"/g, '.js': /(?:\bfrom|\bimport|\baddModule\()\s*\(?\s*'((?:\.{1,2}\/)?[\w./-]+\.m?js)'/g, '.css': /url\(['"]?([^'")?:]+\.woff2)['"]?\)/g };
+const LINKS = { '.html': /<(?:script|link)\b[^>]*?(?:src|href)="([^":#]+\.(?:js|css))"/g, '.js': /(?:\bfrom|\bimport|\b(?:addModule|script)\()\s*\(?\s*'((?:\.{1,2}\/)?[\w./-]+\.m?js)'/g, '.css': /url\(['"]?([^'")?:]+\.woff2)['"]?\)/g };
 export function shell(dir) {
   const read = new Map(); let last = null, at = 0;
   async function one(name) {

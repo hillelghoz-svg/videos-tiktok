@@ -10,7 +10,7 @@ function pic(src, keep = true) {
   p = new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode?.() ?? Promise.resolve()).then(() => ok(i), () => ok(i)); i.onerror = () => { pics.delete(src); no(new Error('image')); }; i.src = src; });
   if (keep) pics.set(src, p); return p;
 }
-const hex = i => PAINTS[i]?.[1] ?? PAINTS[0][1], SMALL = 176;
+const hex = i => PAINTS[i]?.[1] ?? PAINTS[0][1], SMALL = 176, SHEET = 'img/v/vignettes.webp?v=2', shelf = []; // shelf : cases du garage pas encore dessinées
 // Une case de la planche, peinte. `half` : décalage entre les deux moitiés.
 let spare = null;
 function paint(c, img, x, y, w, h, half, tint) {
@@ -21,9 +21,10 @@ function paint(c, img, x, y, w, h, half, tint) {
 }
 // Ce que montre quelqu'un : sa voiture du garage, sinon celle de son ancien choix (voiture, van, moto, scooter).
 export const shown = p => { const id = model(p.model)?.id ?? KINDS[p.car] ?? 'quartier'; return { id, paint: PAINTS[p.paint] ? p.paint : LOOK[id] }; };
-export function thumb(p) {
+// Une petite image par voiture (7 Ko) ; la planche des trente-quatre (177 Ko) attend l'ouverture du garage : `later` garde la case vide jusque-là.
+export function thumb(p, later) {
   const { id, paint: k } = shown(p), c = el('canvas', 'thumb'); c.width = 168; c.height = 106; c.setAttribute('aria-hidden', 'true');
-  const go = () => pic('img/v/vignettes.webp?v=2').then(i => paint(c, i, MODELS.findIndex(m => m.id === id) * 168, 0, 168, 106, 106, hex(k)), () => setTimeout(() => c.isConnected && go(), 8000)); go(); return c;
+  const all = later || pics.has(SHEET), go = () => pic(all ? SHEET : `img/v/${id}-p.webp?v=1`).then(i => paint(c, i, all ? MODELS.findIndex(m => m.id === id) * 168 : 0, 0, 168, 106, 106, hex(k)), () => setTimeout(() => c.isConnected && go(), 8000)); if (later) later.push(go); else go(); return c;
 }
 // Voiture posée sur la carte : 24 angles en relief, et vue de dessus (24) à plat.
 export function onMap(p) {
@@ -73,7 +74,7 @@ function follow(g) {
 function choose() { if (!mineToo(at)) return; Object.assign(mine(), { model: at, paint: tint, car: model(at).kind }); hooks.save(); keep('voitureDue', true); if (purse()) follow(purse()); row(); fill(); $('garageCars').querySelector(`[data-id=${at}] .thumb`).replaceWith(thumb(mine())); $('garageNote').textContent = 'C’est noté : tes amis la verront aussi.'; }
 export function openGarage() {
   if (hooks.rolling()) return hooks.say('Le garage s’ouvre à l’arrêt'); hooks.sync();
-  if (!$('garage').open) $('garage').showModal(); clearInterval(watch); watch = setInterval(() => { if (hooks.rolling()) $('garage').close(); }, 2000);
+  for (const go of shelf.splice(0)) go(); if (!$('garage').open) $('garage').showModal(); clearInterval(watch); watch = setInterval(() => { if (hooks.rolling()) $('garage').close(); }, 2000);
   if (natif && hooks.ads()) dire({ t: 'pub', quoi: 'pret' }); pick(shown(mine()).id); { const l = $('garageCars'), b = l.querySelector('[aria-checked=true]'); l.scrollLeft = b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2; }
 }
 // Le compte a répondu : une voiture vient peut-être de s'ouvrir, ou n'est plus à cette personne (compte effacé).
@@ -97,7 +98,7 @@ async function after(m) {
 const arrows = (box, go) => box.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const l = [...box.children], b = l[(l.indexOf(document.activeElement) + d + l.length) % l.length]; go(b); b.focus(); });
 export function garage(h) {
   hooks = h; tint = shown(mine()).paint; row();
-  $('garageCars').append(...MODELS.map(m => { const b = el('button'); b.type = 'button'; b.dataset.id = m.id; b.setAttribute('role', 'radio'); b.append(thumb(m.id === shown(mine()).id ? mine() : { model: m.id }), el('span', '', m.name), line('cadenas')); b.addEventListener('click', () => pick(m.id)); return b; }));
+  $('garageCars').append(...MODELS.map(m => { const b = el('button'); b.type = 'button'; b.dataset.id = m.id; b.setAttribute('role', 'radio'); b.append(thumb(m.id === shown(mine()).id ? mine() : { model: m.id }, shelf), el('span', '', m.name), line('cadenas')); b.addEventListener('click', () => pick(m.id)); return b; }));
   $('paints').append(...PAINTS.map(([n, c], i) => { const b = el('button'), s = el('span'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', n); s.style.background = c; b.append(s); b.addEventListener('click', () => { tint = i; draw(); fill(); }); return b; }));
   arrows($('garageCars'), b => b.click()); arrows($('paints'), b => b.click());
   for (const i of ['mycar', 'carMenu']) $(i).addEventListener('click', openGarage); $('garageOk').addEventListener('click', choose); $('garageAd').addEventListener('click', video);

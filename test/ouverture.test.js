@@ -36,8 +36,8 @@ test('ouverture : hors ligne, réseau muet, nouvelle version, mise en ligne en c
     // Une seule visite suffit.
     let p = await visit(); assert.equal((await ready(p, one.version)).n, one.files.length); await p.close();
     await c.setOffline(true); p = await visit(); await p.close(); await c.setOffline(false);
-    // Le réseau accroche sans répondre : deux secondes d'attente, puis la copie.
-    hush(true); p = await visit(); assert.ok(p.took > 1900 && p.took < 9000, p.took + ' ms'); await p.close(); hush(false);
+    // Le réseau accroche sans répondre : une petite seconde d'attente, puis la copie.
+    hush(true); p = await visit(); assert.ok(p.took > 850 && p.took < 9000, p.took + ' ms'); await p.close(); hush(false);
     // Nouvelle version : servie tout de suite, et gardée ; la réserve durable reste.
     await new Promise(r => setTimeout(r, 1100)); appendFileSync(join(dir, 'public/app.js'), '\nwindow.release = 2;\n'); const two = await now(); assert.notEqual(two.version, one.version);
     await new Promise(r => setTimeout(r, 1100)); p = await visit(); assert.equal(await p.evaluate(() => window.release), 2); const x = await ready(p, two.version); assert.ok(x.k.includes('fixe')); await p.close();

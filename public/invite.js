@@ -1,5 +1,7 @@
 // Arrivée par un lien : qui invite, un prénom, un bouton. Un lien mort se voit tout de suite, sans donner sa position.
 import { agreed } from './accord.js';
+import { lib } from './map.js';
+import { outside, moveCode } from './install.js';
 const $ = id => document.getElementById(id);
 const WHY = ['code', 'full', 'closed', 'slow'];
 const DEAD = {
@@ -22,12 +24,12 @@ export const invitedNow = () => form().contains('invited') && !form().contains('
 export async function openInvite(code, back) { // back : on était déjà dans ce groupe, sa place est peut-être encore gardée
   if (now === code && seen) return;
   if (now !== code) { now = code; seen = false; form().remove('dead', 'all'); form().add('invited'); say(back ? 'Ton groupe t’attend' : 'On t’invite à rouler', ''); }
-  $('guest').hidden = $('deal').hidden = $('others').hidden = false; $('dealLaw').hidden = $('guestW').hidden = agreed();
+  $('guest').hidden = $('deal').hidden = $('others').hidden = false; $('dealLaw').hidden = $('guestW').hidden = agreed(); outside($('guest')); if (!back) moveCode($('guest'), code);
   $('join').classList.add('main'); $('create').classList.remove('main');
   if (busy === code) return; busy = code;
   const a = await look(code); busy = null; if (now !== code || !a) return;
   if (a.why) { if (!back) deadInvite(a.why, code); return; }
-  seen = true; form().remove('dead'); $('deadBox').hidden = true;
+  seen = true; form().remove('dead'); $('deadBox').hidden = true; lib().catch(() => {}); // il va sans doute entrer : la carte se prépare
   say(back ? 'Ton groupe t’attend' : `${a.host} t’invite à rouler`, a.n > 1 ? `${a.n} personnes sont dans le groupe.` : 'Son groupe t’attend.');
 }
 export function deadInvite(why, code) { $('guestW').hidden = true;

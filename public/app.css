@@ -746,3 +746,7 @@ header:has(:is(#sos,#vote,#halt):not([hidden])) #ready{display:none}.paged #read
 .hub-top h3{flex:1 0 auto}.trio{grid-template-columns:repeat(auto-fit,minmax(max(4.3em,25% - 8px),1fr))}.grid.four{grid-template-columns:repeat(auto-fit,minmax(max(4.4em,25% - 10px),1fr))}
 #turn.then #turnFar{padding-right:40px}@media(orientation:landscape) and (max-height:520px){#turn.then #turnFar{padding-right:0}}
 #list li{container-type:inline-size}#list .who>span:nth-child(2){overflow-wrap:break-word}#list .who>b{max-width:5.6em;white-space:normal;text-align:right;line-height:1.2}@container (max-width:17em){#list .ride{display:none}}
+/* fait4 : chargement raté, page ouverte dans une autre appli, clé secrète avant d'installer */
+#err .main{display:block;width:100%;margin-top:14px}
+.ailleurs{display:grid;gap:10px;padding:14px;border-radius:18px;background:#ffd23f1f;box-shadow:inset 0 0 0 1.500px #ffd23f66}.ailleurs p,#start #guest .ailleurs p{margin:0;font-size:15px;line-height:1.4;color:var(--ink)}.ailleurs button{min-height:48px}
+#howKey{display:grid;gap:10px;margin-bottom:6px}#howKey[hidden]{display:none}#howKey p{margin:0;line-height:1.4}
