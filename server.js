@@ -21,10 +21,11 @@ import { inFrance } from './public/france.js';
 import { unpack, shut } from './public/salon.js';
 import { shell } from './coquille.js';
 import { pub } from './pub.js';
+import { tally as totals, today } from './compte.js';
 import { model, owned, PAINTS } from './public/voitures.js';
 
 const PUBLIC = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans I, O, 0, 1 : trop faciles à confondre
 const LIMITS = [500, 1000, 2000, 5000];
 const MAX_MEMBERS = 20;
@@ -85,7 +86,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
     if (!face) driving.delete(id);
   };
-  const respect = live(store, groups), desk = moderation(store, modKey, tooMany, gone);
+  const respect = live(store, groups), days = totals(store), desk = moderation(store, modKey, tooMany, gone, async s => { await days.save(); return s.days(today(Date.now() - 29 * 864e5)); });
   // Pas de vidéo en groupe, ni en roulant. Seul et à l'arrêt, l'application est reliée au serveur aussi : cela ne compte pas.
   const busy = id => { const p = driving.get(id); return !!p?.ws && ((p.pos?.speed > 1.5 && Date.now() - p.seen < 15_000) || [...groups.values()].some(g => g.members.get(p.id) === p && g.members.size > 1)); };
   const ads = pub({ store, read: readBody, tooMany, busy, stale: () => account.stale(), ...adOptions });
@@ -158,6 +159,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       const at = await stat(file), key = `${at.mtimeMs}|${at.size}`; let body, tag = prints.get(file);
       if (tag?.key !== key) { body = await readFile(file); prints.set(file, tag = { key, v: `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"` }); }
       // La page porte le numéro de la version entière ; sw.js reçoit la liste des fichiers à garder.
+      if (path === '/' && req.method === 'GET' && req.headers['sec-fetch-mode'] === 'navigate') days.one('pages'); // une vraie visite : ni robot d'aperçu, ni copie gardée par le téléphone
       const whole = /^\/(index\.html|sw\.js)?$/.test(path) && await kept();
       if (whole) { tag = { v: `W/"${whole.version}-${tag.v.slice(3)}` }; res.setHeader('x-version', whole.version); if (path === '/sw.js') body = (body ?? await readFile(file)).toString().replace(/\/\*COQUILLE\*\/\{.*?\}/, () => JSON.stringify(whole)); }
       res.setHeader('etag', tag.v); res.setHeader('cache-control', url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache');
@@ -281,7 +283,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         const p = person(g, m); p.once = text(m.once).slice(0, 40);
         g.lead = p.id;
         groups.set(g.code, g);
-        enter(g, p); return void link(p, m.key);
+        days.one('cartes'); days.most(wss.clients.size); enter(g, p); return void link(p, m.key);
       }
       if (!me && m.t === 'join') {
         const code = text(m.code).toUpperCase(), g = groups.get(code), known = g ?? former.get(code);
@@ -299,7 +301,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
         if (!g) { tooMany(who, joinsPerMinute); return send({ t: 'no', why: 'code' }); }
         if (g.closed) return send({ t: 'no', why: 'closed' });
         if (!seat(g)) return send({ t: 'no', why: 'full' });
-        const p = person(g, m); p.once = once; if (g.hushed?.has(who) && !linking) setMute(g, p, true); enter(g, p, linking); return void link(p, m.key, 20, linking);
+        const p = person(g, m); p.once = once; days.one('entrees'); days.most(wss.clients.size); if (g.members.size === 2 && !g.paired) { g.paired = true; days.one('groupes'); } if (g.hushed?.has(who) && !linking) setMute(g, p, true); enter(g, p, linking); return void link(p, m.key, 20, linking);
       }
       if (!me || me.ws !== ws) return;
       const noted = x => { if (Number.isInteger(m.r)) send({ t: 'noted', r: m.r, ...x }); }; // le téléphone attend cette réponse avant de dire « fait »
@@ -706,7 +708,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (!groups.has(g.code)) continue;
       if (g.dirty || n % 30 === 0) broadcast(g); else if (g.moved || all) positions(g, all || g.members.size <= SMALL || n % 2 === 0);
     }
-    if (now - saved > saveMs || sent > 5e7) { if (driving.size || sent > 5e7) meter(); } // jamais pour rien : la base dort quand personne ne roule
+    if (now - saved > saveMs || sent > 5e7) { if (driving.size || sent > 5e7) { meter(); days.save(); } } // jamais pour rien : la base dort quand personne ne roule
     if (now - saved > saveMs) { saved = now; for (const p of driving.values()) save(p); for (const g of groups.values()) if (g.members.size > 1) for (const p of g.members.values()) tally(g, p); }
     if (now - swept > 6 * 3600_000) { swept = now; store().then(s => s?.sweep()).catch(e => console.error('ménage', e.message)); }
     if (all) for (const [ip, t] of tries) if (t.until < now) tries.delete(ip);
@@ -716,7 +718,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
   return new Promise(ok => http.listen(port, () => ok({
     port: http.address().port, groups,
     // Render prévient avant d'arrêter : on range les kilomètres en cours.
-    flush: async () => { meter(); for (const p of driving.values()) save(p); for (const c of wss.clients) c.close(1012, 'redémarrage'); await new Promise(r => setTimeout(r, 800)); },
+    flush: async () => { meter(); days.save(); for (const p of driving.values()) save(p); for (const c of wss.clients) c.close(1012, 'redémarrage'); await new Promise(r => setTimeout(r, 800)); },
     close: () => { clearInterval(tick); if (!db) opened?.then(s => s?.close()); for (const c of wss.clients) c.terminate(); wss.close(); http.close(); },
   })));
 }

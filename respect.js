@@ -153,7 +153,7 @@ export async function routes({ s, id, me, path, method, body, json, slow, change
 }
 const same = (a, b) => { const h = v => createHash('sha256').update(String(v)).digest(); return timingSafeEqual(h(a), h(b)); };
 // CLE_MODERATION vide ou trop courte : la page et ses adresses n'existent pas. Les signalements sont gardés quand même.
-export function moderation(store, key, tooMany, gone) {
+export function moderation(store, key, tooMany, gone, days = async () => []) {
   const on = typeof key === 'string' && key.length >= 16; if (key && !on) console.error('CLE_MODERATION trop courte : 16 caractères au moins, page fermée');
   return { on, async handle(req, res, who, read) {
     const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
@@ -162,6 +162,7 @@ export function moderation(store, key, tooMany, gone) {
       if (tooMany('m' + who, 120)) return json(429, { why: 'slow' });
       if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '', key)) return json(tooMany('mx' + who, 10, DAY / 24) ? 429 : 401, { why: 'cle' });
       const s = await store(); if (!s) return json(503, { why: 'off' });
+      if (req.method === 'GET' && /\?jours$/.test(req.url)) return json(200, await days(s)); // totaux par jour (compte.js)
       if (req.method === 'POST') {
         const b = await read(req, 500); if (!['done', 'open', 'clean', 'erase'].includes(b.what)) return json(400, {});
         const r = await s.settle(String(b.id), b.what); if (!r) return json(404, {});

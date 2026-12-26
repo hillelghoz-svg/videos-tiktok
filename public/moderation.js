@@ -8,8 +8,15 @@ async function load(body) {
   try {
     const r = await fetch('api/moderation', { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { authorization: 'Bearer ' + key }, body: body && JSON.stringify(body) });
     if (!r.ok) throw new Error(r.status === 401 ? 'Clé refusée.' : r.status === 429 ? 'Trop d’essais. Attends un moment.' : 'Le service ne répond pas. Réessaie dans une minute.');
-    const go = Number(r.headers.get('x-trafic')); $('traffic').textContent = go ? `Trafic du mois : ${(go / 1e9).toFixed(2).replace('.', ',')} Go envoyés.` : ''; const l = await r.json(); $('door').hidden = true; const n = l.filter(x => !x.done).length; $('state').textContent = !l.length ? 'Aucun signalement.' : n ? `${n} à lire.` : 'Tout est classé.'; pics = new Map(l.filter(x => x.picture).map(x => [x.photo, x.picture])); $('list').replaceChildren(...l.map(card));
+    const go = Number(r.headers.get('x-trafic')); $('traffic').textContent = go ? `Trafic du mois : ${(go / 1e9).toFixed(2).replace('.', ',')} Go envoyés.` : ''; const l = await r.json(); $('door').hidden = true; const n = l.filter(x => !x.done).length; $('state').textContent = !l.length ? 'Aucun signalement.' : n ? `${n} à lire.` : 'Tout est classé.'; pics = new Map(l.filter(x => x.picture).map(x => [x.photo, x.picture])); $('list').replaceChildren(...l.map(card)); if (!body) count();
   } catch (e) { $('state').textContent = e.message; }
+}
+// Totaux par jour, sans personne dedans. S'ils manquent, les signalements restent lisibles.
+async function count() {
+  try {
+    const l = await (await fetch('api/moderation?jours', { cache: 'no-store', headers: { authorization: 'Bearer ' + key } })).json(), n = v => (v ?? 0).toLocaleString('fr-FR'); if (!l.length) return;
+    $('dayList').replaceChildren(...l.map(d => { const r = el('tr'), h = el('th', '', new Date(d.day + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })); h.scope = 'row'; r.append(h, ...['pages', 'cartes', 'groupes', 'entrees', 'pic'].map(k => el('td', '', n(d[k])))); return r; })); $('days').hidden = false;
+  } catch {}
 }
 function act(text, what, id, twice) { const b = el('button', twice ? 'danger' : '', text); b.type = 'button'; b.addEventListener('click', () => { if (twice && !b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore'; return setTimeout(() => { b.classList.remove('sure'); b.textContent = text; }, 4000); } load({ id, what }); }); return b; }
 function card(r) {
