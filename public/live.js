@@ -144,7 +144,7 @@ export class Live {
     // Écran verrouillé, le téléphone coupe le GPS : on le relance au retour.
     this.vis = () => { if (document.visibilityState === 'visible') { this.awake(); this.follow(); } };
     document.addEventListener('visibilitychange', this.vis);
-    this.tap = () => this.awake(true); for (const e of ['pointerup', 'keyup']) addEventListener(e, this.tap);
+    this.tap = () => this.awake(true); for (const e of ['pointerup', 'keyup']) document.addEventListener(e, this.tap);
     // Refusée puis accordée sans quitter la page : on repart tout seul.
     navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (this.over || this.leaving) return; this.perm = p; p.onchange = () => { if (this.denied && p.state !== 'denied') this.follow(); }; }).catch(() => {});
     // À l'arrêt le GPS peut se taire : on répète la dernière position, mais une minute au plus,
@@ -178,7 +178,7 @@ export class Live {
   quiet(elsewhere) {
     clearInterval(this.beat); clearTimeout(this.haze); this.haze = null; if (this.perm) this.perm.onchange = null;
     navigator.geolocation.clearWatch(this.geo);
-    document.removeEventListener('visibilitychange', this.vis); for (const e of ['pointerup', 'keyup']) removeEventListener(e, this.tap);
+    document.removeEventListener('visibilitychange', this.vis); for (const e of ['pointerup', 'keyup']) document.removeEventListener(e, this.tap);
     this.lock?.release?.().catch(() => {});
     // Un départ peut finir alors qu'on roule déjà dans un autre groupe : on n'efface que sa propre place.
     const drop = (box, k) => { if (JSON.parse(box.getItem(k))?.token === this.hello?.token) box.removeItem(k); };
