@@ -68,6 +68,12 @@ export function spot(t, at) {
   const p = point(at), a = point(Math.max(0, Math.min(at, t.len - 12))), b = point(Math.min(t.len, Math.min(at, t.len - 12) + 12));
   return { ...p, heading: (Math.atan2((b.lon - a.lon) * Math.cos(p.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360 };
 }
+// Morceau du tracé entre `a` et `b` mètres du départ, prêt à dessiner.
+export function piece(t, a, b) {
+  a = Math.max(0, a); b = Math.min(t.len, b); if (!(b - a > 1)) return [];
+  const put = p => [p.lon, p.lat], out = [put(spot(t, a))]; for (let i = 0; i < t.at.length && t.at[i] < b; i++) if (t.at[i] > a) out.push(put(t.pts[i]));
+  out.push(put(spot(t, b))); return out;
+}
 // Où dessiner ma voiture : posée sur la route et dans son sens, sauf si je roule clairement ailleurs.
 export function onRoad(t, me) {
   const r = t && me?.lat != null ? remaining(t, me) : null; if (!r || r.off > 60) return me;

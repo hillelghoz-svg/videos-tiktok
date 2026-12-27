@@ -2,7 +2,7 @@
 import { fond, mini } from './natif.js';
 import { icon } from './icons.js';
 import { onMap } from './garage.js';
-import { metres } from './logic.js';
+import { metres, piece } from './logic.js';
 // Carte : fond, voitures, caméra.
 // MapLibre (225 Ko) n'est demandé qu'au moment d'ouvrir une carte : l'accueil n'attend plus, et qui ne fait que passer ne le télécharge pas. Trois essais.
 const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; s.src = src; document.head.append(s); });
@@ -14,11 +14,14 @@ const PLACES = [['Nice', 7.2684, 43.7009], ['Villefranche-sur-Mer', 7.3085, 43.7
 
 const TALL = ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 8]];
 const empty = { type: 'FeatureCollection', features: [] };
-const overlays = { r: { type: 'geojson', data: empty }, zones: { type: 'geojson', data: empty } };
+const overlays = { r: { type: 'geojson', data: empty }, n: { type: 'geojson', data: empty }, zones: { type: 'geojson', data: empty } };
 const overlayLayers = [
-  { id: 'halo', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(9), 'line-blur': width(6), 'line-opacity': .45 } },
+  { id: 'halo', type: 'line', source: 'r', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(9), 'line-blur': width(6), 'line-opacity': .45 } },
+  { id: 'halo-n', type: 'line', source: 'n', layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(9), 'line-blur': width(6), 'line-opacity': .45 } },
   { id: 'glow', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': width(3.7) } },
+  { id: 'glow-n', type: 'line', source: 'n', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': width(3.7) } },
   { id: 'route', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(2.7) } },
+  { id: 'route-n', type: 'line', source: 'n', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff3d6e', 'line-width': width(2.7) } },
   { id: 'zone', type: 'fill', source: 'zones', paint: { 'fill-color': '#4c8dff', 'fill-opacity': .16 } },
   { id: 'zoneEdge', type: 'line', source: 'zones', paint: { 'line-color': '#4c8dff', 'line-width': 2.5, 'line-dasharray': [2, 1.500] } },
 ];
@@ -86,7 +89,7 @@ export const parked = (was, p) => was?.lat != null && p.lat != null && (p.speed 
 export class CarMap {
   constructor(box, { demo, onFree, prefs = {} }) {
     this.prefs = prefs; this.light = 'nuit';
-    this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
+    this.pins = new Map(); this.onMode = onFree; this.data = { r: empty, n: empty, zones: empty }; this.cars = new Map(); this.mode = 'me'; this.hold = 0;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map = new maplibregl.Map({ container: box, style: demo ? demoStyle() : worldStyle(), center: demo ? [7.2885, 43.6975] : [2.4, 46.6], zoom: demo ? 14.7 : 5, attributionControl: false, maxPitch: 60, fadeDuration: 0, pixelRatio: Math.min(devicePixelRatio, 2) });
     this.map.on('error', e => console.warn('carte', e.error?.message));
@@ -120,6 +123,7 @@ export class CarMap {
     const L = LIGHTS[this.light], [sky, horizon, fog] = L.sky, set = (id, k, c) => { if (this.map.getLayer(id)) this.map.setPaintProperty(id, k, c); };
     this.map.getContainer().classList.toggle('day', this.light === 'jour'); this.map.getContainer().classList.toggle('gold', this.light === 'doree');
     for (const id in L) { const l = this.map.getLayer(id); if (l) set(id, `${l.type}-color`, L[id]); }
+    set('glow-n', 'line-color', L.glow);
     for (const id of ['names', 'places']) { set(id, 'text-color', L.text); set(id, 'text-halo-color', L.edge); }
     if (this.ready) this.map.setSky?.({ 'sky-color': sky, 'horizon-color': horizon, 'fog-color': fog, 'sky-horizon-blend': this.light === 'jour' ? .6 : .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .7 });
   }
@@ -130,7 +134,23 @@ export class CarMap {
     return this.eased = (this.eased ?? want) + (want - (this.eased ?? want)) * Math.min(1, dt * .8);
   }
   put(k, features) { this.data[k] = { type: 'FeatureCollection', features }; this.map.getSource(k)?.setData(this.data[k]); }
-  route(line) { this.put('r', line ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : []); }
+  // Le tracé s'efface derrière ma voiture. Une longue route coûte cher à redessiner : seuls les trois premiers kilomètres (`n`) le sont en roulant, le reste (`r`) attend.
+  route(way, at = 0) { this.way = way?.len ? way : null; this.cut = this.to = at; this.seam = this.far = -1; this.sew(); }
+  passed(at) { this.to = at; }
+  sew() {
+    const w = this.way, line = (k, a, b) => { const l = w ? piece(w, a, b) : []; this.put(k, l.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } }] : []); };
+    if (!w) { line('n'); return line('r'); }
+    this.cutAt = performance.now(); this.drawn = this.cut;
+    if (this.seam < 0 || (this.seam < w.len && this.cut > this.seam - 800) || this.cut < this.seam - 8000) this.seam = this.cut + 4000 > w.len ? w.len : this.cut + 3000;
+    line('n', this.cut, this.seam); if (this.far < 0) { line('r', this.seam, w.len); this.far = this.seam; }
+  }
+  // Suit la voiture dessinée. Le raccord avec la suite change en deux temps : jamais de trou entre les deux.
+  fade(k) {
+    if (!this.way) return; const d = this.to - this.cut; this.cut += Math.abs(d) > 2000 ? d : d * k;
+    if (performance.now() - this.cutAt < 150) return;
+    if (this.far !== this.seam) { const l = piece(this.way, this.seam, this.way.len); this.put('r', l.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } }] : []); this.far = this.seam; }
+    if (Math.abs(this.cut - this.drawn) > 1.5) this.sew();
+  }
   // Repères : regroupement, arrivée, dangers, appels à l'aide. `r` dessine une zone.
   marks(list) {
     const key = list.map(p => p.id).join();
@@ -230,6 +250,7 @@ export class CarMap {
       if (Math.abs(c.lat - (c.at?.[1] ?? 99)) + Math.abs(c.lon - (c.at?.[0] ?? 999)) > 1e-7) c.m.setLngLat(c.at = [c.lon, c.lat]);
       if (c.mine) { this.pose(c); me = c; this.rush(c.to.speed ?? 0); } else this.mate(c);
     }
+    this.fade(k);
     if (performance.now() < this.hold) return;
     const { w, h, foot, head } = this.size, wide = w > h, side = wide && h <= 520; // side : panneau à gauche
     if (mini && me) return this.small(me, dt, w, h, Math.max(foot, this.size.alert, this.size.sos), head); // une annonce en bas ne cache pas la voiture

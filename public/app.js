@@ -282,7 +282,7 @@ async function go(what, code, who, token, simulate = false) {
   if (!demo && !(isSecureContext && navigator.geolocation)) { $('err').textContent = "La position n'est pas disponible : ouvre l'application en https."; return; }
   const on = { state: onState, event: onEvent, sound: b => hear(b), refused, fix: p => { roll(p); here = { ...p, at: Date.now() }; if (state) refresh(); else map?.update([{ id: 'moi', name: 'Toi', mine: true, ...mine, color: COLORS[mine.color], ...p }]); }, link: ok => { $('pill').classList.toggle('off', !ok); if (ok) offRoad = ''; warn('net', ok ? '' : link?.crowd ? CROWD : offRoad ? offRoad : !here || !state ? 'Connexion perdue. Nouvel essai en cours…' : netText()); if (!ok) { if (hail) hail.lost = true; endTalk(true); setTalkers([]); } else if (party) tellParty(); }, gps: (ok, no, rough, off) => { if (guessing && !no && !off && !(here && Date.now() - here.at < 4000)) return; if (ok) unseen = false; denied = !ok && !!no; placeAnswer(ok); warn('gps', ok || (no && unseen) ? '' : off ? 'La localisation du téléphone est éteinte. Allume-la dans ses réglages.' : no ? (solo ? 'Position refusée' : 'Le groupe ne te voit pas') : rough > 1000 ? 'Position trop vague. Active la position exacte.' : rough ? 'Signal GPS trop faible pour te situer.' : 'Signal GPS introuvable pour le moment.'); } };
   denied = unseen = framed = renewed = false; looked = null; lately.clear(); lostCalls.clear(); going.clear(); replies.clear(); closeInvite();
-  rear.clear(); rearNow = null; status = new Map(); known = new Set(); coming.clear(); still.clear(); hail = null; newcomer = what === 'join' && !token; told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = here = base = before = halt = null; guessing = false; astray = new Map(); queued = 0; stray.clear(); drift.clear(); joins = null; offRoad = ''; cutAt = 0; hushed = 0; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; groupReset(); setTalkers([]); leaveParty(true); show('carte');
+  rear.clear(); rearNow = null; status = new Map(); known = new Set(); coming.clear(); still.clear(); hail = null; newcomer = what === 'join' && !token; told = new Set(); helped = new Set(); joined = arrived = there = false; warns = {}; warn(); path = own = facing = here = base = before = halt = null; guessing = false; astray = new Map(); queued = 0; stray.clear(); drift.clear(); aimed = null; joins = null; offRoad = ''; cutAt = 0; hushed = 0; lit = false; seeking = 0; podiumList = []; trip = null; goal = null; groupReset(); setTalkers([]); leaveParty(true); show('carte');
   respectReset(); link = {};
   try {
     link = demo ? new Demo(on, await fetch('data/route.json').then(r => r.json())) : new Live(on); link.alone = solo;
@@ -399,7 +399,7 @@ function onState(s, local) {
     const self = e.id === s.me;
     if (self && e.type === 'lost') continue; // déjà signalé par l'avertissement GPS
     if (coming.has(e.id) && e.type !== 'lost') { // pas encore rejoint : personne n'a « décroché »
-      if (e.type === 'far') say(self ? 'Tu es en route vers le groupe' : `${e.name} est en route`, 'info', s.me === s.lead ? `à ${km(e.d)} de toi` : `à ${km(e.d)} du chef de file`, ''); else say(self ? 'Tu as retrouvé le groupe' : `${e.name} a retrouvé le groupe`, 'back', '', '');
+      if (e.type === 'far') say(self ? (s.dest && !s.dest.libre ? 'Tu es en route' : 'Tu es en route vers le groupe') : `${e.name} est en route`, 'info', s.me === s.lead ? `à ${km(e.d)} de toi` : self && s.dest && !s.dest.libre ? `vers ${s.dest.name}, à ${km(e.d)} du chef de file` : `à ${km(e.d)} du chef de file`, ''); else say(self ? 'Tu as retrouvé le groupe' : `${e.name} a retrouvé le groupe`, 'back', '', '');
       continue;
     }
     if (e.type === 'lost' && s.members.find(p => p.id === e.id)?.vague) { say(`${e.name} : GPS imprécis`, 'info', '', ''); continue; }
@@ -448,7 +448,7 @@ function onState(s, local) {
     }
     if (s.meet && !arrived && !guessing && metres(me, s.meet) < 150) { arrived = true; say('Tu es au point de regroupement', 'back'); }
     // Arrivé : près du but, et plus de route à faire (la rue d'à côté peut demander un détour).
-    const gap = s.dest && !demo ? metres(me, s.dest) : null, way = own?.goal ? own : path, road = gap != null && path ? along(way, me) : null;
+    const gap = s.dest && !demo ? metres(me, s.dest) : null, way = own?.goal ? own : path, road = gap != null && way ? along(way, me) : null;
     // Plage, parc, lac : la route s'arrête avant le but. On est arrivé au bout du tracé, une fois arrêté.
     const end = road ? metres(me, way.pts.at(-1)) : Infinity, near = Math.min(gap ?? Infinity, end), foot = road && me.speed < 1.5 && end < 150 && road.left - road.off < 40;
     // En groupe, resté là trois minutes puis reparti : le but reste pour les autres, mais plus question d'y ramener celui qui s'en va.
@@ -496,6 +496,7 @@ function cars(s) {
   const me = s.members.find(p => p.id === s.me);
   const pool = carpool(s);
   map.update(s.members.filter(p => !pool.hidden.has(p.id)).map(p => ({ ...(p === me && live(p) ? onRoad(own ?? path, demo ? p : { ...p, heading: facing }) : p), ...(p === me && { model: mine.model, paint: mine.paint, car: mine.car }), mine: p === me, face: () => dot(p).firstChild, color: colorOf(p), status: p !== me && p.lat != null && !live(p) ? 'lost' : status.get(p.id), tag: !live(p) && p.lat != null ? `${p.name}, ${ago(p)}` : p.name + plus(pool, p), talking: talkers.includes(p.id) || airing(p.id) })));
+  const w = own ?? path, on = w && me?.lat != null && live(me) ? along(w, me) : null; if (on?.off < 60) map.passed(on.at);
 }
 // Serveur redémarré : chacun revient à son tour, le rôle de chef passe de l'un à l'autre. On se tait vingt secondes, puis on ne dit que ce qui a vraiment changé.
 let hushed = 0, headWas = null;
@@ -508,7 +509,7 @@ const picked = (x, s) => (x.by && x.by !== s.me && s.me === s.lead ? `choisi par
 function onEvent(m) {
   if (!map || heed(m)) return;
   if (m.t === 'noted') return void replies.get(m.r)?.(m);
-  if (m.t === 'route') { if (!m.route && m.same && path && state?.dest?.lat === m.same.lat && state.dest.lon === m.same.lon) return; // serveur redémarré : même destination, on garde le tracé
+  if (m.t === 'route') { if (!m.route && m.same && (path || own?.goal) && state?.dest?.lat === m.same.lat && state.dest.lon === m.same.lon) return; // serveur redémarré : même destination, on garde le tracé
     if (!sameWay(path, m.route)) newPath(m.route); }
   else if (m.t === 'mine') m.to === 'dest' ? goalRoute(m.route) : ownRoute(m.route);
   else if (m.t === 'queue') { queued = Date.now() + m.s * 1000; say('Beaucoup de demandes', 'info', `ton itinéraire arrive dans ${lasts(m.s * 1000)} environ`, ''); }
@@ -542,7 +543,7 @@ function onEvent(m) {
   else if (m.t === 'demoReply') { setTalkers([m.id]); speech('Bien reçu, on te suit !', true); setTimeout(() => setTalkers([]), 2500); }
 }
 // Arrivée : part de route restante x durée totale prévue.
-const eta = p => { if (!path?.len || !state?.dest || p?.lat == null) return null; const w = own?.goal && p.id === state.me ? own : path, r = (p.id === state.me ? along : remaining)(w, p); return { ...r, at: Date.now() + (timeLeft(w, r.at) + (r.left - (w.len - r.at)) / w.len * w.seconds) * 1000 }; };
+const eta = p => { const w = own?.goal && p?.id === state?.me ? own : path; if (!w?.len || !state?.dest || p?.lat == null) return null; const r = (p.id === state.me ? along : remaining)(w, p); return { ...r, at: Date.now() + (timeLeft(w, r.at) + (r.left - (w.len - r.at)) / w.len * w.seconds) * 1000 }; };
 const hour = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const lasts = ms => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${m / 60 | 0} h ${String(m % 60).padStart(2, '0')}`; };
 // Prochain virage : annoncé une première fois à l'avance, puis juste avant.
@@ -639,9 +640,9 @@ function moveOn(s) {
 function newPath(r) {
   const old = path, me = myself(); path = r ? way(r) : null; if (path && departed) there = departed = false; /* la même destination choisie à nouveau */ drift.clear(); joins = null; queued = 0; if (path && me?.lat != null && remaining(path, me).off < 60) stray.served(state?.members.length === 1);
   before = path && old && metres(old.pts.at(-1), path.pts.at(-1)) < 400 ? old : null;
-  if (own?.goal && (!before || remaining(path, me ?? own.pts[0]).off < 60)) own = null; // autre destination, ou déjà sur le nouveau tracé
+  if (own?.goal && (!path || metres(own.pts.at(-1), path.pts.at(-1)) > 400 || remaining(path, me ?? own.pts[0]).off < 60)) own = null; // autre destination, ou déjà sur le nouveau tracé
   if (!own && !demo && before && state?.lead !== state?.me && keeps(before, path, me)) { own = before; own.goal = true; }
-  map.route((own ?? path)?.line); if (state) { paint(); cars(state); }
+  trace(); if (state) { paint(); cars(state); }
   if (path && before && !demo && (Date.now() - fixing < 60_000 || (!own && state && state.lead !== state.me))) recalculated(); fixing = 0;
   if (path?.secours && !old?.secours) say('Itinéraire de secours', 'info', 'suis la ligne sur la carte, les virages reviennent bientôt', 'Itinéraire de secours. Suis la ligne sur la carte.');
 }
@@ -650,16 +651,30 @@ let fixing = 0;
 function recalculated(spoken = '') { tune = 'recalcul'; say('Itinéraire recalculé', 'back', '', spoken); }
 // Suiveur sorti de tous les tracés : son propre itinéraire vers la même destination, sans rien demander au chef.
 function goalRoute(r) {
-  if (!r || (own && !own.goal) || !path || !state?.dest || there || metres(state.dest, { lon: r.line.at(-1)[0], lat: r.line.at(-1)[1] }) > 3000) return;
+  if (!r || (own && !own.goal) || !state?.dest || state.dest.libre || state.lead === state.me || there || metres(state.dest, { lon: r.line.at(-1)[0], lat: r.line.at(-1)[1] }) > 3000) return;
   const me = myself(); if (me?.lat != null && [path, own?.secours && !r.secours ? null : own].some(w => w && remaining(w, me).off < 60 && !against(w, me))) return; // revenu entre-temps
-  const same = own?.secours && !r.secours; own = way(r); own.goal = true; own.since = Date.now(); if (me?.lat != null && remaining(own, me).off < 60) drift.served(true); map.route(own.line); if (!same) recalculated(drift.n < 2 ? PHRASES.detour : '');
+  const same = own?.secours && !r.secours, begin = !own && !aimed?.on; own = way(r); own.goal = true; own.since = Date.now(); if (me?.lat != null && remaining(own, me).off < 60) drift.served(true); trace(); paint(); if (begin) say('Ton itinéraire est prêt', 'back', `${state.dest.name}, ${km(own.len)}`); else if (!same) recalculated(drift.n < 2 ? PHRASES.detour : '');
 }
 const drift = new Stray(3000); // un peu plus patient que le chef : s'il a pris la même route, son nouveau tracé suffit
 let joins = null; // endroit où ma route à moi a commencé à se confondre avec celle du groupe
-const goalGap = me => Math.min(state.dest ? metres(me, state.dest) : Infinity, metres(me, path.pts.at(-1)));
+const goalGap = me => Math.min(state.dest ? metres(me, state.dest) : Infinity, metres(me, (path ?? own).pts.at(-1)));
+// La ligne sur la carte : ma route, coupée à ma place. Hors du tracé, elle reste comme elle était.
+function trace() { const w = own ?? path, me = myself(), on = w && me?.lat != null ? along(w, me) : null; map.route(w, on?.off < 60 ? on.at : 0); }
+// Le tracé du groupe part du chef. Qui rejoint d'ailleurs (de chez soi, plus tard) n'y est pas : il lui faut, sans attendre qu'il roule, sa route à lui vers la même adresse.
+// Vaut aussi quand le chef n'a pas de position, donc pas de tracé. Une fois passé sur la route, c'est `drift` qui surveille.
+let aimed = null; // { key, since, next, n, on }
+function aimAt(me) {
+  const d = state.dest, key = `${d.lat},${d.lon}`, now = Date.now(); if (aimed?.key !== key) aimed = { key, since: now, next: 0, n: 0, on: false };
+  const off = path ? along(path, me).off : Infinity; if (off < 60) aimed.on = true;
+  if (own || aimed.on || off < 150 || metres(me, d) < 300) return false;
+  if (now < queued || now < aimed.next || (!path && now - aimed.since < 5000)) return true; // le tracé du groupe est peut-être en route
+  if (link.send({ t: 'rejoin', to: 'dest' })) aimed.next = now + [8, 15, 30, 60][Math.min(3, aimed.n++)] * 1000;
+  return true;
+}
 function roam(me) {
-  if (demo || there || seated() || !path || me?.lat == null || !live(me) || state.lead === me.id || (own && !own.goal) || seeking) return void drift.clear();
-  if (own) { // ma route rejoint celle du groupe ; la croiser sur un pont ne compte pas
+  if (demo || there || seated() || !state.dest || state.dest.libre || me?.lat == null || !live(me) || state.lead === me.id || (own && !own.goal) || seeking) return void drift.clear();
+  if (aimAt(me) || !(path || own)) return;
+  if (own && path) { // ma route rejoint celle du groupe ; la croiser sur un pont ne compte pas
     const on = along(path, me).off < 40;
     if (on && along(own, me).off > 40) letGo();
     else if (!on || (me.speed > 3 && !abreast(path, me))) joins = null;
@@ -702,10 +717,10 @@ let own = null, seeking = 0; // seeking : heure de la dernière demande, 0 si je
 function ownRoute(r) {
   if (!seeking) return;
   if (!r) { if (!own || own.goal) { seeking = 0; say('Itinéraire introuvable', 'info', 'réessaie dans un moment'); } return homeward(myself()); }
-  const fresh = !own || own.goal; own = way(r); map.route(r.line); if (fresh) { show('carte'); say('Je te ramène au groupe', 'back', `${km(own.len)} à faire`); }
+  const fresh = !own || own.goal; own = way(r); trace(); if (fresh) { show('carte'); say('Je te ramène au groupe', 'back', `${km(own.len)} à faire`); }
   homeward(myself());
 }
-function letGo() { own = joins = null; seeking = 0; if (map) map.route(path?.line); }
+function letGo() { own = joins = null; seeking = 0; if (map) trace(); }
 function homeward(me) {
   const lead = state?.members.find(p => p.id === state.lead), b = $('backHome');
   if (demo || !me || !lead || lead === me || seated() || me.lat == null) { if (own && !(own.goal && lead && lead !== me)) letGo(); return void (b.hidden = true); }
@@ -714,7 +729,7 @@ function homeward(me) {
   // Le groupe avance : on refait le calcul de temps en temps, ou si je quitte la route proposée.
   if (own && !own.goal && Date.now() - seeking > (remaining(own, me).off > 150 ? 25_000 : 75_000)) { seeking = Date.now(); link.send({ t: 'rejoin' }); }
   const lost = status.get(me.id) === 'far' || (!own?.goal && off != null && off > 300 && (gap == null || gap > 500));
-  b.hidden = !seeking && !lost; if (!b.hidden) write(b.lastChild, own && !own.goal ? 'Arrêter le retour au groupe' : seeking ? 'Je cherche la route…' : 'Me ramener au groupe');
+  b.hidden = !seeking && !lost; if (!b.hidden) write(b.lastChild, own && !own.goal ? 'Arrêter le retour au groupe' : seeking ? 'Je cherche la route…' : own?.goal ? 'Rejoindre le chef de file' : 'Me ramener au groupe');
 }
 $('backHome').addEventListener('click', () => {
   if (own && !own.goal) { letGo(); return homeward(myself()); }
@@ -1352,7 +1367,7 @@ let halt = null, onward = kept('suite'), onwardAt = -1e9; // onwardAt : choix à
 async function offer(k) {
   const mine = halt = { k, list: null }; refresh();
   const end = () => { if (halt === mine) { halt = null; refresh(); } }; setTimeout(end, 90_000);
-  let l = []; const me = myself(); try { l = me?.lat != null ? await findHalt(k, path, me) : []; } catch {} if (halt !== mine) return;
+  let l = []; const me = myself(); try { l = me?.lat != null ? await findHalt(k, own?.goal ? own : path, me) : []; } catch {} if (halt !== mine) return;
   mine.list = l; if (!l.length) { end(); return say('Aucun endroit trouvé près de la route', 'info', 'cherche dans Lieux', ''); }
   refresh();
 }

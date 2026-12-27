@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { startServer } from '../server.js';
 import { shape, queue } from '../trace.js';
-import { metres, remaining, track, watch } from '../public/logic.js';
+import { piece, metres, remaining, track, watch } from '../public/logic.js';
 import { fresher, keeps, sameWay, strays, way } from '../public/guidage.js';
 
 test('tracé allégé : moins de points, jamais loin de la route, virages à leur vraie place', () => {
@@ -69,4 +69,9 @@ test('serveur : recalcul vers la destination partagé, réponse à chaque demand
 test('file pleine : ce n’est pas un échec', async () => {
   let n = 0; const geo = { search: async () => [], route: async () => { n++; throw Object.assign(new Error('pleine'), { busy: true }); } }, s = await startServer({ base: null, tickMs: 30, geo });
   try { const a = await phone(s.port, { t: 'create', name: 'Ana' }); a.send({ t: 'pos', lat: 43.7, lon: 7.3 }); a.send({ t: 'dest', lat: 44, lon: 7.4 }); await until(() => n); const g = s.groups.get(a.me.code); assert.ok(!g.fails); await until(() => !g.planning); assert.ok(g.planned > Date.now()); } finally { await s.close(); }
+});
+test('morceau du tracé à dessiner : il commence à ma place et finit au bout', () => {
+  const t = track([[2, 48], [2, 48.01], [2, 48.02], [2.01, 48.02]]), l = piece(t, 500, t.len);
+  assert.ok(Math.abs(metres({ lon: 2, lat: 48 }, { lon: l[0][0], lat: l[0][1] }) - 500) < 2); assert.deepEqual(l.slice(1, 3), [[2, 48.01], [2, 48.02]]); assert.equal(l.length, 4);
+  assert.deepEqual(piece(t, t.len - .5, t.len), []); assert.equal(piece(t, -5, 100).length, 2);
 });
