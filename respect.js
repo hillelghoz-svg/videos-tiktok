@@ -72,6 +72,10 @@ export function memory(db, one, clean, store) {
     async news() { return (await db.all('SELECT id, at, body FROM news ORDER BY at DESC LIMIT 10')).map(r => ({ id: r.id, at: Number(r.at), text: r.body })); },
     async tell(body) { await db.all('INSERT INTO news (id, at, body) VALUES ($1, $2, $3)', [randomUUID(), Date.now(), body]); },
     async untell(id) { await db.all('DELETE FROM news WHERE id = $1', [id]); },
+    // Pour la page « visites » : les avis seuls. Ni signalement, ni prénom, ni compte n'en sortent.
+    async opinions() { return (await db.all("SELECT id, at, why, body, proof, done FROM reports WHERE place = 'avis' ORDER BY done, at DESC LIMIT 100")).map(r => ({ id: r.id, at: Number(r.at), why: r.why, text: r.body, from: JSON.parse(r.proof)[0]?.text ?? '', done: !!Number(r.done) })); },
+    async sort(id, done) { await db.all("UPDATE reports SET done = $1 WHERE id = $2 AND place = 'avis'", [done ? 1 : 0, id]); },
+    async waiting() { const l = await db.all("SELECT CASE WHEN place = 'avis' THEN 'avis' ELSE 'reports' END AS k, COUNT(*) AS n FROM reports WHERE done = 0 GROUP BY 1"), n = k => Number(l.find(r => r.k === k)?.n ?? 0); return { avis: n('avis'), reports: n('reports') }; },
     async tidy() { await db.all('DELETE FROM reports WHERE at < $1', [Date.now() - KEEP]); },
   };
 }
@@ -159,19 +163,28 @@ const same = (a, b) => { const h = v => createHash('sha256').update(String(v)).d
 // CLE_MODERATION vide ou trop courte : la page et ses adresses n'existent pas. Les signalements sont gardés quand même.
 export function moderation(store, key, tooMany, gone, days = async () => [], fresh = () => {}) {
   const on = typeof key === 'string' && key.length >= 16; if (key && !on) console.error('CLE_MODERATION trop courte : 16 caractères au moins, page fermée');
-  const pass = on ? createHmac('sha256', key).update('visites').digest('base64url') : ''; // ne permet que de lire les nombres : ce téléphone peut le garder, pas la clé
-  return { on, async count(req, res, who, live) {
+  const pass = on ? createHmac('sha256', key).update('visites').digest('base64url') : ''; // ne permet que de lire les nombres et les avis, et de classer ceux-ci : ce téléphone peut le garder, pas la clé
+  // Nombre à lire, gardé cinq minutes : une page restée ouverte ne tient pas la base éveillée. Un avis reçu ou classé le remet à jour.
+  let box = null, boxAt = 0; const unread = async () => { if (Date.now() - boxAt > 300_000) { boxAt = Date.now(); try { box = await (await store())?.waiting() ?? box; } catch { boxAt = Date.now() - 270_000; } } return box; };
+  return { on, news() { boxAt = 0; }, async count(req, res, who, live, read) {
     const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), k = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
     if (!on) return json(404, {}); if (tooMany('mv' + who, 120)) return json(429, { why: 'slow' });
     const main = same(k, key); if (!main && !same(k, pass)) return json(tooMany('mx' + who, 10, DAY / 24) ? 429 : 401, { why: 'cle' });
-    try { return json(200, { ...await live(), ...(main && { pass }) }); } catch (e) { console.error('visites', e.message); return json(500, {}); }
+    try {
+      if (req.method === 'POST' || /\?avis$/.test(req.url)) {
+        const s = await store(); if (!s) return json(503, { why: 'off' });
+        if (req.method === 'POST') { const b = await read(req, 1000); if (typeof b.done !== 'boolean') return json(400, {}); await s.sort(String(b.id), b.done); boxAt = 0; }
+        return json(200, await s.opinions());
+      }
+      return json(200, { ...await live(), box: await unread(), ...(main && { pass }) });
+    } catch (e) { const n = typeof e.code === 'number' ? e.code : 500; if (n > 499) console.error('visites', e.message); if (!res.headersSent) json(n, {}); }
   }, async handle(req, res, who, read) {
     const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
     if (!on) return json(404, {});
     try {
       if (tooMany('m' + who, 120)) return json(429, { why: 'slow' });
       if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '', key)) return json(tooMany('mx' + who, 10, DAY / 24) ? 429 : 401, { why: 'cle' });
-      const s = await store(); if (!s) return json(503, { why: 'off' });
+      const s = await store(); if (!s) return json(503, { why: 'off' }); if (req.method === 'POST') boxAt = 0;
       if (req.method === 'GET' && /\?jours$/.test(req.url)) return json(200, await days(s)); // totaux par jour (compte.js)
       if (req.method === 'POST') {
         const b = await read(req, 4000);

@@ -17,3 +17,4 @@ textarea{font:inherit;color:inherit;width:100%;border-radius:14px;background:#0d
 /* Visites en direct. */
 .big{font-weight:800;font-size:76px;line-height:1;font-variant-numeric:tabular-nums}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 18px}.tiles .card{margin:0;padding:16px}.tiles b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}.tiles span,.live{color:var(--soft);font-size:15.5px}
 .live::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#3ddc97;margin-right:8px}.live.off::before{background:#ffc94d}
+#avis blockquote{margin:14px 0}#avis blockquote p{margin:4px 0;white-space:pre-line}#avis blockquote button{display:block;margin-top:10px;min-height:44px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#7ad8ff}

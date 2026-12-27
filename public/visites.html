@@ -22,6 +22,7 @@
 <p id="state" role="status"></p>
 <div id="board" hidden>
 <section class="card"><p>Visites aujourd’hui</p><p class="big" id="today">0</p><p class="live" id="live">En direct</p></section>
+<section class="card" id="avis"><h2>Avis reçus</h2><p id="avisState" role="status">Chargement…</p><div id="avisNew"></div><details id="avisOld" hidden><summary>Déjà classés</summary><div></div></details></section>
 <section class="card" id="put"><h2>Sur ton écran d’accueil</h2><p id="how">Dans ton navigateur : menu, puis « Ajouter à l’écran d’accueil ».</p><button type="button" id="install" hidden>Installer l’appli Visites</button></section>
 <div class="tiles">
 <div class="card"><b id="online">0</b><span>sur l’appli en ce moment</span></div>
@@ -36,6 +37,7 @@
 <table><thead><tr><th scope="col">Jour</th><th scope="col">Visites</th><th scope="col">Cartes</th><th scope="col">Groupes</th></tr></thead><tbody id="dayList"></tbody></table>
 <p class="soft">Visites : ouvertures du site. Quelqu’un qui revient compte à nouveau. Cartes : ouvertures du GPS. Groupes : ceux où au moins deux personnes se sont retrouvées. Une appli déjà installée peut s’ouvrir sans compter une visite, mais elle compte dans Cartes.</p>
 </section>
+<section class="card"><h2>Le reste de la modération</h2><p id="reports">Signalements de personnes et messages à tout le monde.</p><p><a href="moderation">Ouvrir (la clé est redemandée)</a></p></section>
 <button type="button" id="forget">Oublier cet appareil</button>
 </div>
 </main>
