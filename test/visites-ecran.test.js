@@ -22,7 +22,7 @@ test('adresse des visites : clé ou laissez-passer, et le laissez-passer n’ouv
   try {
     assert.equal((await read(s)).status, 401); assert.equal((await read(s, 'x'.repeat(20))).status, 401); await visit(s); const a = await (await read(s, KEY)).json(); assert.equal(a.days[0].pages, 1); assert.ok(a.pass && a.pass !== KEY);
     const b = await (await read(s, a.pass)).json(); assert.equal(b.pass, undefined); assert.equal((await fetch(`http://localhost:${s.port}/api/moderation`, { headers: { authorization: 'Bearer ' + a.pass } })).status, 401);
-    for (const p of ['visites', 'visites.html', 'visites.js', 'api/visites']) assert.equal((await fetch(`http://localhost:${off.port}/${p}`)).status, 404, p);
+    for (const p of ['visites', 'visites.html', 'visites.js', 'visites.webmanifest', 'visites-192.png', 'api/visites']) assert.equal((await fetch(`http://localhost:${off.port}/${p}`)).status, 404, p);
   } finally { s.close(); off.close(); }
 });
 test('page des visites : le nombre monte tout seul', { skip: !chromium && 'Playwright absent', timeout: 50_000 }, async () => {
@@ -33,6 +33,7 @@ test('page des visites : le nombre monte tout seul', { skip: !chromium && 'Playw
     await p.waitForFunction(() => document.getElementById('today').textContent === '1'); await visit(s); await visit(s); await p.waitForFunction(() => document.getElementById('today').textContent === '3', null, { timeout: 9000 });
     assert.ok(!(await p.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); if (process.env.CAPTURES) await p.screenshot({ path: process.env.CAPTURES + '/visites.png', fullPage: true });
     await p.reload(); await p.waitForFunction(() => document.getElementById('today').textContent === '3'); assert.equal(await p.locator('#door').isVisible(), false); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const cdp = await p.context().newCDPSession(p), m = await cdp.send('Page.getAppManifest'); assert.deepEqual(m.errors, []); assert.match(m.url, /visites\.webmanifest$/); const w = JSON.parse(m.data); assert.equal(w.id, '/visites'); for (const i of w.icons) assert.equal((await fetch(`http://localhost:${s.port}/${i.src}`)).headers.get('content-type'), 'image/png'); assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);
     await p.click('#forget'); assert.ok(await p.locator('#door').isVisible()); assert.equal(await p.evaluate(() => localStorage.getItem('visites')), null); assert.deepEqual(bad, []);
   } finally { await b.close(); s.close(); }
 });

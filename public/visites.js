@@ -24,4 +24,10 @@ function paint(d) {
 document.addEventListener('visibilitychange', look);
 $('door').addEventListener('submit', e => { e.preventDefault(); pass = $('key').value.trim(); $('key').value = ''; if (pass) { $('state').textContent = 'Chargement…'; look(); } });
 $('forget').addEventListener('click', () => { keep(''); clearTimeout(timer); turn++; door('Cet appareil est oublié.'); });
+// En appli sur l'écran d'accueil : un appui ouvre directement les nombres.
+let ask = null; const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; $('put').hidden = alone;
+if (/iPhone|iPad/.test(navigator.userAgent)) $('how').textContent = 'Dans Safari : Partager, puis « Sur l’écran d’accueil ». La clé sera demandée une fois dans l’appli.';
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('install').hidden = false; $('how').textContent = 'Un appui sur l’icône ouvrira directement cette page.'; });
+$('install').addEventListener('click', async () => { const a = ask; if (!a) return; ask = null; $('install').hidden = true; a.prompt(); if ((await a.userChoice).outcome !== 'accepted') $('how').textContent = 'Dans ton navigateur : menu, puis « Ajouter à l’écran d’accueil ».'; });
+addEventListener('appinstalled', () => { $('put').hidden = true; $('state').textContent = 'Installée : cherche l’icône « Visites » sur ton téléphone.'; });
 pass ? look() : door('');
