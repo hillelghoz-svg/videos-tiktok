@@ -129,7 +129,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, news: (await news())[0]?.at ?? 0, version: (await kept())?.version?.slice(0, 6), old: !!from }));
       if (path === '/api/nouvelles') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await news()));
       if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody).finally(account.stale) : res.writeHead(403).end();
-      if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
+      if (path === '/api/visites') return sameOrigin(req) && req.method === 'GET' ? desk.count(req, res, network(address(req)), async () => ({ ...await days.live(), online: wss.clients.size, groups: [...groups.values()].filter(g => [...g.members.values()].filter(p => p.ws).length > 1).length })) : res.writeHead(403).end();
+      if (/^\/(moderation|visites)\b/.test(path) && !desk.on) return res.writeHead(404).end();
       // Un problème, une idée : sans compte, sans position ni prénom. Lu sur la page de modération, donc seulement si elle est ouverte.
       if (path === '/api/avis') {
         const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), who = network(address(req));
@@ -165,7 +166,7 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
       if (/^\/voix\/|\.apk$/.test(path) && await spent() > quota * HEAVY) return res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('Téléchargement en pause jusqu’au mois prochain.');
       const bit = await clip(path); if (bit) return res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': bit.length, 'cache-control': 'public, max-age=31536000, immutable' }).end(bit);
-      const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation)$/.test(path) ? path + '.html' : path));
+      const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation|visites)$/.test(path) ? path + '.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       // Empreinte du contenu : un fichier inchangé n'est pas renvoyé.
       const zip = /\.(js|css|html|json|svg|webmanifest)$/.test(file) && ['br', 'gzip'].find(k => (req.headers['accept-encoding'] ?? '').includes(k)); if (zip) res.setHeader('vary', 'accept-encoding');

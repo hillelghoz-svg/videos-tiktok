@@ -1,5 +1,5 @@
 // Bloquer, signaler, et la page où les signalements sont traités. Le salon, le talkie et les messages passent par cut().
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 const DAY = 86_400_000, KEEP = 90 * DAY, MAX_BLOCKS = 500;
 export const REASONS = ['harcelement', 'insultes', 'danger', 'photo', 'identite', 'mineur', 'autre'];
@@ -159,7 +159,13 @@ const same = (a, b) => { const h = v => createHash('sha256').update(String(v)).d
 // CLE_MODERATION vide ou trop courte : la page et ses adresses n'existent pas. Les signalements sont gardés quand même.
 export function moderation(store, key, tooMany, gone, days = async () => [], fresh = () => {}) {
   const on = typeof key === 'string' && key.length >= 16; if (key && !on) console.error('CLE_MODERATION trop courte : 16 caractères au moins, page fermée');
-  return { on, async handle(req, res, who, read) {
+  const pass = on ? createHmac('sha256', key).update('visites').digest('base64url') : ''; // ne permet que de lire les nombres : ce téléphone peut le garder, pas la clé
+  return { on, async count(req, res, who, live) {
+    const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b)), k = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
+    if (!on) return json(404, {}); if (tooMany('mv' + who, 120)) return json(429, { why: 'slow' });
+    const main = same(k, key); if (!main && !same(k, pass)) return json(tooMany('mx' + who, 10, DAY / 24) ? 429 : 401, { why: 'cle' });
+    try { return json(200, { ...await live(), ...(main && { pass }) }); } catch (e) { console.error('visites', e.message); return json(500, {}); }
+  }, async handle(req, res, who, read) {
     const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
     if (!on) return json(404, {});
     try {

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Visites en direct - Rallypote</title>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="pages.css">
+<script src="visites.js" type="module"></script>
+</head>
+<body>
+<main>
+<h1>Visites en direct</h1>
+<form id="door" hidden><label for="key">Clé de modération</label><input id="key" type="password" autocomplete="current-password"><button type="submit">Ouvrir</button><p class="soft">Demandée une seule fois sur cet appareil.</p></form>
+<p id="state" role="status"></p>
+<div id="board" hidden>
+<section class="card"><p>Visites aujourd’hui</p><p class="big" id="today">0</p><p class="live" id="live">En direct</p></section>
+<div class="tiles">
+<div class="card"><b id="online">0</b><span>sur l’appli en ce moment</span></div>
+<div class="card"><b id="groups">0</b><span>groupes en ce moment</span></div>
+<div class="card"><b id="five">0</b><span>visites ces 5 dernières minutes</span></div>
+<div class="card"><b id="hour">0</b><span>visites cette dernière heure</span></div>
+<div class="card"><b id="yesterday">0</b><span>visites hier</span></div>
+<div class="card"><b id="month">0</b><span>visites en 30 jours</span></div>
+</div>
+<section class="card">
+<h2>Jour par jour</h2>
+<table><thead><tr><th scope="col">Jour</th><th scope="col">Visites</th><th scope="col">Cartes</th><th scope="col">Groupes</th></tr></thead><tbody id="dayList"></tbody></table>
+<p class="soft">Visites : ouvertures du site. Quelqu’un qui revient compte à nouveau. Cartes : ouvertures du GPS. Groupes : ceux où au moins deux personnes se sont retrouvées. Une appli déjà installée peut s’ouvrir sans compter une visite, mais elle compte dans Cartes.</p>
+</section>
+<button type="button" id="forget">Oublier cet appareil</button>
+</div>
+</main>
+</body>
+</html>
