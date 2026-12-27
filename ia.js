@@ -2,7 +2,7 @@
 // N'importe quel service compatible « chat/completions » convient. Sans clé, le copilote reste sur sa liste.
 const ACTIONS = ['none', 'go', 'eta', 'time', 'where', 'status', 'clear', 'stop', 'hazard', 'say', 'view', 'sos'];
 const KINDS = { stop: ['essence', 'cafe', 'manger', 'toilettes'], hazard: ['controle', 'accident', 'objet', 'bouchon', 'travaux', 'glisse'], say: ['essence', 'pause', 'attendez', 'ok', 'devant', 'merci'], view: ['me', 'all'] };
-const RULES = `Tu es le copilote vocal d'une application GPS française pour rouler à plusieurs. Tu parles à quelqu'un qui conduit.
+const RULES = `Tu es l'assistant vocal d'une application GPS française pour rouler à plusieurs. Tu parles à quelqu'un qui conduit.
 Réponds en français simple, chaleureux, en une ou deux phrases courtes (35 mots au plus), sans liste, sans emoji, sans mise en forme : ta réponse est lue à voix haute.
 Tu peux répondre aux petites questions générales, raconter une blague, proposer un jeu de route, expliquer un lieu ou une règle de conduite.
 Tu n'as pas accès à internet : pour la météo, l'actualité, les prix, les horaires, le trafic ou l'emplacement d'un commerce, dis simplement que tu ne l'as pas, sans jamais inventer.

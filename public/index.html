@@ -108,7 +108,7 @@
       <div class="acts">
         <button id="talk" type="button" aria-label="Parler"><i data-i="parler"></i><span>Parler</span></button>
         <button id="partyMic" type="button" hidden></button>
-        <button id="ask" type="button"><i data-i="copilote"></i><span class="sr">Copilote</span></button>
+        <button id="ask" type="button"><i data-i="copilote"></i><span class="sr">Jarvis</span></button>
         <button id="chat" type="button"><i data-i="message"></i><span class="sr">Message</span><i class="badge count" data-of="group" hidden></i></button>
       </div>
     </div>
@@ -207,10 +207,10 @@
       <p class="note">Un danger décoché reste dessiné sur la carte, sans annonce. Un appel à l'aide est toujours annoncé.</p>
       <div id="warns"></div>
     </details>
-    <details><summary>Copilote<small id="sumCopilote"></small></summary>
-      <div class="goal"><span><b>Copilote mains libres</b><span id="handsText">Dis « Copilote », puis ta demande.</span></span><button id="hands" type="button" role="switch" aria-checked="false" aria-label="Copilote mains libres"></button></div>
-      <form id="pilotForm" autocomplete="off"><label for="pilotName">Son nom, pour l'appeler</label><div class="search"><input id="pilotName" maxlength="16" placeholder="Copilote" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button type="submit">Garder</button></div></form>
-      <p id="pilotNote" class="note" role="status">Deux ou trois syllabes, c'est l'idéal : Jarvis, Gaston, Marcello…</p>
+    <details><summary><span data-nom>Jarvis</span><small id="sumCopilote"></small></summary>
+      <div class="goal"><span><b><span data-nom>Jarvis</span> mains libres</b><span id="handsText">Dis « Jarvis », puis ta demande.</span></span><button id="hands" type="button" role="switch" aria-checked="false" aria-label="Jarvis mains libres"></button></div>
+      <form id="pilotForm" autocomplete="off"><label for="pilotName">Son nom, pour l'appeler</label><div class="search"><input id="pilotName" maxlength="16" placeholder="Jarvis" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button type="submit">Garder</button></div></form>
+      <p id="pilotNote" class="note" role="status">Tu peux l'appeler autrement. Deux ou trois syllabes, c'est l'idéal : Gaston, Marcello…</p>
       <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple). Les questions libres, en texte, vont à un service d'IA extérieur (Groq ou Mistral), avec ta destination et l'heure d'arrivée : ne lui confie rien de privé.</p>
       <button id="iaFlag" type="button" hidden>Signaler la dernière réponse</button>
     </details>
@@ -237,7 +237,7 @@
   <h2 id="accordT" tabindex="-1" autofocus>Avant de rouler</h2>
   <ul>
     <li><i data-i="carte"></i><span><b>Ta position</b>Rallypote s’en sert pour te guider, avec un service de cartes extérieur. En groupe, chacun voit les autres sur la carte, toi compris, jusqu’à ce que tu quittes.</span></li>
-    <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou au copilote. Ou en continu, seulement si tu actives le copilote mains libres. On te demandera à ce moment-là.<span class="app"> Dans le salon, il reste ouvert même si Rallypote est réduit ou l’écran éteint, jusqu’à ce que tu le coupes.</span></span></li>
+    <li><i data-i="parler"></i><span><b>Ton micro</b>Seulement quand tu veux parler au groupe ou à <span data-nom>Jarvis</span>, l’assistant vocal. Ou en continu, seulement si tu actives le mode mains libres. On te demandera à ce moment-là.<span class="app"> Dans le salon, il reste ouvert même si Rallypote est réduit ou l’écran éteint, jusqu’à ce que tu le coupes.</span></span></li>
     <li><i data-i="amis"></i><span><b>Le respect</b>Pas d’insultes ni de menaces. Au volant, laisse un passager toucher l’écran.</span></li>
   </ul>
   <button id="accordYes" class="main" type="button">J’accepte</button>

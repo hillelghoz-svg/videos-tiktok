@@ -143,7 +143,7 @@ export async function routes({ s, id, me, path, method, body, json, slow, change
     const b = await body(4000); if (!REASONS.includes(b.why)) return json(400, { why: 'motif' }), true;
     if (b.ia) { // réponse du copilote : seulement la question et la réponse que la personne a choisi d'envoyer
       const at = Date.now(), t = v => String(v ?? '').slice(0, 320); if (!t(b.ia.a)) return json(400, { why: 'motif' }), true;
-      await s.report({ place: 'ia', name: 'Copilote', why: b.why, src: id, text: b.text, proof: [{ at, text: 'Question : ' + t(b.ia.q) }, { at, text: 'Réponse : ' + t(b.ia.a) }] }); return json(200, { ok: true }), true;
+      await s.report({ place: 'ia', name: 'Jarvis', why: b.why, src: id, text: b.text, proof: [{ at, text: 'Question : ' + t(b.ia.q) }, { at, text: 'Réponse : ' + t(b.ia.a) }] }); return json(200, { ok: true }), true;
     }
     let r; if (b.outing) r = await s.planned(String(b.outing).slice(0, 40)); else { const o = await s.idOf(b.code); if (o) { r = { dst: o, name: await s.nameOf(o), photo: await s.photoOf(o), proof: await s.said(o, id) }; } }
     if (!r || r.dst === id) return json(404, { why: 'code' }), true;

@@ -1,7 +1,7 @@
 // Page de traitement des signalements. La clé reste dans la mémoire de l'onglet : elle n'est écrite nulle part.
 const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const WHY = { harcelement: 'Harcèlement ou menaces', insultes: 'Insultes ou haine', danger: 'Conduite ou rendez-vous dangereux', photo: 'Photo ou contenu choquant', identite: 'Se fait passer pour quelqu’un', mineur: 'Un mineur est en danger', autre: 'Autre chose', probleme: 'Un problème', idee: 'Une idée' };
-const WHERE = { ia: 'copilote (IA)', groupe: 'dans un groupe', messages: 'en messages privés ou depuis le profil', sortie: 'dans une sortie prévue' };
+const WHERE = { ia: 'Jarvis (IA)', groupe: 'dans un groupe', messages: 'en messages privés ou depuis le profil', sortie: 'dans une sortie prévue' };
 let key = '', pics = new Map(); // repère de la photo -> image gardée avec le signalement
 async function load(body) {
   $('state').textContent = 'Chargement…';

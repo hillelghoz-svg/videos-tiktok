@@ -85,7 +85,7 @@ export function openFlag(t) {
   reasons.append(...Object.entries(t.ia ? IA : REASONS).map(([k, l]) => { const b = button(l, () => { why = k; for (const x of reasons.children) x.setAttribute('aria-checked', x === b); note(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', false); return b; }));
   text.id = 'flagText'; text.maxLength = 300; text.rows = 3; label.htmlFor = 'flagText'; n.id = 'flagNote'; n.setAttribute('role', 'status'); go.id = 'flagGo';
   $('flagT').textContent = t.ia ? 'Signaler cette réponse' : t.outing ? 'Signaler cette sortie' : `Signaler ${t.name ?? 'cette personne'}`;
-  flagBox.replaceChildren(el('p', 'note', t.ia ? 'Ta question et la réponse du copilote seront jointes.' : t.outing ? 'Le nom, le lieu et le mot de la sortie seront joints.' : `Ses derniers messages écrits, ${t.code ? 'trente' : 'dix'} au plus, seront joints. La voix n’est jamais enregistrée.`), ...(t.text ? [el('blockquote', '', t.text)] : []), reasons, label, text, n, go, el('p', 'note', 'Danger immédiat ? Appelle le 112.' + (t.ia ? '' : ' La personne ne saura pas que tu l’as signalée.')));
+  flagBox.replaceChildren(el('p', 'note', t.ia ? 'Ta question et la réponse de Jarvis seront jointes.' : t.outing ? 'Le nom, le lieu et le mot de la sortie seront joints.' : `Ses derniers messages écrits, ${t.code ? 'trente' : 'dix'} au plus, seront joints. La voix n’est jamais enregistrée.`), ...(t.text ? [el('blockquote', '', t.text)] : []), reasons, label, text, n, go, el('p', 'note', 'Danger immédiat ? Appelle le 112.' + (t.ia ? '' : ' La personne ne saura pas que tu l’as signalée.')));
   $('flag').showModal();
 }
 async function sendFlag() {

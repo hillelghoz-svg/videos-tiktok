@@ -35,6 +35,8 @@ test('voix : les annonces ont toutes leurs morceaux', () => {
 test('copilote : un autre nom pour l’appeler', () => {
   try {
     rebaptize('Jarvis'); assert.equal(wake('Dis Jarvis, emmène-nous à Nice'), 'emmène-nous à Nice'); assert.equal(wake('jarvi on arrive quand'), 'on arrive quand'); assert.equal(wake('ok Jarvis'), '');
+    for (const t of ['Djarvis raconte une blague', 'charvis raconte une blague', 'Jarviss, raconte une blague']) assert.equal(wake(t), 'raconte une blague', t);
+    for (const t of ['au service du client', 'à Jarville on tourne', 'Marcel arrive']) assert.equal(wake(t), null, t);
     assert.equal(wake('copilote raconte une blague'), null); assert.equal(wake('j’arrive à Paris'), null);
     rebaptize('Mon Pote'); assert.equal(wake('monpote raconte une blague'), 'raconte une blague'); assert.equal(wake('mon pote est là'), 'est là');
     rebaptize('Élodie'); assert.equal(wake('Élodie, où est Sam ?'), 'où est Sam ?');

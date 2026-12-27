@@ -1122,7 +1122,7 @@ function paintParty() {
   b.replaceChildren(line(mic ? 'parler' : 'microff'), el('span', '', mic ? 'Ouvert' : 'Coupé'));
   $('partyTop').lastChild.replaceChildren(...all.length ? [...all.slice(0, 3).map(p => { const d = dot(p); d.classList.toggle('air', airing(p.id)); return d; }), el('b', '', String(all.length))] : ['Salon vocal']); $('partyQuit').hidden = !party; $('partyTop').classList.toggle('on', !!party); $('partyTop').setAttribute('aria-label', `${party ? 'Voir le salon vocal' : 'Écouter le salon vocal'}${all.length ? `, ${all.length} dedans` : ''}`); b.classList.toggle('open', mic); b.classList.toggle('air', airing(state.me)); b.setAttribute('aria-label', mic ? 'Couper mon micro' : 'Ouvrir mon micro');
   $('partyN').textContent = all.length ? `${all.length} dedans` : '';
-  $('partyNote').textContent = party ? mic ? 'Ton micro est ouvert : parle normalement. Le copilote à la voix est en pause.' : 'Tu entends tout le monde, personne ne t’entend. Sur la carte, garde le doigt sur « Coupé » pour dire un mot.' : all.length ? 'Entre pour les entendre.' : 'Sur la carte, touche « Parler » : ton micro reste ouvert. Garde le doigt dessus pour dire juste un mot.';
+  $('partyNote').textContent = party ? mic ? 'Ton micro est ouvert : parle normalement. ' + pilot() + ' est en pause.' : 'Tu entends tout le monde, personne ne t’entend. Sur la carte, garde le doigt sur « Coupé » pour dire un mot.' : all.length ? 'Entre pour les entendre.' : 'Sur la carte, touche « Parler » : ton micro reste ouvert. Garde le doigt dessus pour dire juste un mot.';
   $('partyOut').hidden = !!party; $('partyIn').hidden = !party;
   $('partyMe').textContent = mic ? 'Couper mon micro' : 'Ouvrir mon micro'; $('partyMe').classList.toggle('open', mic);
   const focus = document.activeElement?.dataset?.hear;
@@ -1342,7 +1342,7 @@ $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeo
 $('find').addEventListener('submit', e => { e.preventDefault(); $('q').blur(); suggest(false); });
 
 /* Copilote vocal */
-function pilot() { return load('nomcopilote', '') || 'Copilote'; } // le nom que la personne lui a donné
+function pilot() { return load('nomcopilote', '') || 'Jarvis'; } // le nom que la personne lui a donné
 let earsTimer, pending = null, chosen = -1e9; // chosen : destination déjà annoncée par le copilote
 const hideEars = () => { clearTimeout(earsTimer); $('ears').hidden = true; };
 function showEars(title, text, ms) { write($('ears').firstChild, title); write($('ears').children[1], text); $('ears').hidden = false; clearTimeout(earsTimer); if (ms) earsTimer = setTimeout(hideEars, ms); }
@@ -1479,7 +1479,7 @@ const MAINS = { reseau: 'Le téléchargement s’est arrêté. Touche « Désact
 quand('appel', m => ears.appel(m.texte));
 quand('veille', m => {
   const nom = pilot(); oreille = m.etat === 'charge' || m.etat === 'absente' ? m.etat : 'prete';
-  write($('handsText'), m.etat === 'charge' ? `Téléchargement : ${m.pct ?? 0} %` : m.erreur ? MAINS[m.erreur] : m.etat === 'absente' ? 'La première fois, 42 Mo à télécharger.' : m.etat === 'occupee' ? 'En attente : le micro sert ailleurs, ou il est coupé dans les réglages rapides.' : m.etat === 'panne' ? 'Le micro ne répond pas. Appuie sur le bouton du copilote.' : m.etat === 'refus' ? 'Micro refusé. Autorise-le dans les réglages du téléphone.'
+  write($('handsText'), m.etat === 'charge' ? `Téléchargement : ${m.pct ?? 0} %` : m.erreur ? MAINS[m.erreur] : m.etat === 'absente' ? 'La première fois, 42 Mo à télécharger.' : m.etat === 'occupee' ? 'En attente : le micro sert ailleurs, ou il est coupé dans les réglages rapides.' : m.etat === 'panne' ? 'Le micro ne répond pas. Appuie sur le bouton de ' + pilot() + '.' : m.etat === 'refus' ? 'Micro refusé. Autorise-le dans les réglages du téléphone.'
     : m.connu === false ? `Dis « Copilote » : je ne sais pas guetter « ${nom} ».` : `Dis « ${nom} », attends le petit son, puis demande.`);
   if (m.etat === 'panne' || m.etat === 'refus') { ears.guette = false; ears.hands(false); paintHands(); }
   if (m.erreur) veutMains = false; paintHands();
@@ -1496,14 +1496,14 @@ paintHands();
 // Proposé une seule fois, à l'arrêt, à quelqu'un qui vient de se servir du copilote.
 function offerHands() {
   if (natif || demo || solo || !state || ears.free || load('copilotevu', '') === '2' || load('mainslibres', '-') !== '-' || (myself()?.speed ?? 0) > 1.5) return;
-  store('copilotevu', '2'); setTimeout(() => { if (!state || ears.free) return; say('Copilote mains libres ?', 'info', 'il écoute alors en continu ; réglable dans Menu', ''); act('Activer', () => { hands(true); store('mainslibres', ears.free ? '1' : ''); }); }, 7500);
+  store('copilotevu', '2'); setTimeout(() => { if (!state || ears.free) return; say(`${pilot()} mains libres ?`, 'info', 'il écoute alors en continu ; réglable dans Menu', ''); act('Activer', () => { hands(true); store('mainslibres', ears.free ? '1' : ''); }); }, 7500);
 }
-function christen() { rebaptize(pilot()); if (natif) { if (!veilleur) hands(true); else if (ears.guette) { ears.halt(); ears.start(); } else dire({ t: 'modele', fait: 'etat' }); } else if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); }
+function christen() { rebaptize(pilot()); if (natif) { if (!veilleur) hands(true); else if (ears.guette) { ears.halt(); ears.start(); } else dire({ t: 'modele', fait: 'etat' }); } else if (Ears.ok) write($('handsText'), `Dis « ${pilot()} », puis ta demande.`); $('ask').lastChild.textContent = pilot(); $('pilotName').value = pilot(); for (const e of document.querySelectorAll('[data-nom]')) e.textContent = pilot(); $('hands').setAttribute('aria-label', pilot() + ' mains libres'); }
 $('pilotForm').addEventListener('submit', e => {
   e.preventDefault(); $('pilotName').blur();
   const n = $('pilotName').value.replace(/[^\p{L} '’-]/gu, '').replace(/\s+/g, ' ').trim(), bad = n ? fitName(n) : null;
   if (bad) return void ($('pilotNote').textContent = bad === 'court' ? 'Trop court : choisis un nom d’au moins quatre lettres, il sera mieux reconnu.' : 'Ce mot revient trop souvent dans les conversations. Choisis-en un autre.');
-  store('nomcopilote', n && n.toLowerCase() !== 'copilote' ? n[0].toUpperCase() + n.slice(1) : ''); christen();
+  store('nomcopilote', n && n.toLowerCase() !== 'jarvis' ? n[0].toUpperCase() + n.slice(1) : ''); christen();
   $('pilotNote').textContent = `C’est noté. Dis « ${pilot()}, on arrive quand ? » pour essayer.`;
 });
 christen();

@@ -2,7 +2,7 @@
 // Une liste de demandes reconnues, immédiate et gratuite. Ce qu'elle ne connaît pas part vers l'IA du serveur (ia.js).
 const flat = s => [...s.toLowerCase()].map(c => c.normalize('NFD')[0]).join('').replace(/[’'\-]/g, ' ');
 const WAKE = /\b(?:(?:ok|okay|hey|eh|dis|dit|salut|allo)\s+)?(?:mon\s+)?(?:[ck]o\s?pilot(?:e|es)?|compilotes?|copie lot(?:e|te)s?)\b[\s,.!?]*/;
-// Renvoie ce qui suit « copilote », ou null si le mot n'a pas été dit.
+// Renvoie ce qui suit le nom de l'assistant, ou null s'il n'a pas été dit. Son nom d'origine est « Jarvis » (app.js) ; « copilote » marche encore si la personne le choisit.
 let callname = null, spoken = ''; // autre nom choisi dans le Menu, sans accents ; null : « copilote »
 export function rebaptize(name) { const n = flat(name ?? '').replace(/[^a-z ]/g, ' ').trim().replace(/ +/g, ' '); callname = !n || WAKE.exec(n)?.[0] === n ? null : n; spoken = callname ? name.trim().toLowerCase() : ''; }
 // Le nom proposé convient-il ? Trop court ou trop courant, il se déclencherait pendant les conversations.
@@ -22,7 +22,7 @@ export function wake(text) {
   for (let i = 0; i < said.length; i++) for (const k of [n, n + 1, n - 1]) {
     if (k < 1 || i + k > said.length) continue;
     const last = said[i + k - 1], word = said.slice(i, i + k).map(m => m[0]).join('');
-    if (k === n ? close(word, want) : word === want) return text.slice(last.index + last[0].length).replace(/^[\s,.!?]+/, '').trim();
+    if (k === n ? close(word, want) || (want === 'jarvis' && /^(?:d?j|t?ch)arvis+e?$/.test(word)) : word === want) return text.slice(last.index + last[0].length).replace(/^[\s,.!?]+/, '').trim();
   }
   return null;
 }
