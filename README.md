@@ -25,7 +25,7 @@ Rouler à plusieurs sans se perdre : un code, tout le groupe sur la carte en dir
 - `public/urgence.js` : états d'un appel à l'aide et fiche Urgence. L'appel est numéroté et répété jusqu'à confirmation du serveur.
 - `public/ferme.js` : serre-file. `carpool` (logic.js) : plusieurs téléphones dans une voiture.
 - `public/micro.js` : essai du micro, à l'arrêt.
-- `public/aide.js` : « Comment ça marche » et « Un problème, une idée ? » (`/api/avis`, lu dans `/moderation`). `public/france.js` : contour du pays, pour les zones de prudence. `public/vieux.js` : message pour un navigateur trop ancien.
+- `public/aide.js` : « Comment ça marche » et « Ton avis » (`/api/avis`, lu dans `/moderation`), avec les messages de Rallypote (`/api/nouvelles`, écrits dans `/moderation`). `public/france.js` : contour du pays, pour les zones de prudence. `public/vieux.js` : message pour un navigateur trop ancien.
 - `coquille.js`, `public/sw.js` : copie gardée sur le téléphone. Le serveur calcule la liste et la version ; rien à changer à la main, sauf le `?v=` d'une image ou d'une voix modifiée.
 - `public/bande.js` : merci, affiche du trajet, « On remet ça ».
 - `public/manifest.webmanifest`, `public/sw.js`, `public/install.js` : installation sur l'écran d'accueil. Le serveur est toujours lu d'abord ; les copies ne servent que sans réseau.

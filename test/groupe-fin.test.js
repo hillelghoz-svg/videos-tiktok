@@ -41,6 +41,13 @@ run('un problème, une idée : sans compte, anonyme, lisible avec la clé', {}, 
   const r = await fetch(url + 'moderation', { headers: { authorization: 'Bearer ' + KEY } }), l = await r.json(); assert.equal(l.length, 1); assert.equal(l[0].place, 'avis'); assert.equal(l[0].text, 'Un mode nuit'); assert.match(l[0].proof[0].text, /^Version .{6}, en groupe/); assert.ok(Number(r.headers.get('x-trafic')) >= 0);
   let last; for (let i = 0; i < 11; i++) last = await put({ text: 'encore' }); assert.equal(last.status, 429);
 });
+run('messages de Rallypote : écrits avec la clé, lus par tous', {}, async s => {
+  const url = `http://localhost:${s.port}/api/`, mod = (b, key = KEY) => fetch(url + 'moderation', { method: 'POST', body: JSON.stringify(b), headers: { authorization: 'Bearer ' + key } }), read = async p => (await fetch(url + p)).json();
+  assert.deepEqual(await read('nouvelles'), []); assert.equal((await read('infos')).news, 0);
+  assert.equal((await mod({ what: 'tell', text: 'Bonjour' }, 'mauvaise-cle-de-moderation')).status, 401); assert.equal((await mod({ what: 'tell', text: ' ' })).status, 400); assert.deepEqual(await read('nouvelles'), []);
+  assert.equal((await mod({ what: 'tell', text: '<b>Bonnes</b> fêtes' })).status, 200); const [m] = await read('nouvelles'); assert.equal(m.text, '<b>Bonnes</b> fêtes'); assert.equal((await read('infos')).news, m.at);
+  assert.deepEqual(await (await mod({ what: 'untell', id: m.id })).json(), []); assert.deepEqual(await read('nouvelles'), []);
+});
 run('sans clé de modération : pas d’avis', { modKey: '' }, async s => assert.equal((await fetch(`http://localhost:${s.port}/api/avis`, { method: 'POST', body: '{"text":"bonjour"}' })).status, 404));
 run('fichiers servis compressés, identiques', {}, async s => {
   const get = e => fetch(`http://localhost:${s.port}/app.js`, { headers: { 'accept-encoding': e } }), z = await get('gzip'), n = await get('identity'); assert.equal(z.headers.get('content-encoding'), 'gzip'); assert.equal(n.headers.get('content-encoding'), null); assert.equal(await z.text(), await n.text());

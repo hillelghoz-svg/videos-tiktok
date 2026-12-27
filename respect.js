@@ -68,6 +68,10 @@ export function memory(db, one, clean, store) {
     async forget(id) { await db.all('DELETE FROM blocks WHERE a = $1 OR b = $1', [id]); await db.all('UPDATE reports SET src = NULL WHERE src = $1', [id]); },
     // Un problème, une idée : rangé avec les signalements, sans rien qui dise de qui ça vient.
     async opinion(why, body, from) { const now = Date.now(); await db.all("INSERT INTO reports (id, at, place, why, name, body, proof) VALUES ($1, $2, 'avis', $3, 'Anonyme', $4, $5)", [randomUUID(), now, why, clean(body, 500), JSON.stringify([{ at: now, text: from }])]); },
+    // Les messages de Rallypote à tout le monde, écrits depuis la page de modération. Les dix derniers suffisent.
+    async news() { return (await db.all('SELECT id, at, body FROM news ORDER BY at DESC LIMIT 10')).map(r => ({ id: r.id, at: Number(r.at), text: r.body })); },
+    async tell(body) { await db.all('INSERT INTO news (id, at, body) VALUES ($1, $2, $3)', [randomUUID(), Date.now(), body]); },
+    async untell(id) { await db.all('DELETE FROM news WHERE id = $1', [id]); },
     async tidy() { await db.all('DELETE FROM reports WHERE at < $1', [Date.now() - KEEP]); },
   };
 }
@@ -153,7 +157,7 @@ export async function routes({ s, id, me, path, method, body, json, slow, change
 }
 const same = (a, b) => { const h = v => createHash('sha256').update(String(v)).digest(); return timingSafeEqual(h(a), h(b)); };
 // CLE_MODERATION vide ou trop courte : la page et ses adresses n'existent pas. Les signalements sont gardés quand même.
-export function moderation(store, key, tooMany, gone, days = async () => []) {
+export function moderation(store, key, tooMany, gone, days = async () => [], fresh = () => {}) {
   const on = typeof key === 'string' && key.length >= 16; if (key && !on) console.error('CLE_MODERATION trop courte : 16 caractères au moins, page fermée');
   return { on, async handle(req, res, who, read) {
     const json = (n, b) => res.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(b));
@@ -164,7 +168,10 @@ export function moderation(store, key, tooMany, gone, days = async () => []) {
       const s = await store(); if (!s) return json(503, { why: 'off' });
       if (req.method === 'GET' && /\?jours$/.test(req.url)) return json(200, await days(s)); // totaux par jour (compte.js)
       if (req.method === 'POST') {
-        const b = await read(req, 500); if (!['done', 'open', 'clean', 'erase'].includes(b.what)) return json(400, {});
+        const b = await read(req, 4000);
+        if (b.what === 'tell') { const t = String(b.text ?? '').trim().slice(0, 600); if (t.length < 3) return json(400, {}); await s.tell(t); fresh(); return json(200, await s.news()); }
+        if (b.what === 'untell') { await s.untell(String(b.id)); fresh(); return json(200, await s.news()); }
+        if (!['done', 'open', 'clean', 'erase'].includes(b.what)) return json(400, {});
         const r = await s.settle(String(b.id), b.what); if (!r) return json(404, {});
         if (r.dst && b.what === 'erase') gone(r.dst); if (r.dst && b.what === 'clean') gone(r.dst, true);
       }

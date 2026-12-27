@@ -26,6 +26,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS gains (tx TEXT PRIMARY KEY, billet TEXT NOT NULL UNIQUE, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, model TEXT NOT NULL, at BIGINT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS gains_account ON gains (account)',
   'CREATE INDEX IF NOT EXISTS notes_dst ON notes (dst, seen)', 'CREATE INDEX IF NOT EXISTS notes_pair ON notes (src, dst, at)',
+  'CREATE TABLE IF NOT EXISTS news (id TEXT PRIMARY KEY, at BIGINT NOT NULL, body TEXT NOT NULL)', // messages de Rallypote à tout le monde
   ...RESPECT,
 ];
 async function connect(url) {
@@ -57,7 +58,7 @@ function picture(v) {
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b.at(-2) === 0xff && b.at(-1) === 0xd9 ? b.toString('base64') : null;
 }
 // Déménagement vers une autre base (NEON_URL) : tout est copié une seule fois, l'ancienne n'est jamais modifiée.
-const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx', days: 'day, what' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains', 'days']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
+const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx', days: 'day, what', news: 'id' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains', 'days', 'news']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
 export async function move(from, to) {
   await to.all('CREATE TABLE IF NOT EXISTS moved (at BIGINT NOT NULL)');
   if ((await to.all('SELECT at FROM moved')).length) return null;

@@ -94,7 +94,9 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
     }
     if (!face) driving.delete(id);
   };
-  const respect = live(store, groups), days = totals(store), desk = moderation(store, modKey, tooMany, gone, async s => { await days.save(); return s.days(today(Date.now() - 29 * 864e5)); });
+  const respect = live(store, groups), days = totals(store), desk = moderation(store, modKey, tooMany, gone, async s => { await days.save(); return s.days(today(Date.now() - 29 * 864e5)); }, () => { said = null; });
+  // Messages de Rallypote : une lecture de la base par minute au plus, quel que soit le monde.
+  let said = null; const news = async () => { if (!desk.on) return []; if (!said || Date.now() - said.at > 60_000) { try { const s = await store(); said = { at: Date.now(), list: s ? await s.news() : said?.list ?? [] }; } catch (e) { console.error('nouvelles', e.message); said = { at: Date.now(), list: said?.list ?? [] }; } } return said.list; };
   // Pas de vidéo en groupe, ni en roulant. Seul et à l'arrêt, l'application est reliée au serveur aussi : cela ne compte pas.
   const busy = id => { const p = driving.get(id); return !!p?.ws && ((p.pos?.speed > 1.5 && Date.now() - p.seen < 15_000) || [...groups.values()].some(g => g.members.get(p.id) === p && g.members.size > 1)); };
   const ads = pub({ store, read: readBody, tooMany, busy, stale: () => account.stale(), ...adOptions });
@@ -124,7 +126,8 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (path === '/.well-known/assetlinks.json') { const l = assetlinks(); return l ? res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' }).end(l) : res.writeHead(404).end(); }
       if (path === '/api/health') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(`{"app":"convoi","ia":${ia.on}${ads.on ? `,"pub":true` : ``}${HOME && `,"home":"${HOME}"`}}`);
       // Ce que les pages publiques ne peuvent pas deviner : elles n'affirment que ce qui est vrai de ce serveur-là.
-      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, version: (await kept())?.version?.slice(0, 6), old: !!from }));
+      if (path === '/api/infos') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ contact, owner: OWNER, ia: ia.on, reports: desk.on, news: (await news())[0]?.at ?? 0, version: (await kept())?.version?.slice(0, 6), old: !!from }));
+      if (path === '/api/nouvelles') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await news()));
       if (path === '/api/moderation') return sameOrigin(req) ? desk.handle(req, res, network(address(req)), readBody).finally(account.stale) : res.writeHead(403).end();
       if (/^\/moderation\b/.test(path) && !desk.on) return res.writeHead(404).end();
       // Un problème, une idée : sans compte, sans position ni prénom. Lu sur la page de modération, donc seulement si elle est ouverte.

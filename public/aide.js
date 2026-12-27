@@ -1,4 +1,4 @@
-// Deux fiches : « Comment ça marche » et « Un problème, une idée ? ». Dans la page, pour ne pas quitter la carte des autres.
+// Deux fiches : « Comment ça marche » et « Ton avis », avec les messages de Rallypote. Dans la page, pour ne pas quitter la carte des autres.
 import { natif } from './natif.js';
 import { line } from './icons.js';
 const $ = id => document.getElementById(id);
@@ -24,21 +24,31 @@ const ASKED = [
     ul.append(...LEGEND.map(([i, a, b]) => { const li = el('li'), t = el('span'); t.append(el('b', '', a), b); li.append(line(i), t); return li; }));
     box.append(ul, ...ASKED.map(([q, a]) => { const d = el('details'); d.append(el('summary', '', q), el('p', 'note', a)); return d; }));
 }
-const box = sheet('avis', 'Un problème, une idée ?');
+const box = sheet('avis', 'Ton avis');
 export const helpSheet = () => $('guide').showModal();
+// Le petit mot du Menu : un nouveau message de Rallypote depuis la dernière visite ? `last` est la date du plus récent.
+const SEEN = 'nouvelles', seen = () => Number(localStorage.getItem(SEEN)) || 0;
+export function newsRow(last) { const fresh = last > seen(); $('opinionSum').textContent = fresh ? 'Nouveau message de Rallypote' : 'Un bug, une idée ? Dis-le ici'; $('opinion').classList.toggle('fresh', fresh); }
+async function news(into) {
+  let l = []; try { l = await (await fetch('api/nouvelles', { cache: 'no-store', signal: AbortSignal.timeout?.(10_000) })).json(); } catch {}
+  if (l[0]) { try { localStorage.setItem(SEEN, l[0].at); } catch {} newsRow(0); }
+  if (!l.length) l = [{ text: 'Merci d’être là ! Rallypote vient de sortir et s’améliore grâce à toi. Un bug, une idée, un truc à changer ? Écris-le juste au-dessus, chaque message est lu.' }];
+  into.replaceChildren(el('h3', '', 'Messages de Rallypote'), ...l.map(m => { const c = el('div', 'news'); c.append(el('p', '', m.text)); if (m.at) c.append(el('small', '', new Date(m.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))); return c; }));
+}
 export function opinionSheet(moving, grouped) {
   if (!$('avis').open) $('avis').showModal();
   if (moving) return box.replaceChildren(el('p', '', 'À faire à l’arrêt.'));
-  let why = 'probleme'; const kinds = el('div', 'duo-row'), text = el('textarea'), label = el('label', '', 'Raconte en une phrase'), note = el('p', 'note'), go = button('Envoyer', send, 'main');
+  let why = 'idee'; const kinds = el('div', 'duo-row'), text = el('textarea'), note = el('p', 'note'), go = button('Envoyer mon avis', send, 'main'), form = el('div', 'help-box'), list = el('div', 'help-box');
   kinds.setAttribute('role', 'radiogroup'); kinds.setAttribute('aria-label', 'Sujet');
-  kinds.append(...[['probleme', 'Un problème'], ['idee', 'Une idée']].map(([k, l]) => { const b = button(l, () => { why = k; for (const x of kinds.children) x.setAttribute('aria-checked', x === b); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === why); return b; }));
-  text.id = 'avisText'; text.maxLength = 500; text.rows = 4; label.htmlFor = 'avisText'; note.setAttribute('role', 'status');
-  box.replaceChildren(kinds, label, text, note, go, el('p', 'note', 'Partent avec : la version, ton navigateur, seul ou en groupe. Jamais ta position, ton prénom ni le code.'));
+  kinds.append(...[['idee', 'Une idée'], ['probleme', 'Un bug']].map(([k, l]) => { const b = button(l, () => { why = k; for (const x of kinds.children) x.setAttribute('aria-checked', x === b); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === why); return b; }));
+  text.id = 'avisText'; text.maxLength = 500; text.rows = 4; text.placeholder = 'Qu’est-ce qu’on améliore ?'; text.setAttribute('aria-label', 'Ton message'); note.setAttribute('role', 'status');
+  form.append(el('p', '', 'Dis-nous tout : Rallypote s’améliore avec tes retours.'), kinds, text, go, note, el('p', 'note', 'Partent avec : la version, ton navigateur, seul ou en groupe. Jamais ta position, ton prénom ni le code.'));
+  box.replaceChildren(form, list); news(list);
   async function send() {
     if (text.value.trim().length < 3) return void (note.textContent = 'Écris quelques mots.'); go.disabled = true; note.textContent = 'Envoi…';
     try {
       const r = await fetch('api/avis', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ why, text: text.value, group: grouped }), signal: AbortSignal.timeout?.(15_000) }); if (!r.ok) throw r.status;
-      box.replaceChildren(el('p', '', 'Merci, c’est envoyé.'), button('Terminé', () => $('avis').close(), 'main'));
+      const done = el('p', '', 'Merci, c’est envoyé !'); done.setAttribute('role', 'status'); form.replaceChildren(done, button('Écrire un autre avis', () => opinionSheet(false, grouped)), button('Terminé', () => $('avis').close(), 'main'));
     } catch (e) { note.textContent = e === 429 ? 'Trop d’envois. Réessaie dans une heure.' : 'Rien n’est parti. Réessaie dans un moment.'; go.disabled = false; }
   }
 }

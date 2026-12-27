@@ -13,7 +13,7 @@ import { chosen as ownMic, tryMic } from './micro.js';
 import { Gate, pack, open as unfold } from './salon.js';
 import { Trip, recover, usual, trips, forget, time, title, publicTitle, poster, laggard, trimmed, outline, ROUTE_BOX } from './trip.js';
 import { inFrance } from './france.js';
-import { helpSheet, opinionSheet } from './aide.js';
+import { helpSheet, newsRow, opinionSheet } from './aide.js';
 import { yearly, yearPoster, openSouvenir, sendPicture } from './souvenirs.js';
 import { newThanks, part, bande, together, summary, openPhoto } from './bande.js';
 import { natif, dire, quand, fond } from './natif.js';
@@ -178,7 +178,7 @@ let ads = false; // le serveur accepte-t-il les vidéos à récompense ? (étein
 let brain = false; // le serveur a-t-il une IA branchée ?
 // 404 : page d'essai sans serveur, donc démo. Autre échec : le serveur existe mais ne répond pas.
 const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : { down: r.status !== 404 }).catch(() => ({ down: true })).then(h => {
-  if (h?.app) fetch('api/infos', { cache: 'no-store' }).then(r => r.json()).then(i => { $('opinion').hidden = !i.reports; $('version').textContent = i.version ? `Version ${i.version}.` : ''; }).catch(() => {});
+  if (h?.app) fetch('api/infos', { cache: 'no-store' }).then(r => r.json()).then(i => { $('opinion').hidden = !i.reports; newsRow(i.news ?? 0); $('version').textContent = i.version ? `Version ${i.version}.` : ''; }).catch(() => {});
   server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; ads = !!h?.pub; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();

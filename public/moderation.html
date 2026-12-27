@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Signalements - Rallypote</title>
+<title>Avis et signalements - Rallypote</title>
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="pages.css">
 <script src="moderation.js" type="module"></script>
 </head>
 <body>
 <main>
-<h1>Signalements</h1>
+<h1>Avis et signalements</h1>
 <form id="door"><label for="key">Clé de modération</label><input id="key" type="password" autocomplete="off"><button type="submit">Ouvrir</button></form>
 <p id="state" role="status"></p>
 <p id="traffic" class="soft"></p>
 <p class="soft">Danger grave : appelle le 17. Contenu illégal : <a href="https://www.internet-signalement.gouv.fr" rel="noopener">internet-signalement.gouv.fr</a>. Enfant en danger : 119.</p>
+<form id="tell" class="card" hidden><h2>Écrire à tout le monde</h2><label for="tellText">Ton message s’affiche dans Menu, « Ton avis et les nouveautés ».</label><textarea id="tellText" rows="3" maxlength="600"></textarea><button type="submit">Publier</button><p id="tellNote" role="status"></p><div id="told"></div></form>
 <div id="list"></div>
 <section id="days" class="card" hidden>
 <h2>Combien de monde</h2>

@@ -186,10 +186,12 @@
     <button type="button" class="profile-row" data-open="profile"><span class="me-face"></span><span>Mon profil<small class="my-level">Photo, personnage, code ami</small></span></button>
     <button id="carMenu" type="button" class="profile-row"><span id="carRow"></span><span>Mon garage<small>Voiture, moto, couleurs</small></span></button>
     <button id="helpToo" type="button">J'ai besoin d'aide</button>
-    <button id="urgOpen" type="button">Urgence : 112 et ma position</button>
-    <button id="tripsOpen" type="button">Mes trajets</button>
-    <button id="music2" type="button">Musique : Spotify, Deezer…</button>
-    <button id="howTo" type="button">Comment ça marche</button>
+    <div class="rows">
+      <button id="urgOpen" type="button"><i data-i="sos"></i><span>Urgence<small>Le 112 et ma position</small></span></button>
+      <button id="tripsOpen" type="button"><i data-i="trajets"></i><span>Mes trajets<small>Tes virées, tes souvenirs</small></span></button>
+      <button id="music2" type="button"><i data-i="musique"></i><span>Musique<small>Spotify, Deezer…</small></span></button>
+    </div>
+    <h3>Réglages</h3>
     <details><summary>Son<small id="sumSon"></small></summary>
       <fieldset id="voices"><legend>Annonces</legend></fieldset>
       <p class="note" id="voicesNote"></p>
@@ -211,23 +213,28 @@
       <div class="goal"><span><b><span data-nom>Jarvis</span> mains libres</b><span id="handsText">Dis « Jarvis », puis ta demande.</span></span><button id="hands" type="button" role="switch" aria-checked="false" aria-label="Jarvis mains libres"></button></div>
       <form id="pilotForm" autocomplete="off"><label for="pilotName">Son nom, pour l'appeler</label><div class="search"><input id="pilotName" maxlength="16" placeholder="Jarvis" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button type="submit">Garder</button></div></form>
       <p id="pilotNote" class="note" role="status">Tu peux l'appeler autrement. Deux ou trois syllabes, c'est l'idéal : Gaston, Marcello…</p>
-      <p class="note">Marche quand l'application est ouverte à l'écran. Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple). Les questions libres, en texte, vont à un service d'IA extérieur (Groq ou Mistral), avec ta destination et l'heure d'arrivée : ne lui confie rien de privé.</p>
+      <p class="note">Marche quand l'application est ouverte à l'écran. Ta demande passe par des services extérieurs : ne lui confie rien de privé. Le détail est dans Mentions légales et confidentialité, plus bas.</p>
       <button id="iaFlag" type="button" hidden>Signaler la dernière réponse</button>
     </details>
-    <details id="respectMenu"><summary>Respect et vie privée</summary>
-      <button id="blocksOpen" type="button">Personnes bloquées</button>
+    <div class="rows"><button id="blocksOpen" type="button"><i data-i="cadenas"></i><span>Personnes bloquées<small>Les voir, les débloquer</small></span></button></div>
+    <h3>Aide</h3>
+    <div class="rows">
+      <button id="opinion" type="button" hidden><i data-i="message"></i><span>Ton avis et les nouveautés<small id="opinionSum">Un bug, une idée ? Dis-le ici</small></span></button>
+      <button id="howTo" type="button"><i data-i="lecture"></i><span>Comment ça marche<small>Les boutons expliqués</small></span></button>
+      <button id="install2" type="button" hidden><i data-i="maison"></i><span>Installer sur mon téléphone<small>L’icône sur ton écran d’accueil</small></span></button>
+    </div>
+    <details id="respectMenu"><summary>Mentions légales et confidentialité</summary>
       <a class="row" href="regles.html" target="_blank" rel="noopener">Règles de Rallypote</a>
       <a class="row" href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a>
       <a class="row" href="suppression.html" target="_blank" rel="noopener">Supprimer mon compte</a>
+      <div class="fine"><b>Cartes et itinéraires</b><p id="sources"></p></div>
+      <div class="fine"><b>Voix</b><p>Les voix du GPS sont des voix de synthèse.</p></div>
+      <div class="fine"><b><span data-nom>Jarvis</span></b><p>Pour reconnaître ta voix, ton navigateur peut l'envoyer à son éditeur (Google ou Apple). Les questions libres, en texte, vont à un service d'IA extérieur (Groq ou Mistral), avec ta destination et l'heure d'arrivée.</p></div>
+      <div class="fine"><b>À propos</b><p>Rallypote. <span id="version"></span></p></div>
     </details>
-    <button id="install2" type="button" hidden>Installer sur mon téléphone</button>
     <button id="drop" type="button" hidden>Simuler : Sam décroche</button>
     <div id="leaveSolo"><button id="leave" type="button">Terminer le trajet</button></div>
     <button id="off" type="button" hidden>Éteindre Rallypote</button>
-    <p class="law"><a href="regles.html" target="_blank" rel="noopener">Règles</a><a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a><a href="suppression.html" target="_blank" rel="noopener">Supprimer mes données</a></p>
-    <p id="sources" class="note"></p>
-    <button id="opinion" type="button" hidden>Un problème, une idée ?</button>
-    <p class="note">Les voix du GPS sont des voix de synthèse. <span id="version"></span></p>
   </section>
   <div id="ears" role="status" hidden><b></b><span></span><button type="button" id="earsOff" aria-label="Arrêter l'écoute"></button></div>
   <div id="pick" hidden><b></b><button id="pickOk" class="main" type="button">Valider ici</button><button id="pickNo" type="button">Annuler</button></div>
