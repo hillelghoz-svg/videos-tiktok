@@ -33,13 +33,13 @@ function demoApi() {
   };
 }
 // me : ce que le téléphone sait de moi, même sans réseau.
-export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0, garage: null };
+export const S = { me: { name: '', skin: 0, picture: null, ...read('profil', {}) }, key: read('compte', null), account: null, login: null, fresh: { notes: 0, asks: 0 }, friends: [], group: [], groupFresh: 0, garage: null };
 if (!FACES[S.me.skin]) S.me.skin = 0;
 if (!read('profil', null)) { const free = FACES.map((_, i) => i).filter(i => ![5, 6, 7, 9].includes(i)); S.me.skin = free[Math.floor(Math.random() * free.length)]; } // pas le visage d'un ami de la démo
 let api = null, hooks = {}, simulated = false;
 export const myFace = () => ({ skin: S.me.skin, local: S.me.picture, photo: S.account?.photo });
 
-async function call(path, body, method = body ? 'POST' : 'GET', key = S.key) {
+export async function call(path, body, method = body ? 'POST' : 'GET', key = S.key) {
   const r = await fetch('api/' + path, { method, cache: 'no-store', headers: key ? { authorization: 'Bearer ' + key } : {}, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j;
@@ -51,11 +51,11 @@ export function ensure() {
   if (simulated) return Promise.resolve();
   return making ??= (async () => {
     if (S.key && S.account) return;
-    if (S.key) { try { const r = await call('me'); S.account = r.me; S.fresh = r.fresh; pocket(r.garage); badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = null; S.friends = []; pocket({ virees: 0, vues: {} }); S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
+    if (S.key) { try { const r = await call('me'); S.account = r.me; S.login = r.login ?? null; S.fresh = r.fresh; pocket(r.garage); badge(); return; } catch (e) { if (e.status !== 401) throw e; keep('ancien', S.key); keep('efface', 1); keep('compte', null); S.key = S.login = null; S.friends = []; pocket({ virees: 0, vues: {} }); S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); } }
     if (read('efface')) throw Object.assign(new Error('efface'), { why: 'efface' });
     if (!await consent()) throw Object.assign(new Error('accord'), { why: 'accord' }); // pas de compte, donc rien d'écrit aux autres, sans accord
     const r = await call('account', { name: S.me.name, skin: S.me.skin });
-    S.key = r.key; S.account = r.me; keep('compte', S.key); pocket({ virees: 0, vues: {} }); left.clear(); keep('attente', null);
+    S.key = r.key; S.account = r.me; S.login = null; keep('compte', S.key); pocket({ virees: 0, vues: {} }); left.clear(); keep('attente', null);
     if (S.me.picture) owe('picture'); if (S.me.shown === false) owe('shown'); if (left.size) flush();
   })().finally(() => { making = null; });
 }
@@ -103,7 +103,7 @@ function paintProfile() {
   $('mycode').textContent = simulated ? 'DÉMO' : S.account?.code ?? '…';
   const on = S.me.shown !== false; $('shown').setAttribute('aria-checked', on); $('shown').textContent = on ? 'Oui' : 'Non';
   $('account').hidden = simulated; const none = !simulated && !S.key && !!read('efface');
-  $('noAccount').hidden = !none; for (const i of ['codeRow', 'shownRow', 'copyKey', 'myData', 'eraseMe']) $(i).hidden = none;
+  $('noAccount').hidden = !none; for (const i of ['codeRow', 'shownRow', 'copyKey', 'dataBox']) $(i).hidden = none; hooks.acces?.();
 }
 // Réduit la photo sur le téléphone : carré de 160 points. Le lieu et la date contenus dans l'original disparaissent.
 async function shrink(file) {
@@ -269,10 +269,11 @@ export async function saveCar(car) { if (simulated || !S.key) return; await ensu
 function pocket(g) { if (!g) return; S.garage = g; if (!simulated) hooks.garage?.(); }
 export async function refresh() {
   if (!simulated && !S.key) return;
-  try { const r = await ask('me'); if (!simulated) S.account = r.me; pocket(simulated ? { virees: 2, vues: {} } : r.garage); const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks, S.fresh.pals].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks, S.fresh.pals].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
+  const k = S.key;
+  try { const r = await ask('me'); if (S.key !== k) return; if (!simulated) { S.account = r.me; S.login = r.login ?? null; } pocket(simulated ? { virees: 2, vues: {} } : r.garage); const was = [S.fresh.trips, S.fresh.off].join(), talk = [S.fresh.notes, S.fresh.asks, S.fresh.pals].join(); S.fresh = r.fresh; if ([S.fresh.notes, S.fresh.asks, S.fresh.pals].join() !== talk) hub(true); badge(); paintProfile(); if (left.size) flush(); if ([S.fresh.trips, S.fresh.off].join() !== was) hooks.trips?.(); } catch {}
 }
 // Compte supprimé depuis la page web, dans un autre onglet : sans ça, celui-ci en recréerait un tout de suite.
-addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = null; left.clear(); if (!S.key) pocket({ virees: 0, vues: {} }); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
+addEventListener('storage', e => { if (e.key === 'compte' && read('compte', null) !== S.key) { S.key = read('compte', null); S.account = S.login = null; left.clear(); if (!S.key) pocket({ virees: 0, vues: {} }); S.friends = []; S.fresh = { notes: 0, asks: 0 }; badge(); paintProfile(); hooks.changed?.(); refresh(); } });
 export function start(h, isDemo) {
   hooks = h; S.simulated = simulated = isDemo; if (simulated) api = demoApi();
   paintProfile(); refresh(); setInterval(() => { if (!(document.hidden || fond)) refresh(); }, 25_000);
@@ -286,13 +287,16 @@ $('photo').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; try { push({ picture: await shrink(f) }); note('profileNote', ''); } catch { note('profileNote', 'Cette image ne s’ouvre pas. Essaie une autre photo.'); } });
 $('photoOff').addEventListener('click', () => push({ picture: null }));
 $('shown').addEventListener('click', () => push({ shown: S.me.shown === false }));
-const copy = async (b, t) => { const was = b.dataset.was ??= b.textContent; clearTimeout(copied.get(b)); try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch { b.textContent = t; } copied.set(b, setTimeout(() => { b.textContent = was; }, 2500)); }, copied = new Map();
+const copy = async (b, t) => { if (!t) return; const was = b.dataset.was ??= b.textContent; clearTimeout(copied.get(b)); try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch { b.textContent = t; } copied.set(b, setTimeout(() => { b.textContent = was; }, 2500)); }, copied = new Map();
 $('copyCode').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? '')); $('copyCode2').addEventListener('click', e => copy(e.currentTarget, S.account?.code ?? ''));
 $('copyKey').addEventListener('click', e => S.key && copy(e.currentTarget, S.key));
+// Un autre compte prend la place de celui du téléphone : avec sa clé, ou avec son mot de passe.
+export function adopt(r, k) { if (S.key && S.key !== k) keep('ancien', S.key); S.key = k; S.login = r.login ?? null; S.friends = []; left.clear(); keep('attente', null); keep('compte', k); keep('efface', null); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); refresh(); }
+export function loggedOut() { S.key = S.account = S.login = null; keep('efface', 1); keep('compte', null); keep('ancien', null); keep('attente', null); left.clear(); pocket({ virees: 0, vues: {} }); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); paintProfile(); hooks.changed?.(); }
 $('restore').addEventListener('submit', async e => {
   e.preventDefault(); const k = $('oldKey').value.trim(), b = e.currentTarget.querySelector('button'); if (!k || b.disabled) return;
   b.disabled = true;
-  try { const r = await call('me', null, 'GET', k); if (S.key && S.key !== k) keep('ancien', S.key); S.key = k; S.friends = []; left.clear(); keep('attente', null); keep('compte', k); keep('efface', null); S.account = r.me; Object.assign(S.me, { name: r.me.name, skin: r.me.skin, shown: r.me.shown, picture: null }); keep('profil', S.me); $('oldKey').value = ''; $('name').value = r.me.name; hooks.changed?.(); paintProfile(); note('profileNote', `Te revoilà, ${r.me.name} !`); } catch (x) { note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
+  try { const r = await call('me', null, 'GET', k); adopt(r, k); $('oldKey').value = ''; } catch (x) { note('profileNote', x.status === 401 ? 'Clé inconnue. Vérifie que tu l’as copiée en entier.' : FAIL[x.why] ?? FAIL.error); } finally { b.disabled = false; }
 });
 $('remake').addEventListener('click', async e => {
   const b = e.currentTarget; if (b.disabled) return; b.disabled = true; note('profileNote'); keep('efface', null);
@@ -308,7 +312,7 @@ $('eraseMe').addEventListener('click', async e => {
   const b = e.currentTarget;
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Appuie encore : tout sera effacé'; clearTimeout(sure); sure = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Supprimer mon compte'; }, 4000); return; }
   clearTimeout(sure); b.classList.remove('sure'); b.textContent = 'Supprimer mon compte';
-  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = null; keep('efface', 1); pocket({ virees: 0, vues: {} }); keep('compte', null); keep('ancien', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
+  try { if (S.key) await call('me', null, 'DELETE'); S.key = S.account = S.login = null; keep('efface', 1); pocket({ virees: 0, vues: {} }); keep('compte', null); keep('ancien', null); S.me.picture = null; keep('profil', { name: S.me.name, skin: S.me.skin, shown: S.me.shown }); S.fresh = { notes: 0, asks: 0 }; S.friends = []; badge(); hooks.changed?.(); $('profile').close(); } catch { note('profileNote', FAIL.error); }
 });
 $('addFriend').addEventListener('submit', async e => { e.preventDefault(); const c = $('theirCode').value.trim(); if (!c) return; note('friendNote', 'Envoi…'); const t = await addFriend(c); $('theirCode').value = ''; await paintFriends(); note('friendNote', t); });
 $('unfriend').addEventListener('click', async e => {

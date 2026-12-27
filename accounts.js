@@ -1,3 +1,4 @@
+import { enter, own } from './acces.js';
 import { routes } from './respect.js';
 // Comptes par internet : profil, amis, messages, classement. L'identité est une clé secrète gardée par le téléphone.
 export const body = (req, max) => new Promise((ok, no) => {
@@ -24,6 +25,7 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
       if (tooMany('@' + who, 240)) return json(429, { why: 'slow' });
       if (m !== 'GET' || path === '/api/talk') { stale(); res.on('finish', stale); }
       if (path === '/api/account' && m === 'POST') { if (tooMany('=' + who, 30) || tooMany('=j' + who, 400, DAY)) return json(429, { why: 'slow' }); return json(200, await s.create(await body(req, 2000))); }
+      if (path === '/api/account/entrer' && m === 'POST') return await enter({ s, b: await body(req, 1000), who, json, slow: tooMany });
       // Une invitation se lit avec son seul lien, sans créer de compte.
       const key = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
       if (path === '/api/outing' && m === 'GET') { const me = key && (await s.who(key))?.id, o = await s.outing((url.searchParams.get('id') ?? '').slice(0, 40), me); return o ? json(200, view(o, me)) : json(404, { why: 'sortie' }); }
@@ -31,9 +33,10 @@ export function accounts(store, tooMany, gone = () => {}, changed = async () => 
       const now = turn, me = await s.who(key);
       if (!me) { if (tooMany('!' + who, 60)) return json(429, { why: 'slow' }); return json(401, { why: 'key' }); }
       const { id, ...open } = me;
+      if (path === '/api/me/acces') return await own({ s, id, key, method: m, body: n => body(req, n), json, slow: tooMany });
       if (path === '/api/me/copie' && m === 'GET') { if (tooMany('c' + id, 5, DAY / 24)) return json(429, { why: 'slow' }); return json(200, await s.copy(id)); }
       if (path === '/api/me') {
-        if (m === 'GET') { const r = { me: open, fresh: await s.fresh(id), garage: await s.garage(id) }; if (now === turn) { if (fresh.size > 5000) fresh.clear(); fresh.set(key, { at: Date.now(), r }); } return json(200, r); }
+        if (m === 'GET') { const r = { me: open, fresh: await s.fresh(id), garage: await s.garage(id), login: await s.login(id) }; if (now === turn) { if (fresh.size > 5000) fresh.clear(); fresh.set(key, { at: Date.now(), r }); } return json(200, r); }
         if (m === 'DELETE') { await s.erase(id); gone(id); return json(200, {}); }
         if (m === 'POST') { if (tooMany('%' + id, 60, DAY / 24)) return json(429, { why: 'slow' }); const r = await s.update(id, await body(req, 70_000)); if (!r) return json(400, { why: 'photo' }); delete r.id; return json(200, { me: r }); }
       }

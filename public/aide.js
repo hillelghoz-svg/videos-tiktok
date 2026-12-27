@@ -17,7 +17,7 @@ const ASKED = [
   ['Le micro ne marche pas', 'Autorise-le pour Rallypote, puis Menu, Son, Essayer mon micro.'],
   ['Qui choisit la route ?', 'Le chef de file, ou son bras droit.'],
   ['Écouter ma musique', natif ? 'Touche la note de musique sur la carte.' : 'Touche la note de musique sur la carte pour ouvrir Spotify ou un autre service.'],
-  ['Changer de téléphone', 'Mon profil, Copier ma clé secrète. Colle-la dans Mon profil sur le nouveau.'],
+  ['Changer de téléphone', 'Mon profil, Sauvegarder mon compte. Sur le nouveau : Mon profil, J’ai déjà un compte.'],
 ];
 {
     const box = sheet('guide', 'Comment ça marche'), ul = el('ul', 'legend');

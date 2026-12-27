@@ -330,7 +330,7 @@
 <dialog id="how" aria-labelledby="howT">
   <div class="top"><h2 id="howT">Installer l'application</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="howOut" hidden><p>Cette page est ouverte dans une autre application, qui ne sait pas installer. Copie l’adresse, ouvre <b>Safari</b> et colle-la.</p><button id="howCopy" class="main" type="button">Copier l’adresse</button><p>Ensuite, dans Safari :</p></div>
-  <div id="howKey" hidden><p>Tu as déjà un compte ici, et l’appli de l’écran d’accueil ne le verra pas. Copie d’abord ta clé secrète. Dans l’appli, colle-la dans <b>Menu</b>, <b>Mon profil</b>, <b>Changer de téléphone</b>.</p><button id="howKeyCopy" type="button">Copier ma clé secrète</button></div>
+  <div id="howKey" hidden><p>Tu as déjà un compte ici, et l’appli de l’écran d’accueil ne le verra pas. Copie d’abord ta clé secrète. Dans l’appli, colle-la dans <b>Menu</b>, <b>Mon profil</b>, <b>Autre moyen : la clé secrète</b>.</p><button id="howKeyCopy" type="button">Copier ma clé secrète</button></div>
   <ol id="howIos"><li><span>Touche <b>Partager</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H6v12h12V9h-2M12 15V3M8.5 6.5 12 3l3.5 3.5"/></svg> Tu ne le vois pas ? Touche d’abord les <b>trois points</b>, en bas à droite.</span></li><li><span>Fais défiler et choisis <b>Sur l’écran d’accueil</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg></span></li><li><span>Touche <b>Ajouter</b>, puis ouvre Rallypote avec sa <b>nouvelle icône</b>.</span></li></ol>
   <ol id="howOther"><li>Si tu vois une <b>croix</b> en haut à gauche, touche les <b>trois points</b>, puis <b>Ouvrir dans le navigateur</b> (ou <b>dans Chrome</b>).</li><li>Touche ensuite le menu du navigateur : <b>trois points</b> ou <b>trois traits</b>.</li><li>Choisis <b>Ajouter à l'écran d'accueil</b>, puis <b>Installer</b>.</li></ol>
   <p class="note">Une icône apparaît avec tes autres applications. Elle s'ouvre en plein écran.</p>
@@ -406,22 +406,45 @@
   <h3>Ou choisis un personnage</h3>
   <div id="skins"></div>
   <p id="profileNote" class="note" role="status"></p>
-  <div id="noAccount" hidden><h3>Tu n’as pas de compte</h3><p class="note">Tu peux rouler sans. Il sert à garder tes amis, tes messages et tes kilomètres.</p><button id="remake" type="button">Créer un compte</button></div>
+  <div id="noAccount" hidden><h3>Tu n’as pas de compte</h3><p class="note">Tu peux rouler sans. Il sert à garder tes amis, tes messages et tes kilomètres.</p><button id="remake" type="button">Créer un compte</button><button id="enterToo" type="button">J’ai déjà un compte</button></div>
   <div id="codeRow" class="goal"><span><b>Code ami</b><span id="mycode"></span></span><button id="copyCode" type="button">Copier</button></div>
   <div id="shownRow" class="goal"><span><b>Apparaître au classement</b><span>Prénom, personnage et kilomètres</span></span><button id="shown" type="button" role="switch" aria-label="Apparaître au classement"></button></div>
   <p class="note">Ta photo n'est montrée qu'à tes amis et aux gens de ton groupe.</p>
   <div id="account">
-    <h3>Changer de téléphone</h3>
-    <button id="copyKey" type="button">Copier ma clé secrète</button>
-    <p class="note">Elle ouvre ton compte. Garde-la dans tes notes et ne l’envoie à personne. Colle-la ici sur ton nouveau téléphone.</p>
-    <form id="restore" class="inline"><label for="oldKey" class="sr">Clé secrète</label><input id="oldKey" maxlength="64" placeholder="Ma clé secrète" autocomplete="off" spellcheck="false"><button type="submit">Retrouver</button></form>
+    <h3>Retrouver mon compte partout</h3>
+    <div id="kept" hidden><p><b>Compte sauvegardé</b><span>Identifiant : <span id="myLogin"></span></span></p><button id="passMe" type="button">Changer mon mot de passe</button><button id="leaveMe" type="button">Me déconnecter</button></div>
+    <button id="saveMe" class="main" type="button">Sauvegarder mon compte</button>
+    <button id="enterMe" type="button">J’ai déjà un compte</button>
+    <details id="keyBox"><summary>Autre moyen : la clé secrète</summary>
+      <button id="copyKey" type="button">Copier ma clé secrète</button>
+      <p class="note">Elle ouvre ton compte sans mot de passe. Garde-la dans tes notes et ne l’envoie à personne. Colle-la ici sur ton nouveau téléphone.</p>
+      <form id="restore" class="inline"><label for="oldKey" class="sr">Clé secrète</label><input id="oldKey" maxlength="64" placeholder="Ma clé secrète" autocomplete="off" spellcheck="false"><button type="submit">Retrouver</button></form>
+    </details>
+    <div id="dataBox"><h3>Mes données</h3>
     <button id="myData" type="button">Télécharger mes données</button>
     <p class="note">Un fichier avec ce que le serveur garde sur toi. Garde-le pour toi.</p>
     <button id="eraseMe" type="button">Supprimer mon compte</button>
-    <p class="note">Avant, annule tes sorties et préviens tes amis : elles vont disparaître.</p>
+    <p class="note">Avant, annule tes sorties et préviens tes amis : elles vont disparaître.</p></div>
   </div>
 </dialog>
 
+<dialog id="acces" aria-labelledby="accesT">
+  <div class="top"><h2 id="accesT"></h2><button class="x" type="button" aria-label="Fermer"></button></div>
+  <form id="accesForm">
+    <p id="accesWhy" class="note"></p>
+    <label for="accesLogin">Identifiant</label><input id="accesLogin" name="username" maxlength="40" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+    <label for="accesPass">Mot de passe</label><div class="secret"><input id="accesPass" name="password" type="password" maxlength="100" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"><button id="accesSee" type="button" aria-pressed="false">Voir</button></div>
+    <p id="accesWarn" class="caution"><b>Note bien ton mot de passe.</b> Sans e-mail, on ne pourra pas te le renvoyer.</p>
+    <p id="accesNote" class="note" role="status"></p>
+    <button id="accesGo" class="main" type="submit"></button>
+    <p id="accesLost" class="note">Mot de passe oublié ? Si ton ancien téléphone est encore connecté, change-le là-bas : Menu, Mon profil.</p>
+  </form>
+  <div id="accesDone" hidden>
+    <p class="caution"><b>Note bien ton mot de passe.</b> Sans e-mail, on ne pourra pas te le renvoyer.</p>
+    <dl><dt>Identifiant</dt><dd id="accesMine"></dd><dt>Mot de passe</dt><dd id="accesWord"></dd></dl>
+    <button id="accesCopy" type="button">Copier les deux</button><button id="accesOk" class="main" type="button">J’ai tout noté</button>
+  </div>
+</dialog>
 <dialog id="garage" aria-labelledby="garageT">
   <div class="top"><h2 id="garageT">Mon garage</h2><button class="x" type="button" aria-label="Fermer"></button></div>
   <div id="garageStage"><b id="garageName" aria-live="polite"></b><canvas id="turner" width="420" height="264" tabindex="0" role="img" aria-label="Ton véhicule. Glisse le doigt pour le faire tourner."></canvas></div>

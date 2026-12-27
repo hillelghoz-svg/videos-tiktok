@@ -30,6 +30,7 @@ import { outings, outingLink, openOuting, toMeet, again, paintOutings } from './
 import { Announcements } from './annonces.js';
 import { Voice, TIMBRES, PHRASES, turning, script, slug, who as naming, phoneVoice } from './voice.js';
 import { S, start as social, avatar, myFace, rename, ensure, addFriend, invitePal, saveCar, loadFriends, groupLine, groupReset, groupForget, openProfile, openChat, ask, hub, refresh as refreshMe } from './social.js';
+import { paint as paintAcces } from './acces.js';
 import { respect, respectState, respectReset, paintRespect, personNote, heed, isBlocked, openFlag, paintChat } from './respect.js';
 import { Ears, understand, answer, rebaptize, fitName } from './assistant.js';
 
@@ -182,7 +183,7 @@ const probe = () => fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? 
   server = h?.app === 'convoi' || (server && !!h?.down); down = !!h?.down; brain = !!h?.ia; ads = !!h?.pub; setTimeout(() => moving(h?.home, link && !solo), 1500); if (server && !down) store('serveur', '1');
   if (!down) $('home').classList.remove('boot');
   $('try').hidden = !server && !down; if (server) installable();
-  if (!h?.down && !socialized) { socialized = true; social({ trips: paintOutings, garage: garageChanged, changed: faceChanged, synced: faceChanged, group: (t, n, done) => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.ws?.readyState === 1 && sure({ t: 'chat', text: t, n }, done), unsent: () => say('Message pas confirmé', 'info', 'il t’attend dans la discussion', ''), flag: openFlag, chat: paintChat, save: saveFile }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: async o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('name').value ||= S.me.name; starting = o; await enter('create'); if (!link || solo) { starting = null; if (solo && link && $('err').textContent) show('convoi'); } }, // rien ne s'est ouvert : la sortie est oubliée, sinon le prochain groupe s'y rattacherait
+  if (!h?.down && !socialized) { socialized = true; social({ acces: paintAcces, trips: paintOutings, garage: garageChanged, changed: faceChanged, synced: faceChanged, group: (t, n, done) => demo ? (groupLine({ id: Math.random(), text: t, at: Date.now() }, true), true) : link?.ws?.readyState === 1 && sure({ t: 'chat', text: t, n }, done), unsent: () => say('Message pas confirmé', 'info', 'il t’attend dans la discussion', ''), flag: openFlag, chat: paintChat, save: saveFile }, !server); outings({ places, name: n => { $('name').value ||= n; rename(n); }, join: code => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('code').value = code; enter('join'); }, create: async o => { if (link && !solo) return say('Termine d’abord ce trajet', 'info'); for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('name').value ||= S.me.name; starting = o; await enter('create'); if (!link || solo) { starting = null; if (solo && link && $('err').textContent) show('convoi'); } }, // rien ne s'est ouvert : la sortie est oubliée, sinon le prochain groupe s'y rattacherait
     say: (t, more) => say(t, 'info', more), grouped: () => !!link && !solo, rolling: () => !!here && Date.now() - here.at < 15_000 && here.speed > 2.8, go: a => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); if (link) return void travel(a); carry = a; startSolo(); } }); invited(); if (link && (S.key || S.me.name)) attach(); }
   $('mode').textContent = down ? '' : server ? "En groupe, tes amis voient ta position jusqu'à ce que tu termines le trajet ou que tu fermes l'application. Garde l'écran allumé, et au volant laisse un passager s'en servir. Ton prénom, ton personnage et tes kilomètres apparaissent au classement ; tu peux l'éviter dans ton profil." : "Version d'essai : tes amis et ta position sont simulés entre Nice et Monaco.";
 });
@@ -319,7 +320,7 @@ function roll(p) { if (trip && solo && !demo && p?.lat != null && trip.parked(p,
 function tidy() { trip.finish(); trip = new Trip({ code: state?.code, wait: true }); trip.save(); countTrips(); }
 function quit(msg = '', left = false) {
   clearTimeout(later); red = 0; alerts.drop(() => true); endTalk(true); leaveParty(true); speech(null);
-  if (!demo && location.hash) history.replaceState(null, '', location.pathname);
+  if (!demo && !solo && location.hash) history.replaceState(null, '', location.pathname); // seul, l'adresse ne peut contenir qu'une invitation qui arrive : on la garde, même un instant
   const done = trip?.finish();
   if (choosing) pick(null);
   ears.free = false; ears.stop(); paintHands(); hideEars(); show('carte');

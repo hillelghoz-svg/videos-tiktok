@@ -758,3 +758,12 @@ header:has(:is(#sos,#vote,#halt):not([hidden])) #ready{display:none}.paged #read
 .rows>button::after{content:"";flex:none;width:8px;height:8px;border:solid var(--soft);border-width:2.5px 2.5px 0 0;transform:rotate(45deg)}#opinion.fresh small{color:var(--sun)}
 .fine{padding:0 4px;font-size:14px;line-height:1.45;color:var(--soft)}.fine b{color:var(--ink);font-weight:600}.fine p{margin:3px 0 0}#respectMenu>.fine{margin-top:16px}#sources{text-align:left!important}
 .help-box h3{margin:10px 0 0;font-size:16px;color:var(--soft)}.help-box>p{margin:0;line-height:1.4}.news{padding:14px 16px;border-radius:16px;background:#1a2042}.news p{margin:0;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}.news small{display:block;margin-top:8px;color:var(--soft);font-size:14px}
+/* identifiant et mot de passe */
+#acces form,#accesDone,#kept,#keyBox[open]{display:grid;gap:10px}#acces [hidden],#account [hidden],#acces form[hidden],#accesDone[hidden],#kept[hidden]{display:none}#acces input{width:100%;min-height:54px}#acces input[readonly]{opacity:.65}#acces .note{margin:0}
+.secret{display:flex;gap:8px}.secret input{flex:1;min-width:0}.secret button{flex:none;min-width:84px;padding:0 14px}
+.caution{margin:0;padding:12px 14px;border-radius:14px;background:#ffc94d24;box-shadow:inset 0 0 0 1.5px #ffc94d8c;font-size:15px;line-height:1.4}.caution b{display:block;color:var(--sun);font-size:16.5px}
+#accesDone dl{margin:0;padding:14px 16px;border-radius:14px;background:#0d1022}#accesDone dt{font-size:14px;color:var(--soft)}#accesDone dd{margin:2px 0 12px;font-size:20px;font-weight:600;overflow-wrap:anywhere;user-select:all}#accesDone dd:last-child{margin:2px 0 0}
+#kept>p{margin:0;padding:14px 16px;border-radius:16px;background:#2ee59d1f;box-shadow:inset 0 0 0 1.5px #2ee59d66}#kept>p>*{display:block}#kept>p>span{color:var(--soft)}#kept>p span span{color:var(--ink);font-weight:600}
+#keyBox{border-radius:16px;background:#1a2042;padding:0 14px}#keyBox[open]{padding-bottom:14px}#keyBox summary{min-height:50px;display:flex;align-items:center;font-size:15px;color:var(--soft);cursor:pointer}#keyBox>*{margin:0}
+#acces .top .x{flex:none}#noAccount button{width:100%;margin-top:10px}#dataBox{display:grid;gap:12px}#dataBox>*{margin:0}#dataBox h3{margin-top:10px}
+dialog{overflow-wrap:break-word}#friendList :is(li,.who,.who span){min-width:0;overflow-wrap:anywhere}

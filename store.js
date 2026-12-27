@@ -2,6 +2,7 @@
 // sinon SQLite en mémoire (essais) : les mêmes requêtes servent aux deux.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { memory, TABLES as RESPECT } from './respect.js';
+import { logins, TABLES as ACCES } from './acces.js';
 import { model, PAINTS } from './public/voitures.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,7 +28,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS gains_account ON gains (account)',
   'CREATE INDEX IF NOT EXISTS notes_dst ON notes (dst, seen)', 'CREATE INDEX IF NOT EXISTS notes_pair ON notes (src, dst, at)',
   'CREATE TABLE IF NOT EXISTS news (id TEXT PRIMARY KEY, at BIGINT NOT NULL, body TEXT NOT NULL)', // messages de Rallypote à tout le monde
-  ...RESPECT,
+  ...RESPECT, ...ACCES,
 ];
 async function connect(url) {
   if (url) {
@@ -58,7 +59,7 @@ function picture(v) {
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b.at(-2) === 0xff && b.at(-1) === 0xd9 ? b.toString('base64') : null;
 }
 // Déménagement vers une autre base (NEON_URL) : tout est copié une seule fois, l'ancienne n'est jamais modifiée.
-const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx', days: 'day, what', news: 'id' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains', 'days', 'news']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
+const TABLES = { accounts: 'id', friends: 'a, b', notes: 'id', outings: 'id', comers: 'outing, account', marks: 'outing, account, what, v', blocks: 'a, b', reports: 'id', billets: 'id', gains: 'tx', days: 'day, what', news: 'id', logins: 'account', devices: 'secret' }, NEW = ['marks', 'blocks', 'reports', 'billets', 'gains', 'days', 'news', 'logins', 'devices']; // dans cet ordre : une ligne ne peut citer qu'un compte déjà copié
 export async function move(from, to) {
   await to.all('CREATE TABLE IF NOT EXISTS moved (at BIGINT NOT NULL)');
   if ((await to.all('SELECT at FROM moved')).length) return null;
@@ -91,12 +92,12 @@ export async function openStore(url, db, from) {
   const one = async (q, v) => (await db.all(q, v))[0];
   const card = r => ({ code: r.code, name: r.name, skin: Number(r.skin), photo: r.photo ?? null });
   const mine = r => ({ ...card(r), id: r.id, metres: Number(r.metres), rides: Number(r.rides), shown: Number(r.shown) === 1, ...(r.model && { car: { model: r.model, paint: r.paint == null ? null : Number(r.paint) } }), ...(Number(r.cleaned) && { cleaned: true }) });
-  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, rides, shown, cleaned, model, paint, seen FROM accounts WHERE secret = $1', [hash(key)]) : undefined);
+  const byKey = async key => (typeof key === 'string' && /^[\w-]{22,64}$/.test(key) ? one('SELECT id, code, name, skin, photo, metres, rides, shown, cleaned, model, paint, seen FROM accounts WHERE secret = $1 OR id = (SELECT account FROM devices WHERE secret = $1)', [hash(key)]) : undefined);
   // `at` : depuis quand ils sont amis. Les messages d'une amitié d'avant restent cachés ; ils ne servent qu'à un signalement.
   const link = (a, b) => one('SELECT state, at FROM friends WHERE a = $1 AND b = $2', [a, b]);
   const put = (a, b, state) => db.all('INSERT INTO friends (a, b, state, at) VALUES ($1, $2, $3, $4) ON CONFLICT (a, b) DO UPDATE SET state = excluded.state, at = excluded.at', [a, b, state, Date.now()]);
   const store = {
-    persistent: !!url, ...memory(db, one, clean, () => store),
+    persistent: !!url, ...memory(db, one, clean, () => store), ...logins(db, one),
     async create(m) {
       const name = firstName(m.name) || 'Anonyme', key = randomBytes(18).toString('base64url');
       for (let i = 0; ; i++) {
@@ -127,9 +128,9 @@ export async function openStore(url, db, from) {
       const ETAT = { ok: 'ami', sent: 'demande envoyée', asked: 'demande reçue', blocked: 'refusé ou retiré par toi' }, REP = { yes: 'oui', maybe: 'peut-être', no: 'non', invited: 'invitation reçue', ask: 'à confirmer' }, DIT = { slot: 'créneau qui me va' };
       const marks = await l('SELECT outing, what, v FROM marks WHERE account = $1');
       return {
-        a_savoir: 'Copie de ce que le serveur de Rallypote garde à ton sujet. Garde ce fichier pour toi. Il ne contient ni ta clé secrète, ni les messages écrits par d’autres, que tu peux lire dans l’application. Il ne dit pas si quelqu’un t’a bloqué ou signalé. Ta position et les messages de groupe ne sont pas conservés après le trajet. Tes trajets et tes lieux favoris sont sur ton téléphone, pas dans ce fichier.',
+        a_savoir: 'Copie de ce que le serveur de Rallypote garde à ton sujet. Garde ce fichier pour toi. Il ne contient ni ta clé secrète, ni ton mot de passe, ni les messages écrits par d’autres, que tu peux lire dans l’application. Il ne dit pas si quelqu’un t’a bloqué ou signalé. Ta position et les messages de groupe ne sont pas conservés après le trajet. Tes trajets et tes lieux favoris sont sur ton téléphone, pas dans ce fichier.',
         fait_le: d(Date.now()),
-        profil: { prenom: a.name, code_ami: a.code, personnage: Number(a.skin), voiture: model(a.model)?.name ?? null, couleur: PAINTS[a.paint]?.[0] ?? null, photo: a.picture ? 'data:image/jpeg;base64,' + a.picture : null, metres: Number(a.metres), metres_du_dernier_jour: Number(a.today), dernier_jour_compte: jour(a.day), virees: Number(a.rides), derniere_viree: jour(a.rode), visible_au_classement: Number(a.shown) === 1, derniere_utilisation: d(a.seen) },
+        profil: { prenom: a.name, code_ami: a.code, identifiant: await store.login(id), personnage: Number(a.skin), voiture: model(a.model)?.name ?? null, couleur: PAINTS[a.paint]?.[0] ?? null, photo: a.picture ? 'data:image/jpeg;base64,' + a.picture : null, metres: Number(a.metres), metres_du_dernier_jour: Number(a.today), dernier_jour_compte: jour(a.day), virees: Number(a.rides), derniere_viree: jour(a.rode), visible_au_classement: Number(a.shown) === 1, derniere_utilisation: d(a.seen) },
         amis: (await l("SELECT c.name, c.code, f.state, f.at FROM friends f JOIN accounts c ON c.id = f.b WHERE f.a = $1 ORDER BY f.at")).map(r => ({ prenom: r.name, code_ami: r.code, etat: ETAT[r.state] ?? r.state, depuis: d(r.at) })),
         personnes_que_tu_as_bloquees: (await l('SELECT c.name, c.code, b.at FROM blocks b JOIN accounts c ON c.id = b.b WHERE b.a = $1 ORDER BY b.at')).map(r => ({ prenom: r.name, code_ami: r.code, le: d(r.at) })),
         messages_envoyes: (await l('SELECT c.name, n.body, n.at FROM notes n JOIN accounts c ON c.id = n.dst WHERE n.src = $1 ORDER BY n.at')).map(r => ({ a: r.name, le: d(r.at), texte: r.body })),
