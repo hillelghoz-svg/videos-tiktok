@@ -18,6 +18,7 @@ import { copilot } from './ia.js';
 import { chatFor, cut, live, moderation, muted, setMute } from './respect.js';
 import { tickets, SHARED, mark } from './billet.js';
 import { inFrance } from './public/france.js';
+import { hidden } from './prives.js';
 import { unpack, shut } from './public/salon.js';
 import { shell } from './coquille.js';
 import { pub } from './pub.js';
@@ -165,6 +166,11 @@ export function startServer({ port = 0, absentMs = 10 * 60_000, handoverMs = 3 *
       if (await ads.serve(req, res, url, network(address(req)))) return; // avant le contrôle d'origine : c'est Google qui appelle
       if (path.startsWith('/api/')) return sameOrigin(req) ? account(req, res, url, network(address(req))) : res.writeHead(403).end();
       if (/^\/voix\/|\.apk$/.test(path) && await spent() > quota * HEAVY) return res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('Téléchargement en pause jusqu’au mois prochain.');
+      if (path.startsWith('/p/')) { // par morceaux si le lecteur le demande : Safari ne lit une vidéo qu'ainsi
+        const b = await hidden(path); if (!b) return res.writeHead(404).end();
+        const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? ''), from = m ? +m[1] : 0, to = Math.min(m?.[2] ? +m[2] : Infinity, b.length - 1); if (from > to) return res.writeHead(416, { 'content-range': `bytes */${b.length}` }).end();
+        return res.writeHead(m ? 206 : 200, { 'content-type': 'video/mp4', 'content-length': to - from + 1, 'accept-ranges': 'bytes', ...(m && { 'content-range': `bytes ${from}-${to}/${b.length}` }), 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' }).end(req.method === 'HEAD' ? undefined : b.subarray(from, to + 1));
+      }
       const bit = await clip(path); if (bit) return res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': bit.length, 'cache-control': 'public, max-age=31536000, immutable' }).end(bit);
       const file = normalize(join(PUBLIC, path === '/' ? 'index.html' : /^\/(confidentialite|regles|suppression|moderation|visites)$/.test(path) ? path + '.html' : path));
       if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
