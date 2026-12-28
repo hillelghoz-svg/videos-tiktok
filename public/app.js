@@ -1050,8 +1050,8 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('talk')
 $('talk').addEventListener('contextmenu', e => e.preventDefault());
 $('talk').addEventListener('keydown', e => { if ([' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) startTalk(); } });
 $('talk').addEventListener('keyup', release); $('talk').addEventListener('blur', release);
-let freed = -1e9; for (const i of ['talk', 'partyMic']) for (const ev of ['pointerup', 'keyup']) $(i).addEventListener(ev, () => { freed = performance.now(); });
-const alone = f => () => { if (performance.now() - freed > 700) f(); }; // lecteur d'écran : un clic, sans doigt ni touche
+let freed = -1e9; for (const i of ['talk', 'partyMic']) for (const ev of ['pointerup', 'keyup']) $(i).addEventListener(ev, e => { freed = e.timeStamp; });
+const alone = f => e => { if (e.timeStamp - freed > 700) f(); }; // lecteur d'écran : un clic, sans doigt ni touche. L'heure est celle du geste : sur un téléphone lent, le clic du même appui arrive bien plus tard
 $('talk').addEventListener('click', alone(() => { if (latched) return endTalk(); startTalk(); release({ type: 'keyup' }); }));
 addEventListener('pagehide', () => trip?.save());
 let away = 0;

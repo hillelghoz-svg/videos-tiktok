@@ -14,7 +14,7 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
   await c.addInitScript(() => {
     localStorage.setItem('prenom', 'Ana'); localStorage.setItem('mainslibres', '0'); localStorage.setItem('accord', '1');
     const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.mics = []; window.log = []; window.refuse = false; window.hollow = null; window.jump = 0; const now = performance.now.bind(performance); performance.now = () => now() + jump;
-    navigator.mediaDevices.getUserMedia = async o => { if (refuse) throw new DOMException('occupé', 'NotReadableError'); const m = hollow ?? await g(o); mics.push(m); return m; };
+    navigator.mediaDevices.getUserMedia = async o => { if (refuse) throw new DOMException('occupé', 'NotReadableError'); const m = hollow?.clone() ?? await g(o); mics.push(m); return m; };
     const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { log.push([performance.now(), typeof d === 'string' ? d : d.byteLength]); return send.call(this, d); };
   });
   const a = await c.newPage(); a.setDefaultTimeout(12_000); a.on('pageerror', e => bad.push(e.message));
@@ -29,8 +29,8 @@ test('son à l’écran : fin de phrase du talkie, micro rouvert après un appel
     assert.ok(await a.evaluate(up => log.some(x => typeof x[1] === 'number' && x[0] > up + 40), up)); assert.equal(await a.evaluate(() => mics.at(-1).getTracks()[0].readyState), 'ended');
     // Tenir puis relâcher ne verrouille jamais ; toucher garde le micro ouvert, sans le refermer entre-temps
     const talking = t => a.waitForFunction(t => document.querySelector('#talk span').textContent === t, t), quick = async () => { await a.mouse.down(); await a.mouse.up(); }, told = on => a.evaluate(on => log.filter(x => x[1] === `{"t":"talk","on":${on}}`).length, on);
-    assert.equal(await a.locator('#partyMic').isVisible(), false);
-    await quick(); await mic('Ouvert'); await a.getByText('touche le micro pour couper').waitFor(); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":true}').length === 2); assert.equal(me().salon.mic, true); assert.equal(await a.evaluate(() => mics.length), 2, 'un seul micro demandé'); await shot('verrouille');
+    assert.equal(await a.locator('#partyMic').isVisible(), false); await a.evaluate(() => document.querySelector('#talk').addEventListener('pointerup', () => { const e = new MouseEvent('click', { bubbles: true, detail: 1 }); window.late = new Promise(ok => setTimeout(() => { document.querySelector('#partyMic').dispatchEvent(e); ok(); }, 1000)); }, { once: true })); // téléphone lent : le clic de l'appui arrive une seconde après, sur le bouton qui a pris la place
+    await quick(); await mic('Ouvert'); await a.evaluate(() => late); await mic('Ouvert'); assert.equal(await told(false), 1, 'un seul appui ne coupe pas ce qu’il vient d’ouvrir'); await a.getByText('touche le micro pour couper').waitFor(); await a.waitForFunction(() => log.filter(x => x[1] === '{"t":"talk","on":true}').length === 2); assert.equal(me().salon.mic, true); assert.equal(await a.evaluate(() => mics.length), 2, 'un seul micro demandé'); await shot('verrouille');
     assert.ok(g.talkers.has(me().id));
     const from = await a.evaluate(() => log.length); await a.waitForFunction(n => log.slice(n).filter(x => typeof x[1] === 'number').length > 3, from); // le micro factice bipe : la voix part toujours
     await a.waitForTimeout(500); const pm = await a.locator('#partyMic').boundingBox(); await a.mouse.move(pm.x + 20, pm.y + 20); await quick(); await mic('Coupé'); await a.waitForFunction(() => mics.at(-1).getTracks()[0].readyState === 'ended'); assert.equal(await told(false), 2); await tap('#partyQuit'); await a.locator('#talk').waitFor(); assert.equal(me().salon, null);
