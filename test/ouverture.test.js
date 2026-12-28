@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('copie : la liste contient tout ce que l’application appelle, et rien d’autre', async () => {
   const { files, pics, version } = await shell(join(ROOT, 'public'))(), names = files.map(f => f[0]);
-  const own = readdirSync(join(ROOT, 'public')).filter(f => f.endsWith('.js') && !['sw.js', 'moderation.js', 'visites.js', 'suppression.js', 'pages.js'].includes(f));
+  const own = readdirSync(join(ROOT, 'public')).filter(f => f.endsWith('.js') && !['sw.js', 'moderation.js', 'visites.js', 'visites-sw.js', 'suppression.js', 'pages.js'].includes(f));
   assert.deepEqual(own.filter(f => !names.includes(f)), [], 'module oublié'); assert.ok(names.includes('vendor/qrcode.mjs') && names.includes('app.css') && names.includes('./'));
   assert.ok(!names.includes('moderation.js'), 'absent sans clé : ferait échouer toute la copie'); assert.ok(pics.includes('img/decor.webp?v=1')); assert.match(version, /^[0-9a-f]{16}$/);
 });

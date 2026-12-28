@@ -43,3 +43,15 @@ test('page des visites : le nombre monte tout seul', { skip: !chromium && 'Playw
     await p.click('#forget'); assert.ok(await p.locator('#door').isVisible()); assert.equal(await p.evaluate(() => localStorage.getItem('visites')), null); assert.deepEqual(bad, []);
   } finally { await b.close(); s.close(); }
 });
+test('serveur endormi : la page s’ouvre quand même, avec les derniers chiffres et leur heure', { skip: !chromium && 'Playwright absent', timeout: 50_000 }, async () => {
+  let s = await startServer({ base: null, modKey: KEY }); const port = s.port, b = await chromium.launch(); let wait = null;
+  try {
+    const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true })).newPage(); await visit(s); await visit(s);
+    await p.goto(`http://localhost:${port}/visites`); await p.fill('#key', KEY); await p.click('#door button'); await p.waitForFunction(() => document.getElementById('today').textContent === '2'); assert.equal(await p.evaluate(async () => { await navigator.serviceWorker.ready; return (await navigator.serviceWorker.getRegistration('/visites')).scope.endsWith('/visites'); }), true); await p.waitForFunction(() => navigator.serviceWorker.controller);
+    assert.ok(!(await p.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); s.close(); s = null;
+    // Pendant le réveil, l'hébergeur répond à notre place par sa page d'attente
+    const { createServer } = await import('node:http'); wait = createServer((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Service waking up</h1>')); for (let i = 0; i < 40 && !wait.listening; i++) await new Promise(ok => { wait.once('error', () => setTimeout(ok, 100)); wait.listen(port, ok); });
+    await p.reload(); await p.getByText('Le serveur se réveille').waitFor(); assert.equal(await p.textContent('#today'), '2'); assert.match(await p.textContent('#live'), /^Chiffres du /); assert.equal(await p.locator('#door').isVisible(), false); if (process.env.CAPTURES) await p.screenshot({ path: process.env.CAPTURES + '/visites-reveil.png' });
+    wait.closeAllConnections(); await new Promise(ok => wait.close(ok)); wait = null; s = await startServer({ base: null, modKey: KEY, port }); await p.waitForFunction(() => /^En direct/.test(document.getElementById('live').textContent), null, { timeout: 15_000 }); assert.equal(await p.textContent('#state'), '');
+  } finally { await b.close(); s?.close(); wait?.closeAllConnections(); wait?.close(); }
+});
